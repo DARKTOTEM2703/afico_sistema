@@ -56,17 +56,16 @@ public class LoanService {
             // RN-01: Skip Sundays for ALL frequencies
             currentDate = skipSundays(currentDate);
 
-            // Create amortization schedule entry
-            AmortizationSchedule installment = AmortizationSchedule.builder()
-                    .id(UUID.randomUUID())
-                    .loanId(loan.getId())
-                    .installmentNumber(i)
-                    .dueDate(currentDate)
-                    .expectedAmount(paymentPerInstallment)
-                    .paidAmount(BigDecimal.ZERO)
-                    .status("PENDING")
-                    .statusColor("GREEN")  // Default to GREEN, updated dynamically
-                    .build();
+                // Create amortization schedule entry using domain constructor
+                AmortizationSchedule installment = new AmortizationSchedule(
+                    loan.getId(),
+                    i,
+                    currentDate,
+                    paymentPerInstallment,
+                    BigDecimal.ZERO
+                );
+                installment.setPaidAmount(BigDecimal.ZERO);
+                installment.setStatus("PENDING");
 
             schedule.add(installment);
             log.debug("Generated installment {}: due_date = {}, amount = {}",
@@ -123,7 +122,7 @@ public class LoanService {
         LocalDate today = LocalDate.now();
 
         // Check if fully paid
-        if (schedule.getPaidAmount().compareTo(schedule.getExpectedAmount()) >= 0) {
+        if (schedule.getPaidAmount().compareTo(schedule.getTotalAmount()) >= 0) {
             return "GREEN";
         }
 
@@ -158,19 +157,18 @@ public class LoanService {
                                       BigDecimal newInterestRate) {
         log.info("Refinancing loan {} with outstanding balance: {}", previousLoan.getId(), outstandingBalance);
 
-        Loan newLoan = Loan.builder()
-                .clientId(previousLoan.getClientId())
-                .principalAmount(outstandingBalance)
-                .totalPayableAmount(outstandingBalance.multiply(BigDecimal.ONE.add(newInterestRate.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))))
-                .interestRate(newInterestRate)
-                .frequency(newFrequency)
-                .startDate(LocalDate.now())
-                .numberOfInstallments(newNumberOfInstallments)
-                .status("ACTIVE")
-                .previousLoanId(previousLoan.getId())
-                .build();
+        Loan newLoan = new Loan(
+            previousLoan.getClientId(),
+            outstandingBalance,
+            newInterestRate,
+            newFrequency,
+            newNumberOfInstallments,
+            LocalDate.now()
+        );
+        newLoan.setStatus("ACTIVE");
+        newLoan.setPreviousLoanId(previousLoan.getId());
 
-        log.info("New refinanced loan created with ID: {}", newLoan.getId());
+        log.info("New refinanced loan created (unsaved) for client: {}", newLoan.getClientId());
         return newLoan;
     }
 
