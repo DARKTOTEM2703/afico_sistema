@@ -115,7 +115,7 @@ public class CreateLoanUseCase {
             .status(loan.getStatus())
             .remainingBalance(loan.getOutstandingBalance())
             .schedule(schedule)
-            .createdAt(LocalDate.now())
+                .createdAt(java.time.LocalDateTime.now())
             .build();
     }
 }
