@@ -3,6 +3,7 @@ package com.afico.domain.service;
 import com.afico.domain.model.AmortizationSchedule;
 import com.afico.domain.model.Loan;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -22,6 +23,7 @@ import java.util.UUID;
  * RN-03: Rollover/Refinancing - Handle refinancing by closing previous loan balance.
  */
 @Slf4j
+@Service
 public class LoanService {
 
     /**

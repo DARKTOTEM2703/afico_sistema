@@ -6,14 +6,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
 } from '@/components/ui/select';
-import { 
+import {
   Form,
   FormControl,
   FormDescription,
@@ -24,10 +24,10 @@ import {
 } from '@/components/ui/form';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
-import { 
-  Loader2, 
-  MapPin, 
-  AlertTriangle, 
+import {
+  Loader2,
+  MapPin,
+  AlertTriangle,
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
@@ -140,18 +140,18 @@ export function PaymentForm({
         (position) => {
           const { latitude, longitude, accuracy } = position.coords;
           const coords = { lat: latitude, lng: longitude };
-          
+
           // Update component state
           setGpsLocation(coords);
-          
+
           // Update form fields with GPS data
           form.setValue('gpsLatitude', latitude);
           form.setValue('gpsLongitude', longitude);
-          
+
           console.log(
             `✅ GPS Captured: Lat ${latitude.toFixed(6)}, Lng ${longitude.toFixed(6)}, Accuracy: ${accuracy.toFixed(0)}m`
           );
-          
+
           toast({
             title: '✓ Ubicación Capturada',
             description: `Precisión: ${accuracy.toFixed(0)}m - Lista para registrar pago`,
@@ -162,7 +162,7 @@ export function PaymentForm({
         },
         (error) => {
           let errorMessage = 'Error obteniendo ubicación GPS';
-          
+
           if (error.code === error.PERMISSION_DENIED) {
             errorMessage = 'Permiso de ubicación denegado. Habilita la ubicación en configuración del dispositivo.';
           } else if (error.code === error.POSITION_UNAVAILABLE) {
@@ -170,16 +170,16 @@ export function PaymentForm({
           } else if (error.code === error.TIMEOUT) {
             errorMessage = 'Tiempo de espera agotado. Intenta de nuevo.';
           }
-          
+
           setGpsError(errorMessage);
           console.error('❌ GPS Error:', errorMessage);
-          
+
           toast({
             variant: 'destructive',
             title: 'Error de GPS',
             description: errorMessage,
           });
-          
+
           onError?.(errorMessage);
           setIsGpsLoading(false);
           resolve(false);
@@ -238,15 +238,15 @@ export function PaymentForm({
 
       if (result) {
         console.log('✅ Payment registered successfully with GPS');
-        
+
         toast({
           title: '✓ Pago Registrado',
           description: `$${data.amount.toFixed(2)} registrado exitosamente con auditoría GPS.`,
         });
-        
+
         // Trigger success callback
         onSuccess?.();
-        
+
         // Reset form and GPS state
         form.reset();
         setGpsLocation(null);
@@ -255,13 +255,13 @@ export function PaymentForm({
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Error procesando pago';
       console.error('❌ Payment Error:', errorMessage);
-      
+
       toast({
         variant: 'destructive',
         title: 'Error en Pago',
         description: errorMessage,
       });
-      
+
       onError?.(errorMessage);
     } finally {
       setIsSubmitting(false);
@@ -272,7 +272,7 @@ export function PaymentForm({
     <div className="w-full max-w-2xl mx-auto">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          
+
           {/* Header with branding */}
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-4 rounded-lg border border-blue-100">
             <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2 mb-1">

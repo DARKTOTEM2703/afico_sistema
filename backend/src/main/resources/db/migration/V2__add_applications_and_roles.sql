@@ -50,9 +50,8 @@ CREATE TABLE IF NOT EXISTS loan_applications (
 -- 4. Índices para búsquedas rápidas
 CREATE INDEX IF NOT EXISTS idx_loan_applications_client_id ON loan_applications(client_id);
 CREATE INDEX IF NOT EXISTS idx_loan_applications_status ON loan_applications(status);
-CREATE INDEX IF NOT EXISTS idx_loan_applications_geo ON loan_applications USING gist ( ST_MakePoint(CAST(geo_lng AS double precision), CAST(geo_lat AS double precision)) );
-
--- Nota: La expresión de índice geo usa PostGIS si está disponible; si no tienes PostGIS, elimina o ajusta ese índice.
+-- Nota: Si quieres usar índices espaciales (PostGIS), crea el índice correspondiente.
+-- Por ahora no se crea índice espacial para evitar depender de PostGIS en dev.
 
 -- 5. Crear tabla opcional para logs de auditoría de GPS (si quieres registrar cambios)
 CREATE TABLE IF NOT EXISTS application_audit_logs (

@@ -1,6 +1,9 @@
 package com.afico.domain.service;
 
 import com.afico.domain.model.Payment;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
 import java.math.BigDecimal;
 
 /**
@@ -9,6 +12,8 @@ import java.math.BigDecimal;
  *
  * RF-06: Audit - Ensures GPS coordinates are captured with payments.
  */
+@Service
+@Slf4j
 public class PaymentService {
 
     /**

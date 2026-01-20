@@ -6,14 +6,14 @@ services:
     container_name: afico_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: afico_db
-      POSTGRES_USER: afico
+      POSTGRES_DB: afico_core_db
+      POSTGRES_USER: afico_user
       POSTGRES_PASSWORD: afico_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./backend/src/main/resources/db/migration:/docker-entrypoint-initdb.d:ro
     ports:
-      - "5432:5432"
+      - "5433:5432"
 
   pgadmin:
     image: dpage/pgadmin4:7
@@ -27,11 +27,29 @@ services:
     depends_on:
       - postgres
 
+  minio:
+    image: minio/minio:latest
+    container_name: afico_minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/minio_data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    command: server /minio_data --console-address ":9001"
+    depends_on:
+      - postgres
+
 volumes:
   postgres_data:
+  minio_data:
 
 # Instrucciones:
 # 1. Ejecuta: docker compose up -d
 # 2. Accede a pgAdmin en http://localhost:8081 (usuario: admin@afico.local, pass: admin)
-# 3. Crea una nueva conexión a la BD: Host: postgres, Port: 5432, User: afico, Password: afico_password
-# 4. Las migraciones SQL en backend/src/main/resources/db/migration se montan y se ejecutan en el init del contenedor Postgres
+# 3. Accede a MinIO Console en http://localhost:9001 (usuario: minioadmin, pass: minioadmin)
+# 4. Crea una nueva conexión a la BD en pgAdmin: Host: postgres, Port: 5432 (dentro de la red) o Host: localhost, Port: 5433 (desde tu host), User: afico_user, Password: afico_password
+# 5. Las migraciones SQL en backend/src/main/resources/db/migration se montan y se ejecutan en el init del contenedor Postgres
