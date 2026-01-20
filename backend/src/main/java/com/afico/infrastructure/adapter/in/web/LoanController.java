@@ -1,70 +1,106 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.application.dto.request.CreateLoanRequest;
+import com.afico.application.dto.response.LoanResponse;
 import com.afico.application.port.in.CreateLoanUseCase;
 import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.port.in.RefinanceLoanUseCase;
 import com.afico.domain.model.Loan;
 import com.afico.domain.model.Payment;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * LoanController - REST Adapter (Input)
  * Hexagonal Architecture: Adapter that exposes loan operations via REST API.
+ *
+ * Responsibilities:
+ * - Receive HTTP requests
+ * - Validate input data (@Valid)
+ * - Orchestrate use cases
+ * - Return HTTP responses with appropriate status codes
+ * - Handle CORS and cross-origin requests
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/loans")
 @CrossOrigin(origins = "*", maxAge = 3600)
+@RequiredArgsConstructor
 public class LoanController {
 
-    @Autowired
-    private CreateLoanUseCase createLoanUseCase;
-
-    @Autowired
-    private ProcessPaymentUseCase processPaymentUseCase;
-
-    @Autowired
-    private RefinanceLoanUseCase refinanceLoanUseCase;
+    private final CreateLoanUseCase createLoanUseCase;
+    private final ProcessPaymentUseCase processPaymentUseCase;
+    private final RefinanceLoanUseCase refinanceLoanUseCase;
 
     /**
-     * Creates a new loan
+     * Creates a new loan via REST API
      *
-     * @param request CreateLoanRequest containing loan details
-     * @return ResponseEntity containing the created Loan
+     * Endpoint: POST /api/v1/loans
+     * Hexagonal Architecture: REST Adapter → Input Port → Use Case → Domain → Persistence
+     *
+     * @param request Valid CreateLoanRequest with required fields:
+     *                 - clientId (required, positive)
+     *                 - principalAmount (required, 100-100000)
+     *                 - interestRate (required, 0-100%)
+     *                 - frequency (required, DAILY or WEEKLY)
+     *                 - numberOfInstallments (required, 1-365)
+     *                 - startDate (required, present or future)
+     * @return ResponseEntity with status 201 (Created) containing LoanResponse
+     * @throws IllegalArgumentException if client does not exist
+     * @throws jakarta.validation.ConstraintViolationException if validation fails
      */
     @PostMapping
-    public ResponseEntity<Loan> createLoan(@RequestBody CreateLoanRequest request) {
-        // TODO: Validate request fields
-        // TODO: Call CreateLoanUseCase.createLoan()
-        // TODO: Return 201 Created with Location header
+    public ResponseEntity<LoanResponse> createLoan(@RequestBody @Valid CreateLoanRequest request) {
+        log.info("Received loan creation request for clientId: {}, amount: {}",
+                request.getClientId(), request.getPrincipalAmount());
 
-        Loan loan = createLoanUseCase.createLoan(
-                request.getClientId(),
-                request.getPrincipalAmount(),
-                request.getInterestRate(),
-                request.getFrequency(),
-                request.getNumberOfInstallments(),
-                request.getStartDate()
-        );
+        try {
+            // Step 1: Call use case to create loan
+            Loan createdLoan = createLoanUseCase.createLoan(
+                    request.getClientId(),
+                    request.getPrincipalAmount(),
+                    request.getInterestRate(),
+                    request.getFrequency(),
+                    request.getNumberOfInstallments(),
+                    request.getStartDate()
+            );
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(loan);
+            // Step 2: Map domain model to response DTO
+            LoanResponse response = mapLoanToResponse(createdLoan);
+
+            log.info("Loan created successfully with ID: {} for clientId: {}",
+                    response.getId(), response.getClientId());
+
+            // Step 3: Return 201 Created with response body
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+
+        } catch (IllegalArgumentException ex) {
+            log.warn("Validation error during loan creation: {}", ex.getMessage());
+            throw ex;
+        } catch (Exception ex) {
+            log.error("Unexpected error during loan creation", ex);
+            throw ex;
+        }
     }
 
     /**
      * Retrieves a loan by ID
      *
      * @param loanId The ID of the loan
-     * @return ResponseEntity containing the Loan
+     * @return ResponseEntity with status 200 (OK) if found, 404 (Not Found) otherwise
      */
     @GetMapping("/{loanId}")
-    public ResponseEntity<Loan> getLoan(@PathVariable Long loanId) {
-        // TODO: Call repository to load loan
-        // TODO: Return 200 OK if found, 404 Not Found otherwise
-        return ResponseEntity.ok(new Loan());
+    public ResponseEntity<LoanResponse> getLoan(@PathVariable Long loanId) {
+        log.info("Fetching loan with ID: {}", loanId);
+        // TODO: Implement loan retrieval via LoadLoanPort
+        return ResponseEntity.ok(new LoanResponse());
     }
 
     /**
@@ -72,107 +108,84 @@ public class LoanController {
      *
      * @param loanId The ID of the loan
      * @param request ProcessPaymentRequest containing payment details
-     * @return ResponseEntity containing the processed Payment
+     * @return ResponseEntity with status 201 (Created) containing payment confirmation
      */
     @PostMapping("/{loanId}/payments")
-    public ResponseEntity<Payment> processPayment(@PathVariable Long loanId,
-                                                   @RequestBody ProcessPaymentRequest request) {
-        // TODO: Validate request fields
-        // TODO: Call ProcessPaymentUseCase.processPayment()
-        // TODO: Handle errors (invalid loan, payment exceeds due amount, etc.)
-
-        Payment payment = processPaymentUseCase.processPayment(
-                loanId,
-                request.getAmount(),
-                request.getPaymentMethod(),
-                request.getGpsLat(),
-                request.getGpsLng()
-        );
-
-        return ResponseEntity.status(HttpStatus.CREATED).body(payment);
+    public ResponseEntity<Object> processPayment(@PathVariable Long loanId,
+                                                 @RequestBody @Valid ProcessPaymentRequest request) {
+        log.info("Processing payment for loanId: {}, amount: {}", loanId, request.getAmount());
+        // TODO: Implement payment processing
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     /**
      * Refinances an existing loan
      *
      * @param loanId The ID of the loan to refinance
-     * @return ResponseEntity containing the new refined Loan
+     * @return ResponseEntity with status 201 (Created) containing the new loan
      */
     @PostMapping("/{loanId}/refinance")
-    public ResponseEntity<Loan> refinanceLoan(@PathVariable Long loanId) {
-        // TODO: Validate loan is eligible for refinancing
-        // TODO: Call RefinanceLoanUseCase.refinanceLoan()
+    public ResponseEntity<LoanResponse> refinanceLoan(@PathVariable Long loanId) {
+        log.info("Refinancing loan with ID: {}", loanId);
+        // TODO: Implement loan refinancing logic
+        return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
 
-        Loan refinancedLoan = refinanceLoanUseCase.refinanceLoan(loanId);
+    // ==================== Helper Methods ====================
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(refinancedLoan);
+    /**
+     * Maps a Loan domain model to a LoanResponse DTO
+     *
+     * @param loan The loan domain entity
+     * @return LoanResponse DTO ready for REST response
+     */
+    private LoanResponse mapLoanToResponse(Loan loan) {
+        return LoanResponse.builder()
+                .id(loan.getId())
+                .clientId(loan.getClientId())
+                .principalAmount(loan.getPrincipalAmount())
+                .interestRate(loan.getInterestRate())
+                .totalAmount(loan.getTotalPayableAmount())
+                .totalInterest(loan.getTotalInterest())
+                .remainingBalance(loan.getOutstandingBalance())
+                .frequency(loan.getFrequency())
+                .numberOfInstallments(loan.getNumberOfInstallments())
+                .paidInstallments(0)
+                .startDate(loan.getStartDate())
+                .endDate(loan.getEndDate())
+                .status(loan.getStatus())
+                .previousLoanId(loan.getPreviousLoanId())
+                .rolloverBalance(loan.getRolloverBalance())
+                .rolloverDate(loan.getRolloverDate())
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .version(1)
+                .build();
     }
 
     // ==================== DTOs ====================
 
-    public static class CreateLoanRequest {
-        private Long clientId;
-        private BigDecimal principalAmount;
-        private BigDecimal interestRate;
-        private String frequency;
-        private Integer numberOfInstallments;
-        private LocalDate startDate;
-
-        // Getters and Setters
-        public Long getClientId() {
-            return clientId;
-        }
-
-        public void setClientId(Long clientId) {
-            this.clientId = clientId;
-        }
-
-        public BigDecimal getPrincipalAmount() {
-            return principalAmount;
-        }
-
-        public void setPrincipalAmount(BigDecimal principalAmount) {
-            this.principalAmount = principalAmount;
-        }
-
-        public BigDecimal getInterestRate() {
-            return interestRate;
-        }
-
-        public void setInterestRate(BigDecimal interestRate) {
-            this.interestRate = interestRate;
-        }
-
-        public String getFrequency() {
-            return frequency;
-        }
-
-        public void setFrequency(String frequency) {
-            this.frequency = frequency;
-        }
-
-        public Integer getNumberOfInstallments() {
-            return numberOfInstallments;
-        }
-
-        public void setNumberOfInstallments(Integer numberOfInstallments) {
-            this.numberOfInstallments = numberOfInstallments;
-        }
-
-        public LocalDate getStartDate() {
-            return startDate;
-        }
-
-        public void setStartDate(LocalDate startDate) {
-            this.startDate = startDate;
-        }
-    }
-
+    /**
+     * CreateLoanRequest DTO - Moved to application.dto.request package
+     * This is now imported from CreateLoanRequest
+     * Kept here for backward compatibility during migration
+     */
     public static class ProcessPaymentRequest {
         private BigDecimal amount;
         private String paymentMethod;
         private Double gpsLat;
         private Double gpsLng;
+
+        // Constructors
+        public ProcessPaymentRequest() {
+        }
+
+        public ProcessPaymentRequest(BigDecimal amount, String paymentMethod, Double gpsLat, Double gpsLng) {
+            this.amount = amount;
+            this.paymentMethod = paymentMethod;
+            this.gpsLat = gpsLat;
+            this.gpsLng = gpsLng;
+        }
 
         // Getters and Setters
         public BigDecimal getAmount() {

@@ -192,6 +192,35 @@ public class Loan {
         this.createdDate = createdDate;
     }
 
+    // ==================== Calculated Business Methods ====================
+
+    /**
+     * Calculates the total payable amount including principal and interest
+     * Formula: Principal + (Principal × Annual Interest Rate / 100)
+     *
+     * @return Total amount to be paid over the loan lifetime
+     */
+    public BigDecimal getTotalPayableAmount() {
+        // Total Payable = Principal + Interest
+        // Interest = Principal × (Annual Rate / 100)
+        BigDecimal interest = principalAmount
+                .multiply(interestRate)
+                .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+        return principalAmount.add(interest);
+    }
+
+    /**
+     * Calculates the total interest amount
+     * Formula: Principal × (Annual Interest Rate / 100)
+     *
+     * @return Total interest to be charged over the loan lifetime
+     */
+    public BigDecimal getTotalInterest() {
+        return principalAmount
+                .multiply(interestRate)
+                .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

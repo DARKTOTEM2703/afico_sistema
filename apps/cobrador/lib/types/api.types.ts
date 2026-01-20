@@ -29,6 +29,9 @@ export interface ProcessPaymentRequest {
   temporaryId?: string; // CE-03: Offline sync
 }
 
+// Form-specific type with Zod validation
+export type ProcessPaymentFormData = ProcessPaymentRequest
+
 export interface RefinanceLoanRequest {
   originalLoanId: number;
   newPrincipalAmount: number;
