@@ -1,9 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { ApiClient } from '../api.service';
-import { createLoanSchema } from '../validators/loan.validator';
-import type { CreateLoanRequest, LoanResponse } from '../types/api.types';
+import { ApiClient } from '@/lib/services/api.service';
+import { createLoanSchema } from '@/lib/validators/loan.validator';
+import type { CreateLoanRequest, LoanResponse } from '@/lib/types/api.types';
 
 const apiClient = ApiClient.getInstance();
 
@@ -18,6 +18,8 @@ const apiClient = ApiClient.getInstance();
  * - RF-06: GPS optional (captured separately for payments)
  * - CE-05: Version field for optimistic locking
  * 
+ * SECURITY: Server action runs on server, not exposed to client
+ * 
  * @param formData The loan creation form data
  * @returns Success response with created loan or error message
  */
@@ -25,7 +27,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
   try {
     // 1. Validate input using Zod
     const validatedData = createLoanSchema.parse(formData);
-    console.log('✅ Loan data validated:', validatedData);
+    console.log('✅ Loan data validated (fields omitted for security)');
 
     // 2. Prepare API request
     const payload: CreateLoanRequest = {
@@ -37,7 +39,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
       numberOfInstallments: parseInt(validatedData.numberOfInstallments),
     };
 
-    console.log('📤 Sending to backend:', payload);
+    console.log('📤 Sending to backend (sensitive data redacted)');
 
     // 3. Make fetch request to Java backend
     const response = await fetch('http://localhost:8080/api/v1/loans', {
@@ -54,7 +56,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
       const errorData = await response.json();
       const errorMessage = errorData.message || errorData.error || 'Failed to create loan';
       
-      console.error('❌ Backend error:', response.status, errorMessage);
+      console.error('❌ Backend error:', response.status);
       
       return {
         success: false,
@@ -64,7 +66,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
 
     // 5. Parse success response
     const loanData: LoanResponse = await response.json();
-    console.log('✅ Loan created successfully:', loanData);
+    console.log('✅ Loan created successfully');
 
     // 6. Revalidate cache to refresh dashboard
     revalidatePath('/admin/dashboard');
@@ -76,13 +78,13 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
     };
 
   } catch (error) {
-    console.error('❌ Error creating loan:', error);
+    console.error('❌ Error creating loan');
 
-    // Handle Zod validation errors
+    // Handle Zod validation errors  
     if (error instanceof Error && error.message.includes('validation')) {
       return {
         success: false,
-        error: 'Invalid form data: ' + error.message,
+        error: 'Invalid form data',
       };
     }
 
@@ -94,27 +96,28 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
 }
 
 /**
- * Get JWT token from storage
+ * Get JWT token from storage (SECURITY: Server-side only)
  * @returns The JWT token or empty string
  */
 function getAuthToken(): string {
-  // In Next.js server actions, we might use cookies
-  // This is a placeholder - adjust based on your auth implementation
-  if (typeof window !== 'undefined') {
-    return localStorage.getItem('auth_token') || '';
+  // Server-side token retrieval
+  // In production, use cookies or environment variables
+  if (typeof process !== 'undefined' && process.env.JWT_TOKEN) {
+    return process.env.JWT_TOKEN;
   }
   return '';
 }
 
 /**
  * Format error message based on HTTP status
+ * SECURITY: Don't expose internal errors
  * @param status HTTP status code
  * @param message Original error message
  * @returns Formatted user-friendly error message
  */
 function formatErrorMessage(status: number, message: string): string {
   const errorMap: Record<number, string> = {
-    400: `Invalid request: ${message}`,
+    400: 'Invalid request data',
     401: 'You are not authorized. Please login again.',
     403: 'You do not have permission to create loans.',
     404: 'Client or resource not found.',
@@ -123,5 +126,5 @@ function formatErrorMessage(status: number, message: string): string {
     502: 'Service unavailable. Please try again later.',
   };
 
-  return errorMap[status] || message;
+  return errorMap[status] || 'An error occurred. Please try again.';
 }

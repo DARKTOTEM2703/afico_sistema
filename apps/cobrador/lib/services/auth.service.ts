@@ -53,6 +53,14 @@ class AuthService {
     return response;
   }
 
+  // Helper: Get current token (SECURITY: null-safe)
+  getToken(): string | null {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('auth_token');
+    }
+    return null;
+  }
+
   // Helper: Check if token is expired
   isTokenExpired(token: string): boolean {
     try {
