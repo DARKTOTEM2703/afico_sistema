@@ -79,30 +79,19 @@ public class CreateLoanUseCase {
      * @return The domain Loan entity
      */
     private Loan mapRequestToLoan(CreateLoanRequest request) {
-        // Calculate total payable (principal + interest)
-        BigDecimal interestAmount = request.getPrincipalAmount()
-                .multiply(request.getInterestRate())
-                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        // Create Loan using domain constructor and setters
+        Loan loan = new Loan(
+            request.getClientId(),
+            request.getPrincipalAmount(),
+            request.getInterestRate(),
+            request.getFrequency(),
+            request.getNumberOfInstallments(),
+            request.getStartDate() != null ? request.getStartDate() : LocalDate.now()
+        );
 
-        BigDecimal totalPayable = request.getPrincipalAmount().add(interestAmount);
-
-        // Calculate payment per installment
-        BigDecimal paymentPerInstallment = totalPayable
-                .divide(BigDecimal.valueOf(request.getNumberOfInstallments()), 2, RoundingMode.HALF_UP);
-
-        return Loan.builder()
-                .id(UUID.randomUUID())
-                .clientId(request.getClientId())
-                .principalAmount(request.getPrincipalAmount())
-                .totalPayableAmount(totalPayable)
-                .interestRate(request.getInterestRate())
-                .frequency(request.getFrequency())
-                .startDate(request.getStartDate() != null ? request.getStartDate() : LocalDate.now())
-                .numberOfInstallments(request.getNumberOfInstallments())
-                .paymentAmountPerInstallment(paymentPerInstallment)
-                .status("ACTIVE")
-                .version(0)
-                .build();
+        // Additional calculated fields can remain in domain methods (getTotalPayableAmount, etc.)
+        loan.setStatus("ACTIVE");
+        return loan;
     }
 
     /**
@@ -114,19 +103,19 @@ public class CreateLoanUseCase {
      */
     private LoanResponse mapLoanToResponse(Loan loan, List<AmortizationSchedule> schedule) {
         return LoanResponse.builder()
-                .id(loan.getId())
-                .clientId(loan.getClientId())
-                .principalAmount(loan.getPrincipalAmount())
-                .totalPayableAmount(loan.getTotalPayableAmount())
-                .interestRate(loan.getInterestRate())
-                .frequency(loan.getFrequency())
-                .startDate(loan.getStartDate())
-                .numberOfInstallments(loan.getNumberOfInstallments())
-                .paymentAmountPerInstallment(loan.getPaymentAmountPerInstallment())
-                .status(loan.getStatus())
-                .version(loan.getVersion())
-                .schedule(schedule)
-                .createdAt(LocalDate.now())
-                .build();
+            .id(loan.getId())
+            .clientId(loan.getClientId())
+            .principalAmount(loan.getPrincipalAmount())
+            .totalAmount(loan.getTotalPayableAmount())
+            .totalInterest(loan.getTotalInterest())
+            .interestRate(loan.getInterestRate())
+            .frequency(loan.getFrequency())
+            .startDate(loan.getStartDate())
+            .numberOfInstallments(loan.getNumberOfInstallments())
+            .status(loan.getStatus())
+            .remainingBalance(loan.getOutstandingBalance())
+            .schedule(schedule)
+            .createdAt(LocalDate.now())
+            .build();
     }
 }
