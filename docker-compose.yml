@@ -1,0 +1,37 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: afico_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: afico_db
+      POSTGRES_USER: afico
+      POSTGRES_PASSWORD: afico_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/src/main/resources/db/migration:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+
+  pgadmin:
+    image: dpage/pgadmin4:7
+    container_name: afico_pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@afico.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "8081:80"
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_data:
+
+# Instrucciones:
+# 1. Ejecuta: docker compose up -d
+# 2. Accede a pgAdmin en http://localhost:8081 (usuario: admin@afico.local, pass: admin)
+# 3. Crea una nueva conexión a la BD: Host: postgres, Port: 5432, User: afico, Password: afico_password
+# 4. Las migraciones SQL en backend/src/main/resources/db/migration se montan y se ejecutan en el init del contenedor Postgres
