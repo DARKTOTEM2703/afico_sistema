@@ -1,0 +1,20 @@
+# ggshield configuration for Afico project
+# Detects secrets, API keys, and sensitive data before commits
+
+secret:
+  enabled: true
+  show_secrets: false
+
+paths:
+  exclude:
+    - node_modules/
+    - .git/
+    - target/
+    - dist/
+    - build/
+    - __pycache__/
+    - .venv/
+    - venv/
+    - vendor/
+
+verbose: false
