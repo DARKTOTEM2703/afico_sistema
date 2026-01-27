@@ -40,48 +40,36 @@
       "url": "architecture"
     }
   ],
-  "navigation": [
     {
       "group": "Getting Started",
       "pages": [
-        "docs/getting-started/introduction",
-        "docs/getting-started/quick-start",
-        "docs/getting-started/installation",
-        "docs/getting-started/api-examples"
+        "getting-started/introduction",
+        "getting-started/quick-start",
+        "getting-started/installation",
+        "getting-started/api-examples"
       ]
     },
     {
       "group": "Core Concepts",
       "pages": [
-        "docs/concepts/loans",
-        "docs/concepts/payments",
-        "docs/concepts/clients"
+        "concepts/loans"
       ]
     },
     {
       "group": "API Documentation",
       "pages": [
-        "api/loans/overview",
-        "api/payments/overview",
-        "api/applications/overview"
+        "api/loans/overview"
       ]
     },
     {
       "group": "Architecture & Decisions",
       "pages": [
-        "docs/wiki/adr-001-hexagonal-architecture",
-        "docs/wiki/adr-002-technology-stack",
-        "docs/wiki/adr-003-gps-audit-system",
-        "docs/wiki/adr-004-realtime-websocket"
-      ]
-    },
-    {
-      "group": "Security",
-      "pages": [
-        "docs/SECURITY_CONFIGURATION"
+        "wiki/adr-001-hexagonal-architecture",
+        "wiki/adr-002-technology-stack",
+        "wiki/adr-003-gps-audit-system",
+        "wiki/adr-004-realtime-websocket"
       ]
     }
-  ],
   "footerSocials": {
     "github": "https://github.com/DARKTOTEM2703/afico_sistema",
     "linkedin": "https://linkedin.com"
