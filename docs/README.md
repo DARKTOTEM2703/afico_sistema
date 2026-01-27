@@ -1,50 +1,49 @@
-# Afico Core Banking - Documentation Index
+# 📚 Documentación Afico - Sistema Core Banking
 
-Complete documentation for the Afico microfinance loan management system.
+Documentación completa del sistema de gestión de préstamos para microfinanzas Afico.
 
-## 📚 Documentation Structure
+## 🚀 Inicio Rápido
 
-### For Getting Started
-- **[Introduction](./getting-started/introduction.mdx)** - Overview and key features
-- **[Quick Start](./getting-started/quick-start.mdx)** - Get running in 5 minutes
-- **[Installation](./getting-started/installation.mdx)** - Detailed setup guide
-- **[Configuration](./getting-started/configuration.mdx)** - Environment variables
+- **[Instalación (30 min)](./getting-started/installation.mdx)** - Guía de configuración completa
+- **[Quick Start (5 min)](./getting-started/quick-start.mdx)** - Empezar en 5 minutos
+- **[Ejemplos API](./getting-started/api-examples.mdx)** - Consumir la API (cURL, Python, Node.js)
 
-### For Development
-- **[Core Concepts](./concepts/loans.md)** - Business domain explanation
-- **[Architecture](./architecture/hexagonal.md)** - System design and patterns
-- **[API Reference](/api/loans/overview)** - All endpoints with examples
+## 📖 Conceptos y Guías
 
-### For Deployment
-- **[Docker Deployment](./deployment/docker.md)** - Local and production setup
-- **[Environment Variables](./deployment/environment-variables.md)** - Configuration guide
-- **[Kubernetes](./deployment/kubernetes.md)** - Scaling and orchestration
+- **[Préstamos - Conceptos Clave](./concepts/loans.mdx)** - Explicación del dominio de negocio
+- **[Configuración de Seguridad](./SECURITY_CONFIGURATION.md)** - ggshield, husky, secretos
+- **[Requerimientos del Sistema](./REQUERIMIENTOS.md)** - Features y capacidades
 
-### For Decision Making
-- **[ADR-001: Hexagonal Architecture](./wiki/adr-001-hexagonal-architecture.md)** - Why we chose this design
-- **[ADR-002: Technology Stack](./wiki/adr-002-technology-stack.md)** - Technology decisions
+## 🏗️ Arquitectura (Decisiones Técnicas)
 
-## 🚀 Quick Navigation
+- **[ADR-001: Arquitectura Hexagonal](./wiki/adr-001-hexagonal-architecture.md)** - Diseño del sistema
+- **[ADR-002: Stack Tecnológico](./wiki/adr-002-technology-stack.md)** - Tecnologías seleccionadas
+- **[ADR-003: Sistema GPS Audit](./wiki/adr-003-gps-audit-system.md)** - Rastreo de pagos
+- **[ADR-004: WebSocket Tiempo Real](./wiki/adr-004-realtime-websocket.md)** - Notificaciones en vivo
 
-### I want to...
+## 📋 URLs de Servicios (Desarrollo Local)
 
-**Get started quickly**
-→ [Quick Start](./getting-started/quick-start.mdx)
+```
+- Swagger UI: http://localhost:8888/afico-core/swagger-ui.html
+- OpenAPI JSON: http://localhost:8888/afico-core/v3/api-docs
+- PostgreSQL: localhost:5433
+- MinIO Console: http://localhost:9011
+- pgAdmin: http://localhost:8081
+```
 
-**Understand the business logic**
-→ [Loans Concept](./concepts/loans.md)
+## 🔍 ¿Qué Busco?
 
-**Call the API**
-→ [API Reference](./api/loans/overview.mdx)
+**Quiero empezar rápido**
+→ [Quick Start (5 min)](./getting-started/quick-start.mdx)
 
-**Deploy to production**
-→ [Docker Deployment](./deployment/docker.md)
+**Necesito entender los préstamos**
+→ [Conceptos de Préstamos](./concepts/loans.mdx)
 
-**Understand the architecture**
-→ [Hexagonal Architecture](./wiki/adr-001-hexagonal-architecture.md)
+**Quiero llamar la API**
+→ [Ejemplos API (cURL, Python, JS)](./getting-started/api-examples.mdx)
 
-**Add a new feature**
-→ [Architecture Guide](./architecture/hexagonal.md)
+**Necesito entender la arquitectura**
+→ [Decisiones Técnicas (ADRs)](./wiki/)
 
 ## 📋 Service URLs (Local Development)
 

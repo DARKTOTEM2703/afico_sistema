@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.info.License;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.servers.Server;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -26,30 +27,39 @@ public class OpenApiConfig {
 
     @Bean
     public OpenAPI customOpenAPI() {
+        Server devServer = new Server();
+        devServer.setUrl("http://localhost:8888/afico-core");
+        devServer.setDescription("Servidor Local de Desarrollo");
+
         return new OpenAPI()
+                .servers(java.util.List.of(devServer))
                 .info(new Info()
-                        .title("Afico Core Banking API")
+                        .title("API de Afico - Sistema Core Banking")
                         .version("1.0.0")
                         .description(
-                            "RESTful API for Microfinance Loan Management System\n\n" +
-                            "## Features\n" +
-                            "- Loan creation and management\n" +
-                            "- Payment processing with audit trails\n" +
-                            "- Loan applications (KYC process)\n" +
-                            "- Real-time GPS tracking for collectors\n" +
-                            "- WebSocket support for live updates\n" +
-                            "- Document storage (MinIO S3-compatible)\n" +
-                            "- Role-based access control (RBAC)\n\n" +
-                            "## Architecture\n" +
-                            "This API follows Hexagonal Architecture patterns with clear separation of concerns:\n" +
-                            "- Domain layer: Business rules and entities\n" +
-                            "- Application layer: Use cases and services\n" +
-                            "- Infrastructure layer: REST adapters, persistence, external services\n\n" +
-                            "## Authentication\n" +
-                            "JWT Bearer tokens required for all endpoints (except public endpoints)\n"
+                            "API RESTful para Sistema de Gestión de Préstamos de Microfinanzas\n\n" +
+                            "## Características\n" +
+                            "- Creación y gestión de préstamos\n" +
+                            "- Procesamiento de pagos con auditoría\n" +
+                            "- Solicitudes de préstamo (proceso KYC)\n" +
+                            "- Seguimiento GPS en tiempo real para cobradores\n" +
+                            "- Soporte WebSocket para actualizaciones en vivo\n" +
+                            "- Almacenamiento de documentos (MinIO compatible S3)\n" +
+                            "- Control de acceso basado en roles (RBAC)\n\n" +
+                            "## Arquitectura\n" +
+                            "Esta API sigue patrones de Arquitectura Hexagonal con separación clara de responsabilidades:\n" +
+                            "- Capa de Dominio: Reglas de negocio y entidades\n" +
+                            "- Capa de Aplicación: Casos de uso y servicios\n" +
+                            "- Capa de Infraestructura: Adaptadores REST, persistencia, servicios externos\n\n" +
+                            "## Autenticación\n" +
+                            "Se requiere token JWT Bearer para todos los endpoints (excepto endpoints públicos)\n\n" +
+                            "## Inicio Rápido\n" +
+                            "1. Usa el endpoint `/api-docs` para obtener la especificación OpenAPI\n" +
+                            "2. Prueba los endpoints directamente desde esta UI de Swagger\n" +
+                            "3. Consulta `/docs` para documentación completa\n"
                         )
                         .contact(new Contact()
-                                .name("Afico Development Team")
+                                .name("Equipo de Desarrollo Afico")
                                 .url("https://example.com")
                                 .email("dev@example.com"))
                         .license(new License()
@@ -60,7 +70,7 @@ public class OpenApiConfig {
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
                                 .bearerFormat("JWT")
-                                .description("JWT Bearer token for API authentication")))
+                                .description("Token JWT Bearer para autenticación de API")))
                 .addSecurityItem(new SecurityRequirement().addList("Bearer Authentication"));
     }
 }

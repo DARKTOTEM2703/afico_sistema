@@ -40,6 +40,7 @@
       "url": "architecture"
     }
   ],
+  "navigation": [
     {
       "group": "Getting Started",
       "pages": [
@@ -70,6 +71,7 @@
         "wiki/adr-004-realtime-websocket"
       ]
     }
+  ],
   "footerSocials": {
     "github": "https://github.com/DARKTOTEM2703/afico_sistema",
     "linkedin": "https://linkedin.com"

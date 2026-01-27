@@ -39,7 +39,7 @@ import java.time.LocalDateTime;
 @RequestMapping("/api/v1/loans")
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RequiredArgsConstructor
-@Tag(name = "Loans", description = "Loan creation, retrieval, and payment processing endpoints")
+@Tag(name = "Préstamos", description = "Endpoints para creación, recuperación y procesamiento de pagos de préstamos")
 public class LoanController {
 
     private final CreateLoanUseCase createLoanUseCase;
@@ -65,15 +65,15 @@ public class LoanController {
      */
     @PostMapping
     @Operation(
-        summary = "Create a new loan",
-        description = "Creates a new loan for a client with specified terms. Automatically generates amortization schedule."
+        summary = "Crear un nuevo préstamo",
+        description = "Crea un nuevo préstamo para un cliente con términos especificados. Genera automáticamente el cronograma de amortización."
     )
     @ApiResponses(value = {
-        @ApiResponse(responseCode = "201", description = "Loan created successfully",
+        @ApiResponse(responseCode = "201", description = "Préstamo creado exitosamente",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanResponse.class))),
-        @ApiResponse(responseCode = "400", description = "Invalid input parameters"),
-        @ApiResponse(responseCode = "404", description = "Client not found"),
-        @ApiResponse(responseCode = "500", description = "Internal server error")
+        @ApiResponse(responseCode = "400", description = "Parámetros de entrada inválidos"),
+        @ApiResponse(responseCode = "404", description = "Cliente no encontrado"),
+        @ApiResponse(responseCode = "500", description = "Error interno del servidor")
     })
     public ResponseEntity<LoanResponse> createLoan(@RequestBody @Valid CreateLoanRequest request) {
         log.info("Received loan creation request for clientId: {}, amount: {}",

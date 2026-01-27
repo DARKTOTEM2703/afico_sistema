@@ -1,32 +1,32 @@
-# Quick Start
+# 🚀 Quick Start - 5 Minutos
 
-Get Afico running locally in **5 minutes**.
+Consigue Afico ejecutándose localmente en **5 minutos**.
 
-## Prerequisites
+## Requisitos Previos
 
 - Docker & Docker Compose
 - Java 17+
 - Maven 3.8+
 - Git
 
-## Step 1: Clone Repository
+## Paso 1: Clonar Repositorio
 
 ```bash
 git clone https://github.com/DARKTOTEM2703/afico_sistema.git
 cd afico_sistema
 ```
 
-## Step 2: Start Infrastructure
+## Paso 2: Iniciar Infraestructura
 
 ```bash
-# Start PostgreSQL, MinIO, and pgAdmin
+# Iniciar PostgreSQL, MinIO, y pgAdmin
 docker compose up -d
 
-# Verify containers are running
+# Verificar que los contenedores estén corriendo
 docker compose ps
 ```
 
-Expected output:
+Salida esperada:
 ```
 NAME            STATUS
 afico_postgres  Up (healthy)
@@ -34,57 +34,57 @@ afico_minio     Up
 afico_pgadmin   Up
 ```
 
-## Step 3: Start Backend
+## Paso 3: Iniciar Backend
 
 ```bash
 cd backend
 mvn spring-boot:run -q
 ```
 
-Wait for the message:
+Espera el mensaje:
 ```
 Started AficoCoreApplication in X.XXX seconds
 Tomcat started on port 8888
 ```
 
-## Step 4: Access Services
+## Paso 4: Acceder a los Servicios
 
-### Swagger UI (API Documentation)
+### Swagger UI (Documentación API)
 ```
 http://localhost:8888/afico-core/swagger-ui.html
 ```
 
-### pgAdmin (Database Management)
+### pgAdmin (Gestor de Base de Datos)
 ```
 http://localhost:8081
 Email:    admin@afico.local
 Password: admin
 ```
 
-### MinIO Console (File Storage)
+### MinIO Console (Almacenamiento de Archivos)
 ```
 http://localhost:9011
-Username: minioadmin
-Password: minioadmin
+Usuario: minioadmin
+Contraseña: minioadmin
 ```
 
-## Step 5: Start Frontend (Optional)
+## Paso 5: Iniciar Frontend (Opcional)
 
 ```bash
-# In another terminal
+# En otra terminal
 cd apps/admin
 npm install
 npm run dev
 ```
 
-Access at `http://localhost:3000`
+Accede a `http://localhost:3000`
 
-## Verify Installation
+## Verificar Instalación
 
-Test the API:
+Prueba la API:
 
 ```bash
-# Create a loan
+# Crear un préstamo
 curl -X POST http://localhost:8888/afico-core/api/v1/loans \
   -H "Content-Type: application/json" \
   -d '{
@@ -96,32 +96,32 @@ curl -X POST http://localhost:8888/afico-core/api/v1/loans \
     "startDate": "2026-01-27"
   }'
 
-# Check Swagger for all endpoints
+# Ver todos los endpoints en Swagger
 open http://localhost:8888/afico-core/swagger-ui.html
 ```
 
-## Environment Variables
+## Variables de Entorno
 
-Create a `.env` file in the root directory:
+Crea un archivo `.env` en el directorio raíz:
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` with your configuration:
+Edita `.env` con tu configuración:
 
 ```env
-# Server
+# Servidor
 SERVER_PORT=8888
 APP_NAME=afico-core-banking
 
-# Database
+# Base de Datos
 DB_URL=jdbc:postgresql://localhost:5433/afico_core_db
 DB_USERNAME=afico_user
 DB_PASSWORD=afico_password
 
 # JWT
-JWT_SECRET=your-strong-secret-key-minimum-32-chars
+JWT_SECRET=tu-clave-secreta-minimo-32-caracteres
 
 # MinIO
 MINIO_URL=http://localhost:9010
@@ -129,39 +129,39 @@ MINIO_ACCESS_KEY=minioadmin
 MINIO_SECRET_KEY=minioadmin
 ```
 
-## Troubleshooting
+## Solución de Problemas
 
-### Port Already in Use
+### Puerto en Uso
 
 ```bash
-# Kill the process using port 8888
+# Terminar el proceso usando el puerto 8888
 sudo lsof -ti:8888 | xargs kill -9
 
-# Or change the port
+# O cambiar el puerto
 export SERVER_PORT=8889
 mvn spring-boot:run
 ```
 
-### Database Connection Failed
+### Conexión a Base de Datos Fallida
 
 ```bash
-# Check Postgres health
+# Revisar logs de Postgres
 docker compose logs postgres
 
-# Restart database
+# Reiniciar base de datos
 docker compose restart postgres
 ```
 
-### Migrations Failed
+### Migraciones Fallidas
 
 ```bash
-# Clean and reset database
+# Limpiar y resetear base de datos
 docker compose down -v
 docker compose up -d
 ```
 
-## Next Steps
+## Próximos Pasos
 
-- ✅ [Core Concepts](../concepts/loans) - Learn the business model
-- ✅ [API Reference](/api/loans/overview) - Explore endpoints
-- ✅ [Deployment Guide](../deployment/docker) - Deploy to production
+- ✅ [Conceptos](../concepts/loans) - Aprende el modelo de negocio
+- ✅ [Ejemplos API](./api-examples.mdx) - Explora los endpoints
+- ✅ [Seguridad](../SECURITY_CONFIGURATION.md) - Protege tus secretos
