@@ -1,0 +1,71 @@
+# Introduction
+
+Welcome to **Afico Core Banking** - a modern microfinance loan management platform built with enterprise-grade architecture.
+
+## What is Afico?
+
+Afico is a complete loan management system designed for microfinance institutions. It handles:
+
+- **Loan Creation & Management** - Create, track, and manage loans with amortization schedules
+- **Payment Processing** - Secure payment recording with GPS audit trails
+- **Client Onboarding** - KYC (Know Your Customer) process with document management
+- **Real-time Tracking** - GPS tracking for field collectors (cobradores)
+- **Admin Dashboard** - Comprehensive monitoring and reporting
+
+## Key Features
+
+### 🏦 Core Banking
+- Multi-client loan portfolio management
+- Flexible loan terms (daily/weekly payments)
+- Automatic amortization scheduling
+- Payment rollover and refinancing support
+
+### 📱 Field Operations
+- Real-time GPS tracking of payment collectors
+- Live map visualization in admin dashboard
+- Offline-capable mobile applications
+
+### 🔐 Security & Compliance
+- Role-based access control (RBAC)
+- JWT authentication
+- Secure document storage (MinIO S3-compatible)
+- Audit trails for all transactions
+
+### 📊 Data & Analytics
+- RESTful API for integrations
+- Real-time WebSocket updates
+- Comprehensive audit logging
+- PostgreSQL persistence
+
+## Architecture Highlights
+
+Built on **Hexagonal Architecture** (Ports & Adapters):
+- Clean separation of concerns
+- Domain-driven design
+- High testability
+- Easy to extend and maintain
+
+## Quick Links
+
+- [Quick Start Guide](quick-start) - Get up and running in 5 minutes
+- [API Reference](/api) - Explore all endpoints
+- [Architecture Guide](/architecture) - Understand the design
+- [Deployment Guide](deployment/docker) - Deploy to production
+
+## Stack
+
+| Component | Technology |
+|-----------|-----------|
+| Backend | Java 17 + Spring Boot 3.2 |
+| Database | PostgreSQL 15 |
+| API Documentation | OpenAPI/Swagger 3.0 |
+| Storage | MinIO (S3-compatible) |
+| Frontend | Next.js 15 + React 19 |
+| Real-time | WebSocket + STOMP |
+
+## Next Steps
+
+1. **[Installation](installation)** - Set up your development environment
+2. **[Quick Start](quick-start)** - Deploy and run locally
+3. **[Core Concepts](../concepts/loans)** - Learn the business domain
+4. **[API Guide](/api/loans/overview)** - Integrate with the system

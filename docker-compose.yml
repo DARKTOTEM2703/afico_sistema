@@ -11,9 +11,13 @@ services:
       POSTGRES_PASSWORD: afico_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/src/main/resources/db/migration:/docker-entrypoint-initdb.d:ro
     ports:
       - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afico_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   pgadmin:
     image: dpage/pgadmin4:7
@@ -25,7 +29,8 @@ services:
     ports:
       - "8081:80"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   minio:
     image: minio/minio:latest
@@ -37,19 +42,28 @@ services:
     volumes:
       - minio_data:/minio_data
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "9010:9000"
+      - "9011:9001"
     command: server /minio_data --console-address ":9001"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres_data:
   minio_data:
 
-# Instrucciones:
-# 1. Ejecuta: docker compose up -d
-# 2. Accede a pgAdmin en http://localhost:8081 (usuario: admin@afico.local, pass: admin)
-# 3. Accede a MinIO Console en http://localhost:9001 (usuario: minioadmin, pass: minioadmin)
-# 4. Crea una nueva conexión a la BD en pgAdmin: Host: postgres, Port: 5432 (dentro de la red) o Host: localhost, Port: 5433 (desde tu host), User: afico_user, Password: afico_password
-# 5. Las migraciones SQL en backend/src/main/resources/db/migration se montan y se ejecutan en el init del contenedor Postgres
+# Environment Configuration:
+# - Core configuration via .env file
+# - Docker containers use fixed internal credentials
+# - Backend reads via application.properties from env vars
+#
+# Quick Start:
+# 1. docker compose up -d                           # Start all services
+# 2. docker compose ps                              # Check status
+# 3. Backend:  http://localhost:8888/swagger-ui.html
+# 4. pgAdmin:  http://localhost:8081 (admin@afico.local / admin)
+# 5. MinIO:    http://localhost:9011 (minioadmin / minioadmin)
+#
+# Backend startup:
+# cd backend && mvn spring-boot:run -q

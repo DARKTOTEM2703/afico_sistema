@@ -7,6 +7,12 @@ import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.port.in.RefinanceLoanUseCase;
 import com.afico.domain.model.Loan;
 import com.afico.domain.model.Payment;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +39,7 @@ import java.time.LocalDateTime;
 @RequestMapping("/api/v1/loans")
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RequiredArgsConstructor
+@Tag(name = "Loans", description = "Loan creation, retrieval, and payment processing endpoints")
 public class LoanController {
 
     private final CreateLoanUseCase createLoanUseCase;
@@ -57,6 +64,17 @@ public class LoanController {
      * @throws jakarta.validation.ConstraintViolationException if validation fails
      */
     @PostMapping
+    @Operation(
+        summary = "Create a new loan",
+        description = "Creates a new loan for a client with specified terms. Automatically generates amortization schedule."
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "201", description = "Loan created successfully",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanResponse.class))),
+        @ApiResponse(responseCode = "400", description = "Invalid input parameters"),
+        @ApiResponse(responseCode = "404", description = "Client not found"),
+        @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<LoanResponse> createLoan(@RequestBody @Valid CreateLoanRequest request) {
         log.info("Received loan creation request for clientId: {}, amount: {}",
                 request.getClientId(), request.getPrincipalAmount());
@@ -97,6 +115,16 @@ public class LoanController {
      * @return ResponseEntity with status 200 (OK) if found, 404 (Not Found) otherwise
      */
     @GetMapping("/{loanId}")
+    @Operation(
+        summary = "Get loan details",
+        description = "Retrieves detailed information for a specific loan"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Loan found",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanResponse.class))),
+        @ApiResponse(responseCode = "404", description = "Loan not found"),
+        @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<LoanResponse> getLoan(@PathVariable Long loanId) {
         log.info("Fetching loan with ID: {}", loanId);
         // TODO: Implement loan retrieval via LoadLoanPort
@@ -111,6 +139,17 @@ public class LoanController {
      * @return ResponseEntity with status 201 (Created) containing payment confirmation
      */
     @PostMapping("/{loanId}/payments")
+    @Operation(
+        summary = "Process a loan payment",
+        description = "Records a payment for a loan with optional GPS coordinates for audit trail"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "201", description = "Payment processed successfully"),
+        @ApiResponse(responseCode = "400", description = "Invalid payment amount"),
+        @ApiResponse(responseCode = "404", description = "Loan not found"),
+        @ApiResponse(responseCode = "409", description = "Loan status does not allow payments"),
+        @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<Object> processPayment(@PathVariable Long loanId,
                                                  @RequestBody @Valid ProcessPaymentRequest request) {
         log.info("Processing payment for loanId: {}, amount: {}", loanId, request.getAmount());
@@ -125,6 +164,16 @@ public class LoanController {
      * @return ResponseEntity with status 201 (Created) containing the new loan
      */
     @PostMapping("/{loanId}/refinance")
+    @Operation(
+        summary = "Refinance a loan",
+        description = "Creates a new loan to replace an existing one with adjusted terms"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "201", description = "Loan refinanced successfully"),
+        @ApiResponse(responseCode = "404", description = "Loan not found"),
+        @ApiResponse(responseCode = "409", description = "Loan cannot be refinanced in current state"),
+        @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<LoanResponse> refinanceLoan(@PathVariable Long loanId) {
         log.info("Refinancing loan with ID: {}", loanId);
         // TODO: Implement loan refinancing logic

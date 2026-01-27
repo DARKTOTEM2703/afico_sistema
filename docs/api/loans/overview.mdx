@@ -1,0 +1,172 @@
+# Loans API
+
+The Loans API handles all loan-related operations including creation, retrieval, and management.
+
+## Base URL
+
+```
+http://localhost:8888/afico-core/api/v1/loans
+```
+
+## Create Loan
+
+Create a new loan for a client with specified terms.
+
+### Request
+
+```bash
+POST /api/v1/loans
+
+Content-Type: application/json
+
+{
+  "clientId": 1,
+  "principalAmount": 5000,
+  "interestRate": 10,
+  "frequency": "WEEKLY",
+  "numberOfInstallments": 52,
+  "startDate": "2026-01-27"
+}
+```
+
+### Parameters
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| clientId | Long | Yes | ID of the client |
+| principalAmount | BigDecimal | Yes | Loan amount (100-100000) |
+| interestRate | BigDecimal | Yes | Annual interest rate (0-100%) |
+| frequency | String | Yes | Payment frequency: `DAILY` or `WEEKLY` |
+| numberOfInstallments | Integer | Yes | Number of payments (1-365) |
+| startDate | LocalDate | Yes | Loan start date (present or future) |
+
+### Response
+
+```json
+{
+  "id": 1,
+  "clientId": 1,
+  "principalAmount": 5000,
+  "interestRate": 10,
+  "totalAmount": 5500,
+  "totalInterest": 500,
+  "remainingBalance": 5500,
+  "frequency": "WEEKLY",
+  "numberOfInstallments": 52,
+  "paidInstallments": 0,
+  "startDate": "2026-01-27",
+  "endDate": "2027-01-24",
+  "status": "ACTIVE",
+  "createdAt": "2026-01-27T10:00:00",
+  "updatedAt": "2026-01-27T10:00:00"
+}
+```
+
+### Status Codes
+
+| Code | Meaning |
+|------|---------|
+| 201 | Loan created successfully |
+| 400 | Invalid input parameters |
+| 404 | Client not found |
+| 500 | Server error |
+
+## Retrieve Loan
+
+Get details of a specific loan.
+
+### Request
+
+```bash
+GET /api/v1/loans/{loanId}
+```
+
+### Response
+
+Same as Create Loan response.
+
+## List Loans
+
+Get all loans (implementation pending).
+
+```bash
+GET /api/v1/loans
+```
+
+## Examples
+
+### cURL
+
+```bash
+# Create a loan
+curl -X POST http://localhost:8888/afico-core/api/v1/loans \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clientId": 1,
+    "principalAmount": 5000,
+    "interestRate": 10,
+    "frequency": "WEEKLY",
+    "numberOfInstallments": 52,
+    "startDate": "2026-01-27"
+  }'
+```
+
+### JavaScript
+
+```javascript
+const response = await fetch('http://localhost:8888/afico-core/api/v1/loans', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    clientId: 1,
+    principalAmount: 5000,
+    interestRate: 10,
+    frequency: 'WEEKLY',
+    numberOfInstallments: 52,
+    startDate: '2026-01-27'
+  })
+});
+
+const loan = await response.json();
+console.log(loan);
+```
+
+### Python
+
+```python
+import requests
+
+response = requests.post(
+  'http://localhost:8888/afico-core/api/v1/loans',
+  json={
+    'clientId': 1,
+    'principalAmount': 5000,
+    'interestRate': 10,
+    'frequency': 'WEEKLY',
+    'numberOfInstallments': 52,
+    'startDate': '2026-01-27'
+  }
+)
+
+loan = response.json()
+print(loan)
+```
+
+## Error Handling
+
+All errors follow this format:
+
+```json
+{
+  "error": "Validation failed",
+  "message": "Principal amount must be between 100 and 100000",
+  "timestamp": "2026-01-27T10:00:00",
+  "path": "/api/v1/loans"
+}
+```
+
+## Related Resources
+
+- [Payments API](/api/payments/overview)
+- [Loan Applications](/api/applications/overview)
+- [Core Concepts - Loans](../concepts/loans)

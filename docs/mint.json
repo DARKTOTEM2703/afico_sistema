@@ -1,0 +1,98 @@
+{
+  "name": "Afico Core Banking",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "favicon": "/favicon.ico",
+  "colors": {
+    "primary": "#1E88E5",
+    "light": "#42A5F5",
+    "dark": "#1565C0",
+    "ultraLight": "#E3F2FD",
+    "ultraDark": "#0D47A1",
+    "background": {
+      "light": "#FFFFFF",
+      "dark": "#111827"
+    }
+  },
+  "topbarLinks": [
+    {
+      "name": "GitHub",
+      "url": "https://github.com/DARKTOTEM2703/afico_sistema"
+    },
+    {
+      "name": "Live Demo",
+      "url": "http://localhost:3001"
+    }
+  ],
+  "tabs": [
+    {
+      "name": "Documentation",
+      "url": "docs"
+    },
+    {
+      "name": "API Reference",
+      "url": "api"
+    },
+    {
+      "name": "Architecture",
+      "url": "architecture"
+    }
+  ],
+  "navigation": [
+    {
+      "group": "Getting Started",
+      "pages": [
+        "docs/getting-started/introduction",
+        "docs/getting-started/quick-start",
+        "docs/getting-started/installation",
+        "docs/getting-started/configuration"
+      ]
+    },
+    {
+      "group": "Core Concepts",
+      "pages": [
+        "docs/concepts/loans",
+        "docs/concepts/payments",
+        "docs/concepts/clients",
+        "docs/concepts/cobradores",
+        "docs/concepts/kyc"
+      ]
+    },
+    {
+      "group": "API Documentation",
+      "pages": [
+        "api/loans/overview",
+        "api/loans/create",
+        "api/loans/retrieve",
+        "api/payments/overview",
+        "api/payments/process",
+        "api/applications/overview",
+        "api/applications/submit"
+      ]
+    },
+    {
+      "group": "Deployment",
+      "pages": [
+        "docs/deployment/docker",
+        "docs/deployment/kubernetes",
+        "docs/deployment/environment-variables"
+      ]
+    },
+    {
+      "group": "Architecture",
+      "pages": [
+        "architecture/hexagonal",
+        "architecture/data-model",
+        "architecture/api-design",
+        "architecture/security",
+        "architecture/decisions"
+      ]
+    }
+  ],
+  "footerSocials": {
+    "github": "https://github.com/DARKTOTEM2703/afico_sistema",
+    "linkedin": "https://linkedin.com"
+  }
+}

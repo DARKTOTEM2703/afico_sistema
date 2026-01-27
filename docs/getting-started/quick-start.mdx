@@ -1,0 +1,167 @@
+# Quick Start
+
+Get Afico running locally in **5 minutes**.
+
+## Prerequisites
+
+- Docker & Docker Compose
+- Java 17+
+- Maven 3.8+
+- Git
+
+## Step 1: Clone Repository
+
+```bash
+git clone https://github.com/DARKTOTEM2703/afico_sistema.git
+cd afico_sistema
+```
+
+## Step 2: Start Infrastructure
+
+```bash
+# Start PostgreSQL, MinIO, and pgAdmin
+docker compose up -d
+
+# Verify containers are running
+docker compose ps
+```
+
+Expected output:
+```
+NAME            STATUS
+afico_postgres  Up (healthy)
+afico_minio     Up
+afico_pgadmin   Up
+```
+
+## Step 3: Start Backend
+
+```bash
+cd backend
+mvn spring-boot:run -q
+```
+
+Wait for the message:
+```
+Started AficoCoreApplication in X.XXX seconds
+Tomcat started on port 8888
+```
+
+## Step 4: Access Services
+
+### Swagger UI (API Documentation)
+```
+http://localhost:8888/afico-core/swagger-ui.html
+```
+
+### pgAdmin (Database Management)
+```
+http://localhost:8081
+Email:    admin@afico.local
+Password: admin
+```
+
+### MinIO Console (File Storage)
+```
+http://localhost:9011
+Username: minioadmin
+Password: minioadmin
+```
+
+## Step 5: Start Frontend (Optional)
+
+```bash
+# In another terminal
+cd apps/admin
+npm install
+npm run dev
+```
+
+Access at `http://localhost:3000`
+
+## Verify Installation
+
+Test the API:
+
+```bash
+# Create a loan
+curl -X POST http://localhost:8888/afico-core/api/v1/loans \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clientId": 1,
+    "principalAmount": 5000,
+    "interestRate": 10,
+    "frequency": "WEEKLY",
+    "numberOfInstallments": 52,
+    "startDate": "2026-01-27"
+  }'
+
+# Check Swagger for all endpoints
+open http://localhost:8888/afico-core/swagger-ui.html
+```
+
+## Environment Variables
+
+Create a `.env` file in the root directory:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` with your configuration:
+
+```env
+# Server
+SERVER_PORT=8888
+APP_NAME=afico-core-banking
+
+# Database
+DB_URL=jdbc:postgresql://localhost:5433/afico_core_db
+DB_USERNAME=afico_user
+DB_PASSWORD=afico_password
+
+# JWT
+JWT_SECRET=your-strong-secret-key-minimum-32-chars
+
+# MinIO
+MINIO_URL=http://localhost:9010
+MINIO_ACCESS_KEY=minioadmin
+MINIO_SECRET_KEY=minioadmin
+```
+
+## Troubleshooting
+
+### Port Already in Use
+
+```bash
+# Kill the process using port 8888
+sudo lsof -ti:8888 | xargs kill -9
+
+# Or change the port
+export SERVER_PORT=8889
+mvn spring-boot:run
+```
+
+### Database Connection Failed
+
+```bash
+# Check Postgres health
+docker compose logs postgres
+
+# Restart database
+docker compose restart postgres
+```
+
+### Migrations Failed
+
+```bash
+# Clean and reset database
+docker compose down -v
+docker compose up -d
+```
+
+## Next Steps
+
+- ✅ [Core Concepts](../concepts/loans) - Learn the business model
+- ✅ [API Reference](/api/loans/overview) - Explore endpoints
+- ✅ [Deployment Guide](../deployment/docker) - Deploy to production
