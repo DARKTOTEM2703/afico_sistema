@@ -1,0 +1,348 @@
+---
+title: Guía de API - Consumo y Ejemplos
+description: Ejemplos prácticos para consumir los endpoints de Afico
+---
+
+# Consumiendo la API de Afico
+
+## Autenticación
+
+Todos los endpoints (excepto `/health`) requieren un token JWT.
+
+### Obtener Token (Próximamente)
+
+```bash
+curl -X POST http://localhost:8888/afico-core/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "admin",
+    "password": "password123"
+  }'
+```
+
+Respuesta:
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "expiresIn": 900000
+}
+```
+
+### Usar el Token
+
+Incluye el token en el header `Authorization`:
+
+```bash
+curl http://localhost:8888/afico-core/api/loans \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+## Ejemplos por Cliente
+
+### 📱 cURL (Línea de Comandos)
+
+#### Crear un Préstamo
+```bash
+curl -X POST http://localhost:8888/afico-core/api/loans \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clientId": "client_123",
+    "amount": 5000,
+    "duration": 12,
+    "interestRate": 8.5,
+    "purpose": "Negocio"
+  }'
+```
+
+#### Listar Préstamos
+```bash
+curl http://localhost:8888/afico-core/api/loans \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+#### Obtener Detalles de un Préstamo
+```bash
+curl http://localhost:8888/afico-core/api/loans/loan_abc123 \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+#### Realizar Pago
+```bash
+curl -X POST http://localhost:8888/afico-core/api/loans/loan_abc123/payments \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "amount": 500,
+    "paymentDate": "2026-01-27",
+    "collectorId": "collector_456"
+  }'
+```
+
+### 🐍 Python (requests)
+
+```python
+import requests
+import json
+
+BASE_URL = "http://localhost:8888/afico-core/api"
+TOKEN = "your_jwt_token_here"
+
+headers = {
+    "Authorization": f"Bearer {TOKEN}",
+    "Content-Type": "application/json"
+}
+
+# Crear préstamo
+loan_data = {
+    "clientId": "client_123",
+    "amount": 5000,
+    "duration": 12,
+    "interestRate": 8.5,
+    "purpose": "Negocio"
+}
+
+response = requests.post(
+    f"{BASE_URL}/loans",
+    headers=headers,
+    json=loan_data
+)
+
+if response.status_code == 201:
+    loan = response.json()
+    print(f"Préstamo creado: {loan['id']}")
+else:
+    print(f"Error: {response.status_code}")
+    print(response.text)
+
+# Listar préstamos
+response = requests.get(f"{BASE_URL}/loans", headers=headers)
+loans = response.json()
+
+for loan in loans:
+    print(f"ID: {loan['id']}, Monto: ${loan['amount']}, Estado: {loan['status']}")
+```
+
+### 🟢 Node.js (fetch)
+
+```javascript
+const BASE_URL = "http://localhost:8888/afico-core/api";
+const TOKEN = "your_jwt_token_here";
+
+const headers = {
+  "Authorization": `Bearer ${TOKEN}`,
+  "Content-Type": "application/json"
+};
+
+// Crear préstamo
+async function createLoan(loanData) {
+  const response = await fetch(`${BASE_URL}/loans`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(loanData)
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+  }
+
+  return response.json();
+}
+
+// Listar préstamos
+async function listLoans() {
+  const response = await fetch(`${BASE_URL}/loans`, {
+    method: "GET",
+    headers
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+
+  return response.json();
+}
+
+// Uso
+(async () => {
+  try {
+    const newLoan = await createLoan({
+      clientId: "client_123",
+      amount: 5000,
+      duration: 12,
+      interestRate: 8.5,
+      purpose: "Negocio"
+    });
+    console.log("Préstamo creado:", newLoan.id);
+
+    const loans = await listLoans();
+    console.log("Total de préstamos:", loans.length);
+  } catch (error) {
+    console.error("Error:", error.message);
+  }
+})();
+```
+
+### 📮 Postman
+
+1. **Crear colección:**
+   - Abre Postman
+   - Click en "New" → "Collection"
+   - Nombre: "Afico API"
+
+2. **Agregar variable de entorno:**
+   - Ambiente: "Development"
+   - Token: `{{token}}`
+   - Base URL: `{{baseUrl}}`
+
+3. **Crear request:**
+   ```
+   POST {{baseUrl}}/api/loans
+   Headers:
+     Authorization: Bearer {{token}}
+     Content-Type: application/json
+   
+   Body (raw, JSON):
+   {
+     "clientId": "client_123",
+     "amount": 5000,
+     "duration": 12,
+     "interestRate": 8.5
+   }
+   ```
+
+4. **Importar colección pre-hecha** (próximamente):
+   - Descargar: [afico-postman.json](/assets/postman/afico-api.json)
+   - Importar en Postman
+
+## Manejo de Errores
+
+### Respuesta 400 - Bad Request
+```json
+{
+  "status": 400,
+  "error": "Bad Request",
+  "message": "El monto debe ser mayor a 0"
+}
+```
+
+**Solución**: Verifica que los datos sean válidos según los tipos esperados.
+
+### Respuesta 401 - Unauthorized
+```json
+{
+  "status": 401,
+  "error": "Unauthorized",
+  "message": "Token inválido o expirado"
+}
+```
+
+**Solución**: Obtén un nuevo token con `/auth/login`.
+
+### Respuesta 403 - Forbidden
+```json
+{
+  "status": 403,
+  "error": "Forbidden",
+  "message": "No tienes permisos para esta acción"
+}
+```
+
+**Solución**: Verifica que tu rol tenga los permisos necesarios.
+
+### Respuesta 404 - Not Found
+```json
+{
+  "status": 404,
+  "error": "Not Found",
+  "message": "El préstamo con ID loan_123 no existe"
+}
+```
+
+**Solución**: Verifica que el ID sea correcto.
+
+### Respuesta 500 - Server Error
+```json
+{
+  "status": 500,
+  "error": "Internal Server Error",
+  "message": "Error interno del servidor"
+}
+```
+
+**Solución**: Contacta al equipo de soporte.
+
+## Webhooks (Próximamente)
+
+Afico puede notificar a tu aplicación cuando ocurren eventos:
+
+```javascript
+// Tu servidor recibe notificaciones
+POST /webhooks/afico
+{
+  "event": "loan.payment.received",
+  "loanId": "loan_123",
+  "amount": 500,
+  "timestamp": "2026-01-27T10:30:00Z"
+}
+```
+
+Registra tu endpoint:
+```bash
+curl -X POST http://localhost:8888/afico-core/api/webhooks \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://tu-app.com/webhooks/afico",
+    "events": ["loan.payment.received", "loan.created"]
+  }'
+```
+
+## Rate Limiting
+
+- **Límite**: 100 requests por minuto por token
+- **Encabezado de respuesta**: `X-RateLimit-Remaining`
+
+```bash
+curl -i http://localhost:8888/afico-core/api/loans \
+  -H "Authorization: Bearer YOUR_TOKEN" | grep X-RateLimit
+```
+
+## Mejores Prácticas
+
+### ✅ DO's
+- ✅ Almacena tokens en variables de entorno
+- ✅ Implementa reintentos con backoff exponencial
+- ✅ Usa HTTPS en producción
+- ✅ Implementa timeout en requests (30 segundos)
+- ✅ Valida respuestas antes de usarlas
+
+### ❌ DON'Ts
+- ❌ Hardcodear tokens en el código
+- ❌ Hacer requests sincrónicas en loops
+- ❌ Ignorar errores HTTP
+- ❌ Confiar solo en status codes sin validar body
+- ❌ Reutilizar conexiones de forma no segura
+
+## Debugging
+
+### Ver requests/responses con cURL
+```bash
+curl -v http://localhost:8888/afico-core/api/loans \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+### Con insomnia CLI
+```bash
+insomnia run --name "Afico API" --environment dev
+```
+
+### Con logs del servidor
+```bash
+# En otra terminal
+docker compose logs -f backend
+```
+
+---
+
+**¿Necesitas más ejemplos?** Mira el [Swagger interactivo](/swagger-ui) o contacta a [dev@example.com](mailto:dev@example.com)

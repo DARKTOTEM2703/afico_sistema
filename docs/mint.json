@@ -47,7 +47,7 @@
         "docs/getting-started/introduction",
         "docs/getting-started/quick-start",
         "docs/getting-started/installation",
-        "docs/getting-started/configuration"
+        "docs/getting-started/api-examples"
       ]
     },
     {
@@ -55,39 +55,30 @@
       "pages": [
         "docs/concepts/loans",
         "docs/concepts/payments",
-        "docs/concepts/clients",
-        "docs/concepts/cobradores",
-        "docs/concepts/kyc"
+        "docs/concepts/clients"
       ]
     },
     {
       "group": "API Documentation",
       "pages": [
         "api/loans/overview",
-        "api/loans/create",
-        "api/loans/retrieve",
         "api/payments/overview",
-        "api/payments/process",
-        "api/applications/overview",
-        "api/applications/submit"
+        "api/applications/overview"
       ]
     },
     {
-      "group": "Deployment",
+      "group": "Architecture & Decisions",
       "pages": [
-        "docs/deployment/docker",
-        "docs/deployment/kubernetes",
-        "docs/deployment/environment-variables"
+        "docs/wiki/adr-001-hexagonal-architecture",
+        "docs/wiki/adr-002-technology-stack",
+        "docs/wiki/adr-003-gps-audit-system",
+        "docs/wiki/adr-004-realtime-websocket"
       ]
     },
     {
-      "group": "Architecture",
+      "group": "Security",
       "pages": [
-        "architecture/hexagonal",
-        "architecture/data-model",
-        "architecture/api-design",
-        "architecture/security",
-        "architecture/decisions"
+        "docs/SECURITY_CONFIGURATION"
       ]
     }
   ],

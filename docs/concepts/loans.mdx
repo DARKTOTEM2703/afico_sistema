@@ -1,0 +1,221 @@
+---
+title: Conceptos Clave - Préstamos
+description: Entender el sistema de préstamos de Afico
+---
+
+# Préstamos en Afico
+
+## ¿Qué es un Préstamo?
+
+Un préstamo es un acuerdo donde Afico (el prestamista) proporciona dinero a un cliente con la expectativa de que sea devuelto con intereses a lo largo de un período de tiempo.
+
+## Ciclo de Vida de un Préstamo
+
+```
+┌─────────────┐
+│   CREATED   │  Préstamo creado pero no desembolsado
+└──────┬──────┘
+       │
+       ↓
+┌─────────────┐
+│  DISBURSED  │  Dinero entregado al cliente
+└──────┬──────┘
+       │
+       ↓
+┌─────────────┐
+│   ACTIVE    │  Cliente pagando cuotas regulares
+└──────┬──────┘
+       │
+       ↓  (después de pagar todo)
+┌─────────────┐
+│   CLOSED    │  Préstamo completamente pagado
+└─────────────┘
+       │
+       └─→ (si hay atraso > 30 días)
+           ↓
+       ┌─────────────┐
+       │ DEFAULTED   │  Cliente en mora
+       └─────────────┘
+```
+
+## Estados de un Préstamo
+
+| Estado | Descripción | Qué Puede Pasar |
+|--------|------------|-----------------|
+| **CREATED** | Recién creado, sin desembolsar | Desembolsar, Cancelar |
+| **DISBURSED** | Dinero entregado | Hacer primer pago, Refinanciar |
+| **ACTIVE** | Pagos en curso | Realizar pagos, Refinanciar |
+| **CLOSED** | Completamente pagado | Ver historial, Solicitar nuevo préstamo |
+| **DEFAULTED** | Cliente en mora (>30 días) | Cobro intensivo, Renegociar |
+| **CANCELLED** | Cancelado antes de desembolsar | — |
+
+## Cálculos de Préstamos
+
+### Cuota Mensual (Sistema de Amortización)
+
+La fórmula estándar para calcular cuotas mensuales es:
+
+$$C = P \times \frac{i(1+i)^n}{(1+i)^n - 1}$$
+
+Donde:
+- **C** = Cuota mensual
+- **P** = Monto principal (dinero prestado)
+- **i** = Tasa de interés mensual (tasa anual / 12)
+- **n** = Número de cuotas (plazo en meses)
+
+### Ejemplo Real
+
+```
+Préstamo: $10,000
+Plazo: 12 meses
+Tasa anual: 8.5%
+```
+
+Cálculo:
+- Tasa mensual = 8.5% / 12 = 0.708%
+- Cuota = 10,000 × [0.00708(1.00708)^12] / [(1.00708)^12 - 1]
+- **Cuota = $877.14 mensuales**
+- **Interés total = $852.68**
+- **Total a pagar = $10,852.68**
+
+### Tabla de Amortización
+
+| Cuota | Pago | Interés | Principal | Saldo |
+|-------|------|---------|-----------|-------|
+| 1 | $877.14 | $70.80 | $806.34 | $9,193.66 |
+| 2 | $877.14 | $65.07 | $812.07 | $8,381.59 |
+| 3 | $877.14 | $59.31 | $817.83 | $7,563.76 |
+| ... | ... | ... | ... | ... |
+| 12 | $877.14 | $6.20 | $870.94 | $0.00 |
+
+## Refinanciamiento
+
+El refinanciamiento permite a un cliente:
+- **Extender** el plazo para reducir cuotas
+- **Cambiar** la tasa de interés
+- **Consolidar** múltiples préstamos en uno
+
+### Ejemplo de Refinanciamiento
+
+```
+PRÉSTAMO ORIGINAL
+├─ Monto: $10,000
+├─ Plazo: 12 meses
+├─ Cuota: $877.14
+└─ Cuotas restantes: 6
+
+DESPUÉS DE REFINANCIAR
+├─ Monto refinanciado: $5,500 (saldo pendiente)
+├─ Nuevo plazo: 9 meses (extendido de 6)
+├─ Nueva cuota: $616 (reducida)
+└─ Nueva tasa: 7.5% (mejor que la original)
+```
+
+## Regla de Domingos
+
+Afico tiene una política especial: **Los pagos NO se aceptan los domingos**.
+
+```javascript
+// Cómo funciona
+if (paymentDate.day === SUNDAY && featureLoanSkipSundaysEnabled) {
+  // Rechazar pago
+  throw new PaymentNotAllowedOnSundayException();
+}
+```
+
+**Razón**: Los domingos es un día de descanso. Los pagos se pueden hacer el lunes siguiente.
+
+## Auditoría de Pagos con GPS
+
+Cada vez que un cobrador realiza un pago **en campo**, el sistema registra:
+
+- 📍 **Ubicación GPS** - Coordenadas exactas
+- ⏰ **Hora del pago** - Timestamp preciso
+- 👤 **ID del cobrador** - Quién realizó el pago
+- 💳 **Método de pago** - Efectivo, transferencia, etc.
+- 📸 **Fotografía** (opcional) - Comprobante visual
+
+```json
+{
+  "paymentId": "payment_abc123",
+  "loanId": "loan_xyz789",
+  "amount": 500,
+  "location": {
+    "latitude": 34.0522,
+    "longitude": -118.2437,
+    "accuracy": 5,
+    "timestamp": "2026-01-27T14:30:00Z"
+  },
+  "collector": {
+    "id": "collector_456",
+    "name": "Juan Pérez"
+  },
+  "paymentMethod": "CASH",
+  "photo": "s3://afico-documents/payments/payment_abc123.jpg"
+}
+```
+
+### Casos de Uso
+
+1. **Verificación de cobradores**: Confirmar que el cobrador realmente visitó al cliente
+2. **Resolución de disputas**: "¿Cuándo se pagó realmente?" → Verificar GPS
+3. **Análisis de rutas**: Optimizar rutas de cobradores
+4. **Cumplimiento**: Demostrar auditoría a reguladores
+
+## Estatus de Pago
+
+| Status | Descripción |
+|--------|------------|
+| **PENDING** | Registrado pero no confirmado |
+| **CONFIRMED** | Confirmado y aplicado al préstamo |
+| **REVERSED** | Revertido (error o disputa) |
+| **DISPUTED** | En disputa (el cliente cuestiona) |
+
+## Métricas Importantes
+
+### Para el Cliente
+- **Saldo pendiente**: Cuánto le falta por pagar
+- **Próxima cuota**: Cuándo vence el próximo pago
+- **Días en mora**: Si está atrasado, cuántos días
+
+### Para Afico
+- **Tasa de morosidad**: % de préstamos en default
+- **Tiempo promedio de recuperación**: Cuánto tarda en cobrar
+- **Portfolio en riesgo**: Total de dinero en riesgo
+
+## Mejores Prácticas para Clientes
+
+### ✅ Cómo mantener un buen perfil de crédito
+
+1. **Pagar a tiempo**: No esperar a la fecha de vencimiento
+2. **Pagar mínimo a tiempo**: Si no puedes pagar todo, paga al menos la cuota
+3. **Comunicar problemas**: Si prevés dificultad, contacta al cobrador
+4. **Guardar comprobantes**: Mantén prueba de tus pagos
+5. **No refinanciar constantemente**: Solo cuando sea necesario
+
+### ❌ Qué evitar
+
+- ❌ No pasar 30 días sin pagar (entra en default)
+- ❌ No ignorar llamadas/visitas del cobrador
+- ❌ No falsificar comprobantes de pago
+- ❌ No intentar nuevos préstamos mientras estés en mora
+
+---
+
+## Preguntas Frecuentes
+
+**P: ¿Qué pasa si no puedo pagar una cuota?**
+R: Contacta inmediatamente al cobrador. Podemos restructurar el préstamo o darte días de gracia.
+
+**P: ¿Cuál es la tasa de interés máxima?**
+R: Depende de la regulación local. En promedio 8-12% anual.
+
+**P: ¿Puedo pagar más que la cuota?**
+R: Sí, y se aplicará al principal para reducir intereses futuros.
+
+**P: ¿Qué pasa si refinancio?**
+R: Se crea un nuevo préstamo y se cierra el antiguo. Términos pueden cambiar.
+
+---
+
+Para más información, consulta la [API Reference](/api/loans/overview) o contacta a [dev@example.com](mailto:dev@example.com)
