@@ -40,6 +40,7 @@ export function useAuth() {
 
   return {
     // State
+    state, // Expose full state object
     user: state.user,
     token: state.token,
     isAuthenticated: state.isAuthenticated,

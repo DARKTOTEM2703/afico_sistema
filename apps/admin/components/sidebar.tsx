@@ -10,10 +10,8 @@ interface SidebarProps {
 
 const navItems: Array<{ icon: any; label: string; value: NavItem }> = [
   { icon: LayoutGrid, label: "Dashboard", value: "dashboard" },
-  { icon: Users, label: "Clients", value: "clients" },
-  { icon: CreditCard, label: "Loans", value: "loans" },
-  { icon: UserCog, label: "Users", value: "users" },
-  { icon: Settings, label: "Settings", value: "settings" },
+  { icon: Users, label: "Clients", value: "clientes" },
+  { icon: CreditCard, label: "Loans", value: "prestamos" },
 ]
 
 export function Sidebar({ activeNav, setActiveNav }: SidebarProps) {

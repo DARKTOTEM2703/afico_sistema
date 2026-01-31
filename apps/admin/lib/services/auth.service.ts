@@ -53,6 +53,12 @@ class AuthService {
     return response;
   }
 
+  // Helper: Get token from localStorage
+  getToken(): string | null {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem('auth_token');
+  }
+
   // Helper: Check if token is expired
   isTokenExpired(token: string): boolean {
     try {

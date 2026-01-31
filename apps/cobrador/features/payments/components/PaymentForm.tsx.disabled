@@ -23,7 +23,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useToast } from '@/hooks/use-toast';
+import { useToast } from '@/lib/hooks/use-toast';
 import {
   Loader2,
   MapPin,
@@ -33,7 +33,10 @@ import {
 } from 'lucide-react';
 import { processPaymentSchema } from '@/lib/validators/payment.validator';
 import { paymentService } from '@/lib/services/payment.service';
-import type { ProcessPaymentRequest, ProcessPaymentFormData } from '@/lib/types/api.types';
+import type { ProcessPaymentRequest } from '@/lib/types/api.types';
+import { z } from 'zod';
+
+type ProcessPaymentFormData = z.infer<typeof processPaymentSchema>;
 
 interface PaymentFormProps {
   loanId: number;
@@ -220,10 +223,7 @@ export function PaymentForm({
 
       // Prepare payment request with all validated data
       const paymentRequest: ProcessPaymentRequest = {
-        loanId: data.loanId,
-        installmentNumber: data.installmentNumber,
         amount: data.amount,
-        paymentDate: data.paymentDate,
         paymentMethod: data.paymentMethod,
         gpsLatitude: data.gpsLatitude,
         gpsLongitude: data.gpsLongitude,

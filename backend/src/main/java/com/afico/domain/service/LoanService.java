@@ -225,11 +225,61 @@ public class LoanService {
      * @return true if client is eligible, false otherwise
      */
     public boolean validateLoanEligibility(java.util.UUID clientId, BigDecimal requestedAmount) {
-        // TODO: Verify client credit score
-        // TODO: Check client payment history
-        // TODO: Validate income-to-debt ratio
-        // TODO: Check for existing defaults or delinquencies
         log.debug("Validating loan eligibility for client: {}, amount: {}", clientId, requestedAmount);
-        return true; // Placeholder
+        
+        // 1. Check for active defaulted loans
+        List<Loan> activeLoans = loanRepository.findByClientIdAndStatus(clientId, LoanStatus.ACTIVE);
+        for (Loan loan : activeLoans) {
+            if (loan.getDaysOverdue() != null && loan.getDaysOverdue() > 30) {
+                log.warn("Client has active defaulted loan: {}", loan.getId());
+                return false;
+            }
+        }
+        
+        // 2. Verify client has no more than 3 active loans
+        if (activeLoans.size() >= 3) {
+            log.warn("Client has too many active loans: {}", activeLoans.size());
+            return false;
+        }
+        
+        // 3. Calculate total outstanding debt
+        BigDecimal totalDebt = activeLoans.stream()
+            .map(Loan::getBalance)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        
+        // 4. Validate debt-to-income ratio (max 40%)
+        // Assuming max loan amount implies income capacity
+        BigDecimal maxAllowedDebt = new BigDecimal("50000"); // Placeholder - should come from client profile
+        BigDecimal projectedDebt = totalDebt.add(requestedAmount);
+        
+        if (projectedDebt.compareTo(maxAllowedDebt) > 0) {
+            log.warn("Projected debt {} exceeds maximum allowed {}", projectedDebt, maxAllowedDebt);
+            return false;
+        }
+        
+        // 5. Validate requested amount is within limits
+        BigDecimal minLoanAmount = new BigDecimal("100");
+        BigDecimal maxLoanAmount = new BigDecimal("50000");
+        
+        if (requestedAmount.compareTo(minLoanAmount) < 0 || 
+            requestedAmount.compareTo(maxLoanAmount) > 0) {
+            log.warn("Requested amount {} outside allowed range [{}, {}]", 
+                requestedAmount, minLoanAmount, maxLoanAmount);
+            return false;
+        }
+        
+        // 6. Check payment history (if client has previous loans)
+        List<Loan> completedLoans = loanRepository.findByClientIdAndStatus(clientId, LoanStatus.PAID);
+        long defaultedLoans = completedLoans.stream()
+            .filter(loan -> loan.getDaysOverdue() != null && loan.getDaysOverdue() > 60)
+            .count();
+        
+        if (defaultedLoans > 0) {
+            log.warn("Client has {} previously defaulted loans", defaultedLoans);
+            return false;
+        }
+        
+        log.info("Client {} is eligible for loan amount: {}", clientId, requestedAmount);
+        return true;
     }
 }

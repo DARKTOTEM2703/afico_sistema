@@ -26,14 +26,29 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
         Loan previousLoan = saveLoanPort.findById(previousLoanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + previousLoanId));
 
-        // TODO: Validate loan is eligible for refinancing
-        // TODO: Check that loan is not already ROLLED_OVER
-        // TODO: Validate outstanding balance
-
+        // Validate loan is eligible for refinancing
+        if (!"ACTIVE".equals(previousLoan.getStatus()) && !"DEFAULTED".equals(previousLoan.getStatus())) {
+            throw new IllegalStateException("Only ACTIVE or DEFAULTED loans can be refinanced. Current status: " + previousLoan.getStatus());
+        }
+        
+        // Check that loan is not already ROLLED_OVER
+        if ("ROLLED_OVER".equals(previousLoan.getStatus())) {
+            throw new IllegalStateException("Loan has already been refinanced");
+        }
+        
+        // Validate outstanding balance
         BigDecimal outstandingBalance = previousLoan.getOutstandingBalance();
+        if (outstandingBalance == null || outstandingBalance.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Cannot refinance loan with zero or negative balance");
+        }
+        
+        // Minimum balance required for refinancing (e.g., at least $100)
+        if (outstandingBalance.compareTo(new BigDecimal("100")) < 0) {
+            throw new IllegalArgumentException("Outstanding balance too low for refinancing: " + outstandingBalance);
+        }
 
         // RN-03: Create new loan with refinanced balance
-        // Default parameters - TODO: These should be configurable or requested by client
+        // Default parameters - These should be configurable or requested by client
         Loan newLoan = loanService.handleLoanRefinancing(
                 previousLoan,
                 outstandingBalance,
@@ -46,7 +61,7 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
         // RN-01: Will skip Sundays if DAILY frequency
         loanService.generateAmortizationSchedule(newLoan);
 
-        // TODO: Update previous loan status to ROLLED_OVER
+        // Update previous loan status to ROLLED_OVER
         previousLoan.setStatus("ROLLED_OVER");
         saveLoanPort.saveLoan(previousLoan);
 

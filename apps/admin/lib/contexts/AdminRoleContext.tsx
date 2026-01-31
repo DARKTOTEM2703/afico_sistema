@@ -1,7 +1,7 @@
 "use client"
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react"
-import { AuthContext } from "./AuthContext"
+import { useAuth } from "@/lib/hooks/useAuth"
 import type { UserRole } from "@/lib/types/auth.types"
 
 const DEMO_ROLE_KEY = "afico_demo_role"
@@ -15,7 +15,7 @@ interface AdminRoleContextType {
 const AdminRoleContext = createContext<AdminRoleContextType | undefined>(undefined)
 
 export function AdminRoleProvider({ children }: { children: ReactNode }) {
-  const { state } = useContext(AuthContext)
+  const { state } = useAuth()
   const [demoRole, setDemoRoleState] = useState<UserRole>("ADMIN")
 
   useEffect(() => {

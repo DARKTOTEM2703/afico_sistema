@@ -1,11 +1,9 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { ApiClient } from '@/lib/services/api.service';
+import apiService from '@/lib/services/api.service';
 import { createLoanSchema } from '@/lib/validators/loan.validator';
 import type { CreateLoanRequest, LoanResponse } from '@/lib/types/api.types';
-
-const apiClient = ApiClient.getInstance();
 
 /**
  * Server Action: Create Loan
@@ -31,12 +29,12 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
 
     // 2. Prepare API request
     const payload: CreateLoanRequest = {
-      clientId: validatedData.clientId,
-      principalAmount: parseFloat(validatedData.principalAmount),
-      interestRate: parseFloat(validatedData.interestRate),
+      clientId: String(validatedData.clientId),
+      principalAmount: validatedData.principalAmount,
+      interestRate: validatedData.interestRate,
       frequency: validatedData.frequency,
       startDate: validatedData.startDate || new Date().toISOString().split('T')[0],
-      numberOfInstallments: parseInt(validatedData.numberOfInstallments),
+      numberOfInstallments: validatedData.numberOfInstallments,
     };
 
     console.log('📤 Sending to backend (sensitive data redacted)');

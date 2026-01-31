@@ -9,7 +9,7 @@
 // ============================================================================
 
 export interface CreateLoanRequest {
-  clientId: number;
+  clientId: string; // UUID
   principalAmount: number;
   interestRate: number;
   frequency: 'DAILY' | 'WEEKLY';
@@ -18,19 +18,13 @@ export interface CreateLoanRequest {
 }
 
 export interface ProcessPaymentRequest {
-  loanId: number;
-  installmentNumber: number;
   amount: number;
-  paymentDate: string; // ISO 8601 format
   paymentMethod: 'CASH' | 'BANK_TRANSFER' | 'MERCADO_PAGO' | 'STRIPE' | 'OXXO';
   gpsLatitude?: number; // RF-06: GPS tracking
   gpsLongitude?: number;
   notes?: string;
   temporaryId?: string; // CE-03: Offline sync
 }
-
-// Form-specific type with Zod validation
-export type ProcessPaymentFormData = ProcessPaymentRequest
 
 export interface RefinanceLoanRequest {
   originalLoanId: number;
@@ -46,9 +40,10 @@ export interface RefinanceLoanRequest {
 // ============================================================================
 
 export interface LoanResponse {
-  id: number;
-  clientId: number;
-  clientName: string;
+  id: string;
+  clientId: string;
+  clientName?: string;
+  clientAddress?: string;
   principalAmount: number;
   interestRate: number;
   totalAmount: number;
@@ -60,7 +55,7 @@ export interface LoanResponse {
   startDate: string;
   endDate: string;
   status: 'PENDING' | 'ACTIVE' | 'PAID' | 'OVERDUE' | 'REFINANCED';
-  previousLoanId?: number; // RN-03: Refinancing
+  previousLoanId?: string; // RN-03: Refinancing
   rolloverBalance?: number;
   rolloverDate?: string;
   createdAt: string;
@@ -89,7 +84,7 @@ export interface PaymentResponse {
 }
 
 export interface ClientResponse {
-  id: number;
+  id: string;
   fullName: string;
   email: string;
   phone: string;
@@ -180,6 +175,7 @@ export interface UserResponse {
   id: number;
   email: string;
   fullName: string;
+  name: string; // Alias for fullName
   role: 'CLIENT' | 'COLLECTOR' | 'ADMIN';
   photoUrl?: string;
   createdAt: string;

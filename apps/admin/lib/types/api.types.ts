@@ -175,6 +175,7 @@ export interface UserResponse {
   id: number;
   email: string;
   fullName: string;
+  name: string; // Alias for fullName
   role: 'CLIENT' | 'COLLECTOR' | 'ADMIN';
   photoUrl?: string;
   createdAt: string;

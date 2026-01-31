@@ -9,6 +9,7 @@ export interface User {
   id: number;
   email: string;
   fullName: string;
+  name: string; // Alias for fullName
   role: UserRole;
   photoUrl?: string;
   createdAt: string;

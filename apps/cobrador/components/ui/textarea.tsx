@@ -1,5 +1,4 @@
 import * as React from "react"
-import { Textarea as TextareaPrimitive } from "@radix-ui/react-primitive"
 
 import { cn } from "@/lib/utils"
 

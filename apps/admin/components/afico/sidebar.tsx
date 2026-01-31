@@ -2,10 +2,9 @@
 
 import { LayoutGrid, Users, Wallet, MapPin, FileBarChart, LogOut, Eye } from "lucide-react"
 import { useAdminRole } from "@/lib/contexts/AdminRoleContext"
-import { AuthContext } from "@/lib/contexts/AuthContext"
+import { useAuth } from "@/lib/hooks/useAuth"
 import type { UserRole } from "@/lib/types/auth.types"
 import type { NavItem } from "@/app/page"
-import { useContext } from "react"
 
 interface SidebarProps {
   activeNav: NavItem
@@ -28,7 +27,7 @@ const navItems: Array<{
 
 export function AficoSidebar({ activeNav, setActiveNav }: SidebarProps) {
   const { role, isDemo, setDemoRole } = useAdminRole()
-  const { state, logout } = useContext(AuthContext)
+  const { state, logout } = useAuth()
   const user = state.user
 
   const filteredNavItems = navItems.filter((item) => item.roles.includes(role))

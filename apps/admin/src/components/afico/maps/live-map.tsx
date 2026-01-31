@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
-import { Client } from "stompjs";
+import { Client } from "@stomp/stompjs";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 

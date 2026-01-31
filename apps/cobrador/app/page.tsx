@@ -13,13 +13,13 @@ function loanToClient(loan: LoanResponse): Client {
   const amountDue = loan.remainingBalance ?? loan.principalAmount ?? 0
   const isOverdue = loan.status === "OVERDUE"
   return {
-    id: loan.id,
-    name: loan.clientName || `Cliente ${loan.clientId?.slice(0, 8)}`,
+    id: String(loan.id),
+    name: loan.clientName || `Cliente ${String(loan.clientId).slice(0, 8)}`,
     address: loan.clientAddress || "Sin dirección",
     status: isOverdue ? "atrasado" : "al_corriente",
     amountDue,
     nextPaymentDate: "Hoy",
-    loanId: loan.id,
+    loanId: String(loan.id),
   }
 }
 
@@ -121,7 +121,7 @@ export default function CollectorApp() {
                 Clientes
               </div>
               <p className="text-2xl font-bold text-[var(--color-afico-navy)]">
-                {mockClients.length}
+                {clients.length}
                 {clientsWithDelay > 0 && (
                   <span className="text-sm font-medium text-[var(--color-afico-red)] ml-2">
                     ({clientsWithDelay} atrasados)
