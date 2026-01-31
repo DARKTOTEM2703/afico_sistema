@@ -1,11 +1,13 @@
 "use client"
 
+import type { LoanResponse } from "@/lib/types/api.types"
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
-export default function LoanProgress() {
-  const totalAmount = 8000
-  const paidAmount = 2560
-  const progressPercent = (paidAmount / totalAmount) * 100
+export default function LoanProgress({ loan }: { loan?: import("@/lib/types/api.types").LoanResponse | null }) {
+  const totalAmount = loan?.totalAmount ?? loan?.principalAmount ?? 1
+  const paidAmount = (loan?.principalAmount ?? 0) - (loan?.remainingBalance ?? 0)
+  const progressPercent = totalAmount > 0 ? (paidAmount / totalAmount) * 100 : 0
 
   return (
     <Card className="border border-border bg-card">

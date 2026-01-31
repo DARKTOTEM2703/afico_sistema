@@ -3,7 +3,7 @@
  * Authentication and authorization types
  */
 
-export type UserRole = 'CLIENT' | 'COLLECTOR' | 'ADMIN';
+export type UserRole = 'CLIENT' | 'COLLECTOR' | 'ADMIN' | 'SECRETARIA';
 
 export interface User {
   id: number;

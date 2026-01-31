@@ -11,8 +11,7 @@ import { loanService } from '@/lib/services/loan.service';
 import type { LoanResponse, AmortizationScheduleResponse } from '@/lib/types/api.types';
 
 interface UseLoansOptions {
-  clientId?: number;
-  status?: string;
+  clientId?: string;
   autoFetch?: boolean;
 }
 
@@ -30,17 +29,15 @@ export function useLoans(options: UseLoansOptions = {}) {
         const data = await loanService.getClientLoans(options.clientId);
         setLoans(data);
       } else {
-        const response = await loanService.getAllLoans(0, 100, {
-          status: options.status,
-        });
-        setLoans(response.content);
+        const data = await loanService.getAllLoans();
+        setLoans(data);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch loans');
     } finally {
       setIsLoading(false);
     }
-  }, [options.clientId, options.status]);
+  }, [options.clientId]);
 
   useEffect(() => {
     if (options.autoFetch !== false) {
@@ -56,7 +53,7 @@ export function useLoans(options: UseLoansOptions = {}) {
   };
 }
 
-export function useLoan(loanId: number | null) {
+export function useLoan(loanId: string | null) {
   const [loan, setLoan] = useState<LoanResponse | null>(null);
   const [schedule, setSchedule] = useState<AmortizationScheduleResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);

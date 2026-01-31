@@ -1,8 +1,14 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { MapPin, Phone, Clock, Navigation, User, CheckCircle, AlertTriangle, RefreshCw, Maximize2 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+
+const LiveMapWrapper = dynamic(
+  () => import("@/src/components/afico/maps/live-map").then((m) => m.default),
+  { ssr: false, loading: () => <div className="h-full flex items-center justify-center bg-muted/30"><p className="text-muted-foreground">Cargando mapa...</p></div> }
+)
 
 const cobradores = [
   {
@@ -184,37 +190,13 @@ export function MapaGPSView() {
             <CardTitle className="text-[#0B2B48]">Mapa de Ubicaciones</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="relative w-full h-[500px] bg-gradient-to-br from-[#0B2B48]/5 to-[#3B82F6]/5 rounded-xl overflow-hidden border border-border">
-              {/* Map Placeholder */}
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="text-center">
-                  <div className="w-20 h-20 bg-[#0B2B48]/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <MapPin className="w-10 h-10 text-[#0B2B48]" />
-                  </div>
-                  <p className="text-base font-medium text-[#0B2B48]">Google Maps API</p>
-                  <p className="text-sm text-muted-foreground mt-1">Integración con seguimiento GPS</p>
-                </div>
+            <div className="relative w-full h-[500px] rounded-xl overflow-hidden border border-border">
+              {/* Live Map con WebSocket - Cobradores en tiempo real */}
+              <div className="h-full w-full [&_.leaflet-container]:h-full [&_.leaflet-container]:w-full">
+                <LiveMapWrapper />
               </div>
 
-              {/* Sample Markers */}
-              <div className="absolute top-[20%] left-[25%] w-10 h-10 bg-[#22C55E] rounded-full flex items-center justify-center text-white text-xs font-bold shadow-lg cursor-pointer hover:scale-110 transition-transform">
-                JR
-              </div>
-              <div className="absolute top-[35%] right-[35%] w-10 h-10 bg-[#3B82F6] rounded-full flex items-center justify-center text-white text-xs font-bold shadow-lg cursor-pointer hover:scale-110 transition-transform">
-                MP
-              </div>
-              <div className="absolute bottom-[30%] left-[45%] w-10 h-10 bg-[#EAB308] rounded-full flex items-center justify-center text-[#0B2B48] text-xs font-bold shadow-lg cursor-pointer hover:scale-110 transition-transform">
-                LS
-              </div>
-              <div className="absolute top-[50%] right-[20%] w-10 h-10 bg-[#EF4444] rounded-full flex items-center justify-center text-white text-xs font-bold shadow-lg cursor-pointer hover:scale-110 transition-transform">
-                AG
-              </div>
-              <div className="absolute bottom-[25%] left-[20%] w-10 h-10 bg-[#22C55E] rounded-full flex items-center justify-center text-white text-xs font-bold shadow-lg cursor-pointer hover:scale-110 transition-transform animate-pulse">
-                PL
-              </div>
-
-              {/* Legend */}
-              <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-sm rounded-lg p-4 shadow-md">
+              <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-sm rounded-lg p-4 shadow-md z-[1000]">
                 <p className="text-xs font-semibold text-[#0B2B48] mb-3">Estado de Cobradores</p>
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
@@ -235,16 +217,6 @@ export function MapaGPSView() {
                   </div>
                 </div>
               </div>
-
-              {/* Zoom Controls */}
-              <div className="absolute top-4 right-4 bg-white/95 backdrop-blur-sm rounded-lg shadow-md overflow-hidden">
-                <button className="w-10 h-10 flex items-center justify-center text-[#0B2B48] hover:bg-muted/50 border-b border-border">
-                  +
-                </button>
-                <button className="w-10 h-10 flex items-center justify-center text-[#0B2B48] hover:bg-muted/50">
-                  -
-                </button>
-              </div>
             </div>
           </CardContent>
         </Card>
@@ -259,10 +231,9 @@ export function MapaGPSView() {
               {cobradores.map((cobrador) => (
                 <div key={cobrador.id} className="p-4 hover:bg-muted/30 transition-colors cursor-pointer">
                   <div className="flex items-start gap-3">
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white text-xs font-bold ${
-                      cobrador.estado === "activo" ? "bg-[#22C55E]" :
-                      cobrador.estado === "pausa" ? "bg-[#EAB308] text-[#0B2B48]" : "bg-[#EF4444]"
-                    }`}>
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white text-xs font-bold ${cobrador.estado === "activo" ? "bg-[#22C55E]" :
+                        cobrador.estado === "pausa" ? "bg-[#EAB308] text-[#0B2B48]" : "bg-[#EF4444]"
+                      }`}>
                       {cobrador.iniciales}
                     </div>
                     <div className="flex-1 min-w-0">

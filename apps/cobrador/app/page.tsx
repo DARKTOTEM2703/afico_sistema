@@ -1,65 +1,43 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { AficoHeader } from "@/components/afico/header"
 import { ClientCard, type Client } from "@/components/afico/client-card"
 import { BottomNav } from "@/components/afico/bottom-nav"
 import { LoanDetailSheet } from "@/components/afico/loan-detail-sheet"
 import { Calendar, TrendingUp } from "lucide-react"
+import { loanService } from "@/lib/services/loan.service"
+import type { LoanResponse } from "@/lib/types/api.types"
 
-// Mock data for clients
-const mockClients: Client[] = [
-  {
-    id: "1",
-    name: "María López",
-    address: "C. 54 x 37, Centro",
-    phone: "999 000 0000",
-    status: "atrasado",
-    amountDue: 150.0,
+function loanToClient(loan: LoanResponse): Client {
+  const amountDue = loan.remainingBalance ?? loan.principalAmount ?? 0
+  const isOverdue = loan.status === "OVERDUE"
+  return {
+    id: loan.id,
+    name: loan.clientName || `Cliente ${loan.clientId?.slice(0, 8)}`,
+    address: loan.clientAddress || "Sin dirección",
+    status: isOverdue ? "atrasado" : "al_corriente",
+    amountDue,
     nextPaymentDate: "Hoy",
-  },
-  {
-    id: "2",
-    name: "Carlos Hernández",
-    address: "Av. Itzáes 234, Col. García Ginerés",
-    phone: "999 000 0000",
-    status: "al_corriente",
-    amountDue: 200.0,
-    nextPaymentDate: "Hoy",
-  },
-  {
-    id: "3",
-    name: "Ana Rodríguez",
-    address: "C. 60 x 45, Francisco de Montejo",
-    phone: "999 000 0000",
-    status: "al_corriente",
-    amountDue: 175.0,
-    nextPaymentDate: "Hoy",
-  },
-  {
-    id: "4",
-    name: "José García",
-    address: "C. 21 x 30, Col. México",
-    phone: "999 000 0000",
-    status: "atrasado",
-    amountDue: 250.0,
-    nextPaymentDate: "Hoy",
-  },
-  {
-    id: "5",
-    name: "Laura Martínez",
-    address: "Av. Cupules 89, Col. Chuburná",
-    phone: "999 000 0000",
-    status: "al_corriente",
-    amountDue: 125.0,
-    nextPaymentDate: "Hoy",
-  },
-]
+    loanId: loan.id,
+  }
+}
+
 
 export default function CollectorApp() {
   const [activeTab, setActiveTab] = useState<"home" | "map" | "wallet" | "profile">("home")
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [clients, setClients] = useState<Client[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    loanService.getAllLoans()
+      .then((loans) => setClients(loans.filter((l) => l.status === "ACTIVE").map(loanToClient)))
+      .catch((e) => setError(e instanceof Error ? e.message : "Error al cargar"))
+      .finally(() => setLoading(false))
+  }, [])
 
   const handleRegisterPayment = (client: Client) => {
     setSelectedClient(client)
@@ -76,17 +54,28 @@ export default function CollectorApp() {
     setSelectedClient(null)
   }
 
-  const handleFullPayment = () => {
-    alert("Pago completo registrado")
-    handleCloseDetail()
+  const handleFullPayment = async (amount?: number) => {
+    if (!selectedClient?.loanId) return
+    try {
+      await loanService.processPayment(selectedClient.loanId!, {
+        amount: amount ?? selectedClient.amountDue,
+        paymentMethod: "CASH",
+      })
+      setClients((prev) => prev.filter((c) => c.id !== selectedClient.id))
+      handleCloseDetail()
+    } catch (e) {
+      alert("Error al registrar pago: " + (e instanceof Error ? e.message : "Error"))
+    }
   }
 
   const handlePartialPayment = () => {
-    alert("Ingresa el monto del pago parcial")
+    const amount = prompt("Monto del pago parcial:")
+    if (amount && !isNaN(parseFloat(amount))) {
+      handleFullPayment(parseFloat(amount))
+    }
   }
 
   const handleNoPayment = () => {
-    alert("Incidencia registrada")
     handleCloseDetail()
   }
 
@@ -96,8 +85,8 @@ export default function CollectorApp() {
     month: "long",
   })
 
-  const totalToCollect = mockClients.reduce((sum, c) => sum + c.amountDue, 0)
-  const clientsWithDelay = mockClients.filter((c) => c.status === "atrasado").length
+  const totalToCollect = clients.reduce((sum, c) => sum + c.amountDue, 0)
+  const clientsWithDelay = clients.filter((c) => c.status === "atrasado").length
 
   return (
     <div className="min-h-screen bg-gray-50 max-w-[430px] mx-auto relative">
@@ -145,7 +134,12 @@ export default function CollectorApp() {
 
         {/* Client List */}
         <div className="space-y-4">
-          {mockClients.map((client) => (
+          {loading && <p className="text-gray-500">Cargando ruta...</p>}
+          {error && <p className="text-red-500">Error: {error}</p>}
+          {!loading && !error && clients.length === 0 && (
+            <p className="text-gray-500">No hay clientes con cobros pendientes hoy.</p>
+          )}
+          {clients.map((client) => (
             <ClientCard
               key={client.id}
               client={client}

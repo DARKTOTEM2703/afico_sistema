@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * CreateLoanUseCaseImpl - Input Port Implementation (Application Service)
@@ -52,14 +53,13 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
      * @throws IllegalArgumentException if client does not exist
      */
     @Override
-    public Loan createLoan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
+    public Loan createLoan(UUID clientId, BigDecimal principalAmount, BigDecimal interestRate,
                           String frequency, int numberOfInstallments, LocalDate startDate) {
 
         log.info("Starting loan creation for clientId: {}, amount: {}, frequency: {}, installments: {}",
                 clientId, principalAmount, frequency, numberOfInstallments);
 
         // Step 1: Validate Client
-        // Verify that the client exists before proceeding with loan creation
         boolean clientExists = loadClientPort.loadClientById(clientId).isPresent();
         if (!clientExists) {
             log.error("Client not found with ID: {}", clientId);
@@ -67,30 +67,27 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
         }
 
         // Step 2: Map DTO to Entity
-        // Create domain model from input parameters
         Loan loan = new Loan(clientId, principalAmount, interestRate, frequency, numberOfInstallments, startDate);
         loan.setStatus("ACTIVE");
         loan.setCreatedDate(LocalDate.now());
 
         log.debug("Created loan entity for clientId: {}, loanId will be assigned on persistence", clientId);
 
-        // Step 3: Business Logic
-        // Generate amortization schedule (RN-01: excludes Sundays for DAILY frequency)
+        // Step 3: Business Logic - generate schedule (loanId may be null for new loans)
         loanService.generateAmortizationSchedule(loan);
         log.debug("Generated amortization schedule with {} installments", loan.getSchedule().size());
 
-        // Step 4: Persist
-        // Save loan entity with cascade to related amortization schedules
+        // Step 4: Persist loan first to get ID
         Loan savedLoan = saveLoanPort.saveLoan(loan);
         log.info("Loan persisted successfully with ID: {}", savedLoan.getId());
 
-        // Persist amortization schedule (independent save, supports cascade scenarios)
+        // Step 5: Set loanId on schedules (was null during generation) and persist
         if (savedLoan.getSchedule() != null && !savedLoan.getSchedule().isEmpty()) {
+            savedLoan.getSchedule().forEach(s -> s.setLoanId(savedLoan.getId()));
             saveAmortizationSchedulePort.saveSchedules(savedLoan.getSchedule());
             log.debug("Amortization schedule persisted with {} entries", savedLoan.getSchedule().size());
         }
 
-        // Step 5: Return
         log.info("Loan creation completed successfully for clientId: {}, loanId: {}",
                 clientId, savedLoan.getId());
 

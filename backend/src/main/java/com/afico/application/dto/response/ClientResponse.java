@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ClientResponse {
 
-    private Long id;
+    private String id;  // UUID as string
     private String fullName;
     private String email;
     private String phone;

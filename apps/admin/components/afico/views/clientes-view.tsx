@@ -1,6 +1,7 @@
 "use client"
 
-import { Search, Filter, Plus, MoreHorizontal, Phone, Mail, MapPin, CreditCard } from "lucide-react"
+import { Search, Filter, Plus, MoreHorizontal, Phone, MapPin, CreditCard } from "lucide-react"
+import { useAdminRole } from "@/lib/contexts/AdminRoleContext"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 
@@ -87,18 +88,25 @@ const getEstadoBadge = (estado: string) => {
 }
 
 export function ClientesView() {
+  const { role } = useAdminRole()
+  const canCreateClient = role === "ADMIN"
+
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="text-lg font-semibold text-[#0B2B48]">Listado de Clientes</h3>
-          <p className="text-sm text-muted-foreground">Gestiona y visualiza todos los clientes registrados</p>
+          <p className="text-sm text-muted-foreground">
+            {canCreateClient ? "Gestiona y visualiza todos los clientes registrados" : "Visualiza el listado de clientes"}
+          </p>
         </div>
-        <Button className="bg-[#E6A65D] hover:bg-[#d4954d] text-[#0B2B48] font-semibold">
-          <Plus className="w-4 h-4 mr-2" />
-          Nuevo Cliente
-        </Button>
+        {canCreateClient && (
+          <Button className="bg-[#E6A65D] hover:bg-[#d4954d] text-[#0B2B48] font-semibold">
+            <Plus className="w-4 h-4 mr-2" />
+            Nuevo Cliente
+          </Button>
+        )}
       </div>
 
       {/* Stats Cards */}
@@ -226,9 +234,11 @@ export function ClientesView() {
                         <Button size="sm" variant="outline" className="text-[#0B2B48] bg-transparent">
                           Ver Detalle
                         </Button>
-                        <Button size="sm" variant="ghost" className="p-2">
-                          <MoreHorizontal className="w-4 h-4" />
-                        </Button>
+                        {canCreateClient && (
+                          <Button size="sm" variant="ghost" className="p-2">
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -2,6 +2,7 @@ package com.afico.domain.model;
 
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Client Domain Model - Pure domain entity (No Spring annotations)
@@ -9,7 +10,8 @@ import java.util.Objects;
  */
 public class Client {
 
-    private Long id;
+    private UUID id;
+    private String fullName;
     private String firstName;
     private String lastName;
     private String email;
@@ -34,11 +36,11 @@ public class Client {
     }
 
     // Getters and Setters
-    public Long getId() {
+    public UUID getId() {
         return id;
     }
 
-    public void setId(Long id) {
+    public void setId(UUID id) {
         this.id = id;
     }
 
@@ -96,6 +98,14 @@ public class Client {
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public String getFullName() {
+        return fullName;
+    }
+
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
     }
 
     @Override

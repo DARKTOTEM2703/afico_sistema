@@ -43,9 +43,10 @@ export interface RefinanceLoanRequest {
 // ============================================================================
 
 export interface LoanResponse {
-  id: number;
-  clientId: number;
-  clientName: string;
+  id: string;
+  clientId: string;
+  clientName?: string;
+  clientAddress?: string;
   principalAmount: number;
   interestRate: number;
   totalAmount: number;
@@ -57,7 +58,7 @@ export interface LoanResponse {
   startDate: string;
   endDate: string;
   status: 'PENDING' | 'ACTIVE' | 'PAID' | 'OVERDUE' | 'REFINANCED';
-  previousLoanId?: number; // RN-03: Refinancing
+  previousLoanId?: string; // RN-03: Refinancing
   rolloverBalance?: number;
   rolloverDate?: string;
   createdAt: string;
@@ -86,7 +87,7 @@ export interface PaymentResponse {
 }
 
 export interface ClientResponse {
-  id: number;
+  id: string;
   fullName: string;
   email: string;
   phone: string;

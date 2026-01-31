@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 
 export interface Client {
   id: string
+  loanId?: string
   name: string
   address: string
   phone?: string

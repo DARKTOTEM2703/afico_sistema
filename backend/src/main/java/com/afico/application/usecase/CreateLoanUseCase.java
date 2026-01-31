@@ -79,9 +79,9 @@ public class CreateLoanUseCase {
      * @return The domain Loan entity
      */
     private Loan mapRequestToLoan(CreateLoanRequest request) {
-        // Create Loan using domain constructor and setters
+        UUID clientId = UUID.fromString(request.getClientId());
         Loan loan = new Loan(
-            request.getClientId(),
+            clientId,
             request.getPrincipalAmount(),
             request.getInterestRate(),
             request.getFrequency(),
@@ -103,8 +103,8 @@ public class CreateLoanUseCase {
      */
     private LoanResponse mapLoanToResponse(Loan loan, List<AmortizationSchedule> schedule) {
         return LoanResponse.builder()
-            .id(loan.getId())
-            .clientId(loan.getClientId())
+            .id(loan.getId() != null ? loan.getId().toString() : null)
+            .clientId(loan.getClientId() != null ? loan.getClientId().toString() : null)
             .principalAmount(loan.getPrincipalAmount())
             .totalAmount(loan.getTotalPayableAmount())
             .totalInterest(loan.getTotalInterest())

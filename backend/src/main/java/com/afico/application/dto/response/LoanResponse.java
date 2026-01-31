@@ -22,9 +22,10 @@ import com.afico.domain.model.AmortizationSchedule;
 @AllArgsConstructor
 public class LoanResponse {
 
-    private Long id;
-    private Long clientId;
+    private String id;  // UUID as string for JSON
+    private String clientId;
     private String clientName;
+    private String clientAddress;
     
     private BigDecimal principalAmount;
     private BigDecimal interestRate;
@@ -41,7 +42,7 @@ public class LoanResponse {
     private String status; // PENDING, ACTIVE, PAID, OVERDUE, REFINANCED
     
     // RN-03: Refinancing tracking
-    private Long previousLoanId;
+    private String previousLoanId;
     private BigDecimal rolloverBalance;
     private LocalDate rolloverDate;
     

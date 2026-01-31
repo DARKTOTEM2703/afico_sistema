@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * Loan Domain Model - Pure domain entity (No Spring annotations)
@@ -15,8 +16,8 @@ import java.util.Objects;
  */
 public class Loan {
 
-    private Long id;
-    private Long clientId;
+    private UUID id;
+    private UUID clientId;
     private BigDecimal principalAmount;
     private BigDecimal approvedAmount;
     private BigDecimal interestRate; // Annual interest rate (%)
@@ -29,7 +30,7 @@ public class Loan {
     private BigDecimal outstandingBalance;
 
     // RN-03: Rollover/Refinancing support
-    private Long previousLoanId; // Reference to the loan being refinanced
+    private UUID previousLoanId; // Reference to the loan being refinanced
     private BigDecimal rolloverBalance; // Balance carried forward from previous loan
     private LocalDate rolloverDate;
 
@@ -40,7 +41,7 @@ public class Loan {
     public Loan() {
     }
 
-    public Loan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
+    public Loan(UUID clientId, BigDecimal principalAmount, BigDecimal interestRate,
                 String frequency, int numberOfInstallments, LocalDate startDate) {
         this.clientId = clientId;
         this.principalAmount = principalAmount;
@@ -56,19 +57,19 @@ public class Loan {
     }
 
     // Getters and Setters
-    public Long getId() {
+    public UUID getId() {
         return id;
     }
 
-    public void setId(Long id) {
+    public void setId(UUID id) {
         this.id = id;
     }
 
-    public Long getClientId() {
+    public UUID getClientId() {
         return clientId;
     }
 
-    public void setClientId(Long clientId) {
+    public void setClientId(UUID clientId) {
         this.clientId = clientId;
     }
 
@@ -152,11 +153,11 @@ public class Loan {
         this.outstandingBalance = outstandingBalance;
     }
 
-    public Long getPreviousLoanId() {
+    public UUID getPreviousLoanId() {
         return previousLoanId;
     }
 
-    public void setPreviousLoanId(Long previousLoanId) {
+    public void setPreviousLoanId(UUID previousLoanId) {
         this.previousLoanId = previousLoanId;
     }
 

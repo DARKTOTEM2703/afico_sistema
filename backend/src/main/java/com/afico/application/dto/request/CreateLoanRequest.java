@@ -21,8 +21,9 @@ import java.time.LocalDate;
 public class CreateLoanRequest {
 
     @NotNull(message = "Client ID is required")
-    @Positive(message = "Client ID must be positive")
-    private Long clientId;
+    @NotBlank(message = "Client ID (UUID) is required")
+    @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", message = "Invalid client ID format (UUID required)")
+    private String clientId;
 
     @NotNull(message = "Principal amount is required")
     @DecimalMin(value = "100.00", message = "Minimum loan amount is $100")

@@ -1,12 +1,14 @@
 package com.afico.infrastructure.adapter.in.web;
 
 import com.afico.application.dto.request.CreateLoanRequest;
+import com.afico.application.dto.request.ProcessPaymentRequest;
 import com.afico.application.dto.response.LoanResponse;
 import com.afico.application.port.in.CreateLoanUseCase;
+import com.afico.application.port.in.LoadLoanUseCase;
 import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.port.in.RefinanceLoanUseCase;
+import com.afico.application.port.out.LoadClientPort;
 import com.afico.domain.model.Loan;
-import com.afico.domain.model.Payment;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -19,9 +21,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /**
  * LoanController - REST Adapter (Input)
@@ -43,8 +45,10 @@ import java.time.LocalDateTime;
 public class LoanController {
 
     private final CreateLoanUseCase createLoanUseCase;
+    private final LoadLoanUseCase loadLoanUseCase;
     private final ProcessPaymentUseCase processPaymentUseCase;
     private final RefinanceLoanUseCase refinanceLoanUseCase;
+    private final LoadClientPort loadClientPort;
 
     /**
      * Creates a new loan via REST API
@@ -80,9 +84,9 @@ public class LoanController {
                 request.getClientId(), request.getPrincipalAmount());
 
         try {
-            // Step 1: Call use case to create loan
+            UUID clientId = UUID.fromString(request.getClientId());
             Loan createdLoan = createLoanUseCase.createLoan(
-                    request.getClientId(),
+                    clientId,
                     request.getPrincipalAmount(),
                     request.getInterestRate(),
                     request.getFrequency(),
@@ -114,6 +118,24 @@ public class LoanController {
      * @param loanId The ID of the loan
      * @return ResponseEntity with status 200 (OK) if found, 404 (Not Found) otherwise
      */
+    @GetMapping
+    @Operation(summary = "Listar préstamos", description = "Obtiene préstamos con filtros opcionales (clientId)")
+    public ResponseEntity<?> listLoans(@RequestParam(required = false) String clientId) {
+        if (clientId != null && !clientId.isBlank()) {
+            try {
+                UUID id = UUID.fromString(clientId);
+                return ResponseEntity.ok(loadLoanUseCase.getLoansByClientId(id).stream()
+                        .map(this::mapLoanToResponse)
+                        .toList());
+            } catch (IllegalArgumentException e) {
+                return ResponseEntity.badRequest().build();
+            }
+        }
+        return ResponseEntity.ok(loadLoanUseCase.getAllActiveLoans().stream()
+                .map(this::mapLoanToResponse)
+                .toList());
+    }
+
     @GetMapping("/{loanId}")
     @Operation(
         summary = "Get loan details",
@@ -125,10 +147,17 @@ public class LoanController {
         @ApiResponse(responseCode = "404", description = "Loan not found"),
         @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<LoanResponse> getLoan(@PathVariable Long loanId) {
+    public ResponseEntity<LoanResponse> getLoan(@PathVariable String loanId) {
         log.info("Fetching loan with ID: {}", loanId);
-        // TODO: Implement loan retrieval via LoadLoanPort
-        return ResponseEntity.ok(new LoanResponse());
+        try {
+            UUID id = UUID.fromString(loanId);
+            return loadLoanUseCase.getLoanById(id)
+                    .map(this::mapLoanToResponse)
+                    .map(ResponseEntity::ok)
+                    .orElse(ResponseEntity.notFound().build());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     /**
@@ -150,11 +179,19 @@ public class LoanController {
         @ApiResponse(responseCode = "409", description = "Loan status does not allow payments"),
         @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<Object> processPayment(@PathVariable Long loanId,
+    public ResponseEntity<Object> processPayment(@PathVariable String loanId,
                                                  @RequestBody @Valid ProcessPaymentRequest request) {
         log.info("Processing payment for loanId: {}, amount: {}", loanId, request.getAmount());
-        // TODO: Implement payment processing
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+        try {
+            UUID id = UUID.fromString(loanId);
+            processPaymentUseCase.processPayment(id, request);
+            return ResponseEntity.status(HttpStatus.CREATED).build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        } catch (Exception e) {
+            log.error("Payment processing failed", e);
+            throw e;
+        }
     }
 
     /**
@@ -174,10 +211,18 @@ public class LoanController {
         @ApiResponse(responseCode = "409", description = "Loan cannot be refinanced in current state"),
         @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<LoanResponse> refinanceLoan(@PathVariable Long loanId) {
+    public ResponseEntity<LoanResponse> refinanceLoan(@PathVariable String loanId) {
         log.info("Refinancing loan with ID: {}", loanId);
-        // TODO: Implement loan refinancing logic
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+        try {
+            UUID id = UUID.fromString(loanId);
+            Loan refinanced = refinanceLoanUseCase.refinanceLoan(id);
+            return ResponseEntity.status(HttpStatus.CREATED).body(mapLoanToResponse(refinanced));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        } catch (Exception e) {
+            log.error("Refinance failed", e);
+            throw e;
+        }
     }
 
     // ==================== Helper Methods ====================
@@ -189,9 +234,18 @@ public class LoanController {
      * @return LoanResponse DTO ready for REST response
      */
     private LoanResponse mapLoanToResponse(Loan loan) {
+        String clientName = null;
+        String clientAddress = null;
+        if (loan.getClientId() != null) {
+            var clientOpt = loadClientPort.loadClientById(loan.getClientId());
+            clientName = clientOpt.map(c -> c.getFullName() != null ? c.getFullName() : c.getPhoneNumber()).orElse(null);
+            clientAddress = clientOpt.map(c -> c.getAddress()).orElse(null);
+        }
         return LoanResponse.builder()
-                .id(loan.getId())
-                .clientId(loan.getClientId())
+                .id(loan.getId() != null ? loan.getId().toString() : null)
+                .clientId(loan.getClientId() != null ? loan.getClientId().toString() : null)
+                .clientName(clientName)
+                .clientAddress(clientAddress)
                 .principalAmount(loan.getPrincipalAmount())
                 .interestRate(loan.getInterestRate())
                 .totalAmount(loan.getTotalPayableAmount())
@@ -203,7 +257,7 @@ public class LoanController {
                 .startDate(loan.getStartDate())
                 .endDate(loan.getEndDate())
                 .status(loan.getStatus())
-                .previousLoanId(loan.getPreviousLoanId())
+                .previousLoanId(loan.getPreviousLoanId() != null ? loan.getPreviousLoanId().toString() : null)
                 .rolloverBalance(loan.getRolloverBalance())
                 .rolloverDate(loan.getRolloverDate())
                 .createdAt(LocalDateTime.now())
@@ -212,61 +266,4 @@ public class LoanController {
                 .build();
     }
 
-    // ==================== DTOs ====================
-
-    /**
-     * CreateLoanRequest DTO - Moved to application.dto.request package
-     * This is now imported from CreateLoanRequest
-     * Kept here for backward compatibility during migration
-     */
-    public static class ProcessPaymentRequest {
-        private BigDecimal amount;
-        private String paymentMethod;
-        private Double gpsLat;
-        private Double gpsLng;
-
-        // Constructors
-        public ProcessPaymentRequest() {
-        }
-
-        public ProcessPaymentRequest(BigDecimal amount, String paymentMethod, Double gpsLat, Double gpsLng) {
-            this.amount = amount;
-            this.paymentMethod = paymentMethod;
-            this.gpsLat = gpsLat;
-            this.gpsLng = gpsLng;
-        }
-
-        // Getters and Setters
-        public BigDecimal getAmount() {
-            return amount;
-        }
-
-        public void setAmount(BigDecimal amount) {
-            this.amount = amount;
-        }
-
-        public String getPaymentMethod() {
-            return paymentMethod;
-        }
-
-        public void setPaymentMethod(String paymentMethod) {
-            this.paymentMethod = paymentMethod;
-        }
-
-        public Double getGpsLat() {
-            return gpsLat;
-        }
-
-        public void setGpsLat(Double gpsLat) {
-            this.gpsLat = gpsLat;
-        }
-
-        public Double getGpsLng() {
-            return gpsLng;
-        }
-
-        public void setGpsLng(Double gpsLng) {
-            this.gpsLng = gpsLng;
-        }
-    }
 }

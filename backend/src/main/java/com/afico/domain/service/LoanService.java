@@ -169,6 +169,8 @@ public class LoanService {
         );
         newLoan.setStatus("ACTIVE");
         newLoan.setPreviousLoanId(previousLoan.getId());
+        newLoan.setRolloverBalance(outstandingBalance);
+        newLoan.setRolloverDate(LocalDate.now());
 
         log.info("New refinanced loan created (unsaved) for client: {}", newLoan.getClientId());
         return newLoan;
@@ -222,7 +224,7 @@ public class LoanService {
      * @param requestedAmount The requested loan amount
      * @return true if client is eligible, false otherwise
      */
-    public boolean validateLoanEligibility(Long clientId, BigDecimal requestedAmount) {
+    public boolean validateLoanEligibility(java.util.UUID clientId, BigDecimal requestedAmount) {
         // TODO: Verify client credit score
         // TODO: Check client payment history
         // TODO: Validate income-to-debt ratio

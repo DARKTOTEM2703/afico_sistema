@@ -27,13 +27,14 @@ export function useAuth() {
   const isClient = () => hasRole('CLIENT');
   const isCollector = () => hasRole('COLLECTOR');
   const isAdmin = () => hasRole('ADMIN');
+  const isSecretaria = () => hasRole('SECRETARIA');
 
   const canAccess = (requiredRole: UserRole): boolean => {
     if (!state.isAuthenticated) return false;
-    
+
     // Admin can access everything
     if (state.user?.role === 'ADMIN') return true;
-    
+
     return state.user?.role === requiredRole;
   };
 
@@ -56,6 +57,7 @@ export function useAuth() {
     isClient,
     isCollector,
     isAdmin,
+    isSecretaria,
     canAccess,
   };
 }
