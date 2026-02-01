@@ -28,6 +28,9 @@ export function useAuth() {
   const isCollector = () => hasRole('COLLECTOR');
   const isAdmin = () => hasRole('ADMIN');
   const isSecretaria = () => hasRole('SECRETARIA');
+  const isGerente = () => hasRole('GERENTE');
+  const isOperador = () => hasRole('OPERADOR');
+  const isCobrador = () => hasRole('COBRADOR');
 
   const canAccess = (requiredRole: UserRole): boolean => {
     if (!state.isAuthenticated) return false;
@@ -36,6 +39,10 @@ export function useAuth() {
     if (state.user?.role === 'ADMIN') return true;
 
     return state.user?.role === requiredRole;
+  };
+
+  const hasAdminAccess = (): boolean => {
+    return ['ADMIN', 'GERENTE', 'OPERADOR', 'COBRADOR'].includes(state.user?.role || '');
   };
 
   return {

@@ -4,6 +4,8 @@
  * Best Practice: Fail fast if required env vars are missing
  */
 
+import { logger } from '@/lib/services/logger.service';
+
 interface EnvConfig {
   apiUrl: string;
   wsUrl: string;
@@ -14,17 +16,17 @@ interface EnvConfig {
 
 function getRequiredEnv(key: string, fallback?: string): string {
   const value = process.env[key];
-  
+
   if (!value) {
     if (fallback !== undefined) {
       if (process.env.NODE_ENV === 'production') {
-        console.warn(`Missing env var ${key}, using fallback: ${fallback}`);
+        logger.warn(`Missing env var ${key}, using fallback: ${fallback}`);
       }
       return fallback;
     }
     throw new Error(`Missing required environment variable: ${key}`);
   }
-  
+
   return value;
 }
 
@@ -53,7 +55,7 @@ export const envConfig: EnvConfig = {
 
 // Log configuration in development
 if (envConfig.isDevelopment) {
-  console.log('🔧 Environment Configuration:', {
+  logger.debug('Environment Configuration', {
     apiUrl: envConfig.apiUrl,
     wsUrl: envConfig.wsUrl,
     env: process.env.NODE_ENV,

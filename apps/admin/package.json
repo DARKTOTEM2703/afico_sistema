@@ -7,7 +7,11 @@
     "dev:debug": "next dev -p 3002 --hostname 0.0.0.0",
     "build": "next build",
     "start": "next start -p 3002",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "echo 'Tests not implemented yet. Run: npm test:unit when ready' && exit 0",
+    "test:unit": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

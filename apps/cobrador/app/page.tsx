@@ -5,7 +5,11 @@ import { AficoHeader } from "@/components/afico/header"
 import { ClientCard, type Client } from "@/components/afico/client-card"
 import { BottomNav } from "@/components/afico/bottom-nav"
 import { LoanDetailSheet } from "@/components/afico/loan-detail-sheet"
-import { Calendar, TrendingUp } from "lucide-react"
+import { MapView } from "@/components/afico/views/map-view"
+import { WalletView } from "@/components/afico/views/wallet-view"
+import { ProfileView } from "@/components/afico/views/profile-view"
+import { NotificationsPanel } from "@/components/afico/notifications-panel"
+import { Calendar, TrendingUp, Bell } from "lucide-react"
 import { loanService } from "@/lib/services/loan.service"
 import type { LoanResponse } from "@/lib/types/api.types"
 
@@ -28,9 +32,21 @@ export default function CollectorApp() {
   const [activeTab, setActiveTab] = useState<"home" | "map" | "wallet" | "profile">("home")
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false)
   const [clients, setClients] = useState<Client[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [mounted, setMounted] = useState(false)
+  const [todayDate, setTodayDate] = useState("")
+
+  useEffect(() => {
+    setMounted(true)
+    setTodayDate(new Date().toLocaleDateString("es-MX", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    }))
+  }, [])
 
   useEffect(() => {
     loanService.getAllLoans()
@@ -79,79 +95,116 @@ export default function CollectorApp() {
     handleCloseDetail()
   }
 
-  const todayDate = new Date().toLocaleDateString("es-MX", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  })
-
   const totalToCollect = clients.reduce((sum, c) => sum + c.amountDue, 0)
   const clientsWithDelay = clients.filter((c) => c.status === "atrasado").length
 
+  // Datos del usuario (consumir del backend)
+  const currentUser = {
+    name: "Juan",
+    zone: "Zona Centro",
+  }
+
+  const unreadNotifications = 2 // Este valor debe venir del backend
+
+  if (!mounted) {
+    return null
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50 max-w-[430px] mx-auto relative">
+    <div className="min-h-screen bg-gray-50 max-w-[430px] mx-auto relative md:max-w-[768px] lg:max-w-[1024px]">
       {/* Header */}
-      <AficoHeader userName="Juan" />
+      <AficoHeader
+        userName={currentUser.name}
+        unreadNotifications={unreadNotifications}
+        onNotificationsClick={() => setIsNotificationsOpen(true)}
+        onMenuClick={() => alert("Menú lateral")}
+      />
 
-      {/* Main Content */}
-      <main className="pb-24 px-4 pt-4">
-        {/* Date and Stats */}
-        <div className="mb-6">
-          <div className="flex items-center gap-2 text-gray-500 text-sm mb-2">
-            <Calendar className="w-4 h-4" />
-            <span className="capitalize">{todayDate}</span>
-          </div>
-          <h1 className="text-2xl font-bold text-[var(--color-afico-navy)] mb-4">
-            Ruta del Día
-          </h1>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-              <div className="flex items-center gap-2 text-gray-500 text-xs uppercase tracking-wide mb-1">
-                <TrendingUp className="w-4 h-4" />
-                Por cobrar hoy
-              </div>
-              <p className="text-2xl font-bold text-[var(--color-afico-navy)]">
-                ${totalToCollect.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-              </p>
+      {/* Content por tab */}
+      {activeTab === "home" && (
+        <main className="pb-24 px-4 pt-4">
+          {/* Date and Stats */}
+          <div className="mb-6">
+            <div className="flex items-center gap-2 text-gray-500 text-sm mb-2">
+              <Calendar className="w-4 h-4" />
+              <span className="capitalize">{todayDate}</span>
             </div>
-            <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-              <div className="flex items-center gap-2 text-gray-500 text-xs uppercase tracking-wide mb-1">
-                Clientes
+            <h1 className="text-2xl font-bold text-[var(--color-afico-navy)] mb-4">
+              Ruta del Día
+            </h1>
+
+            {/* Stats Cards */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                <div className="flex items-center gap-2 text-gray-500 text-xs uppercase tracking-wide mb-1">
+                  <TrendingUp className="w-4 h-4" />
+                  Por cobrar hoy
+                </div>
+                <p className="text-2xl font-bold text-[var(--color-afico-navy)]">
+                  ${totalToCollect.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                </p>
               </div>
-              <p className="text-2xl font-bold text-[var(--color-afico-navy)]">
-                {clients.length}
-                {clientsWithDelay > 0 && (
-                  <span className="text-sm font-medium text-[var(--color-afico-red)] ml-2">
-                    ({clientsWithDelay} atrasados)
-                  </span>
-                )}
-              </p>
+              <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                <div className="flex items-center gap-2 text-gray-500 text-xs uppercase tracking-wide mb-1">
+                  Clientes
+                </div>
+                <p className="text-2xl font-bold text-[var(--color-afico-navy)]">
+                  {clients.length}
+                  {clientsWithDelay > 0 && (
+                    <span className="text-sm font-medium text-[var(--color-afico-red)] ml-2">
+                      ({clientsWithDelay} atrasados)
+                    </span>
+                  )}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Client List */}
-        <div className="space-y-4">
-          {loading && <p className="text-gray-500">Cargando ruta...</p>}
-          {error && <p className="text-red-500">Error: {error}</p>}
-          {!loading && !error && clients.length === 0 && (
-            <p className="text-gray-500">No hay clientes con cobros pendientes hoy.</p>
-          )}
-          {clients.map((client) => (
-            <ClientCard
-              key={client.id}
-              client={client}
-              onRegisterPayment={handleRegisterPayment}
-              onViewDetails={handleViewDetails}
-            />
-          ))}
-        </div>
-      </main>
+          {/* Client List */}
+          <div className="space-y-4">
+            {loading && <p className="text-gray-500">Cargando ruta...</p>}
+            {error && <p className="text-red-500">Error: {error}</p>}
+            {!loading && !error && clients.length === 0 && (
+              <p className="text-gray-500">No hay clientes con cobros pendientes hoy.</p>
+            )}
+            {clients.map((client) => (
+              <ClientCard
+                key={client.id}
+                client={client}
+                onRegisterPayment={handleRegisterPayment}
+                onViewDetails={handleViewDetails}
+              />
+            ))}
+          </div>
+        </main>
+      )}
+
+      {activeTab === "map" && (
+        <MapView
+          clients={clients}
+          loading={loading}
+          error={error}
+          onRegisterPayment={handleRegisterPayment}
+          onViewDetails={handleViewDetails}
+        />
+      )}
+
+      {activeTab === "wallet" && (
+        <WalletView clients={clients} />
+      )}
+
+      {activeTab === "profile" && (
+        <ProfileView onLogout={() => alert("Cerrando sesión...")} />
+      )}
 
       {/* Bottom Navigation */}
       <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
+
+      {/* Notifications Panel */}
+      <NotificationsPanel
+        isOpen={isNotificationsOpen}
+        onClose={() => setIsNotificationsOpen(false)}
+      />
 
       {/* Loan Detail Sheet */}
       <LoanDetailSheet

@@ -1,3 +1,3 @@
--- V3: Crear tabla amortization_schedules como alias de amortization_schedule
--- Esto soluciona diferencias de nombres entre migraciones y entidades JPA
-CREATE TABLE IF NOT EXISTS amortization_schedules (LIKE amortization_schedule INCLUDING ALL);
+-- V3: Placeholder migration (amortization_schedule table removed from V1, now in V7)
+-- No-op migration to maintain version sequence
+SELECT 1;

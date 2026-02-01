@@ -17,7 +17,7 @@ export function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
   ]
 
   return (
-    <nav className="bg-white border-t border-gray-200 px-2 py-2 fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto">
+    <nav className="bg-white border-t border-gray-200 px-2 py-2 fixed bottom-0 left-0 right-0 max-w-[430px] md:max-w-[768px] lg:max-w-[1024px] mx-auto">
       <div className="flex items-center justify-around">
         {tabs.map((tab) => {
           const Icon = tab.icon

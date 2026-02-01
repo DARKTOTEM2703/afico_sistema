@@ -53,19 +53,39 @@ class ApiService {
     return this.baseURL;
   }
 
+  private isTokenExpired(token: string): boolean {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      return payload.exp * 1000 < Date.now();
+    } catch {
+      return true;
+    }
+  }
+
+  private async ensureValidToken(): Promise<void> {
+    if (this.token && this.isTokenExpired(this.token)) {
+      // Token expired, clear it
+      this.setToken(null);
+      throw new ApiError(401, 'Session expired. Please log in again.');
+    }
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<T> {
+    // Validate token before request
+    await this.ensureValidToken();
+
     const url = `${this.baseURL}${endpoint}`;
 
     const headers: Record<string, string> = {};
-    
+
     // Add content type for non-FormData requests
     if (!(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';
     }
-    
+
     // Merge custom headers
     if (options.headers) {
       Object.assign(headers, options.headers);

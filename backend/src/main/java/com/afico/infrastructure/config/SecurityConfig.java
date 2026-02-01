@@ -1,5 +1,9 @@
 package com.afico.infrastructure.config;
 
+import com.afico.infrastructure.security.JwtAuthenticationFilter;
+import com.afico.infrastructure.security.RateLimitingFilter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -8,10 +12,12 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * SecurityConfig - Security Configuration
@@ -20,6 +26,15 @@ import java.util.Arrays;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+    @Value("${spring.web.cors.allowed-origins}")
+    private String corsAllowedOrigins;
+
+    @Autowired
+    private JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    @Autowired
+    private RateLimitingFilter rateLimitingFilter;
 
     /**
      * Password encoder bean using BCrypt
@@ -31,7 +46,7 @@ public class SecurityConfig {
 
     /**
      * HTTP Security configuration
-     * Allows public access to Swagger/OpenAPI documentation and health endpoints
+     * JWT Authentication enabled with role-based access control
      */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -55,26 +70,39 @@ public class SecurityConfig {
                     "/health",
                     "/health/**"
                 ).permitAll()
-                // All other requests require authentication (for future implementation)
-                .anyRequest().permitAll() // TODO: Change to requireAuthentication when JWT is implemented
-            );
+                // Public authentication endpoints
+                .requestMatchers(
+                    "/api/v1/auth/**"
+                ).permitAll()
+                // Admin endpoints require ADMIN role
+                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                // Collector endpoints require COLLECTOR role
+                .requestMatchers("/api/v1/collector/**").hasRole("COLLECTOR")
+                // Client endpoints require CLIENT role
+                .requestMatchers("/api/v1/client/**").hasRole("CLIENT")
+                // All other requests require authentication
+                .anyRequest().authenticated()
+            )
+            // Add rate limiting filter first
+            .addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class)
+            // Add JWT filter before UsernamePasswordAuthenticationFilter
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 
     /**
      * CORS configuration for cross-origin requests
+     * Reads allowed origins from environment variable for flexibility
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList(
-            "http://localhost:3000",
-            "http://localhost:3001",
-            "http://localhost:3002",
-            "http://localhost:3003",
-            "http://localhost:5173"
-        ));
+        
+        // Parse allowed origins from environment variable
+        List<String> allowedOrigins = Arrays.asList(corsAllowedOrigins.split(","));
+        configuration.setAllowedOrigins(allowedOrigins);
+        
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
@@ -83,47 +111,5 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
-    }
-
-    /**
-     * JWT Properties configuration
-     * TODO: Load from application properties or environment variables
-     */
-    @Bean
-    public JwtProperties jwtProperties() {
-        return new JwtProperties();
-    }
-
-    /**
-     * DTO for JWT configuration properties
-     */
-    public static class JwtProperties {
-        private String secret = "your-secret-key-change-in-production"; // TODO: Use environment variable
-        private long expirationTime = 86400000; // 24 hours in milliseconds
-        private String algorithm = "HS256";
-
-        public String getSecret() {
-            return secret;
-        }
-
-        public void setSecret(String secret) {
-            this.secret = secret;
-        }
-
-        public long getExpirationTime() {
-            return expirationTime;
-        }
-
-        public void setExpirationTime(long expirationTime) {
-            this.expirationTime = expirationTime;
-        }
-
-        public String getAlgorithm() {
-            return algorithm;
-        }
-
-        public void setAlgorithm(String algorithm) {
-            this.algorithm = algorithm;
-        }
     }
 }

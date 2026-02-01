@@ -1,52 +1,27 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { TrendingUp, TrendingDown, DollarSign, AlertTriangle, CheckCircle, MapPin, Clock, ArrowRight } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { businessApi } from "@/lib/services/business-api.service"
 
-// Mock data for loan requests
-const solicitudesRecientes = [
-  {
-    id: "SOL-001",
-    cliente: "María González Pérez",
-    monto: 15000,
-    fecha: "18 Ene 2026",
-    estado: "pendiente",
-    telefono: "99 9000 0000",
-  },
-  {
-    id: "SOL-002",
-    cliente: "Roberto Hernández",
-    monto: 8500,
-    fecha: "17 Ene 2026",
-    estado: "revision",
-    telefono: "99 9000 0000",
-  },
-  {
-    id: "SOL-003",
-    cliente: "Ana Martínez López",
-    monto: 25000,
-    fecha: "17 Ene 2026",
-    estado: "pendiente",
-    telefono: "99 9000 0000",
-  },
-  {
-    id: "SOL-004",
-    cliente: "Luis Ramírez García",
-    monto: 12000,
-    fecha: "16 Ene 2026",
-    estado: "documentos",
-    telefono: "99 9000 0000",
-  },
-  {
-    id: "SOL-005",
-    cliente: "Carmen Sánchez",
-    monto: 5000,
-    fecha: "16 Ene 2026",
-    estado: "pendiente",
-    telefono: "99 9000 0000",
-  },
-]
+interface DashboardData {
+  capitalColocado: number
+  prestamosActivos: number
+  saldoPendiente: number
+  morosos: number
+  tasaRecuperacion: number
+}
+
+interface LoanApplication {
+  id: string
+  fullName: string
+  requestedAmount: number
+  createdAt: string
+  status: string
+  phone?: string
+}
 
 const getEstadoBadge = (estado: string) => {
   switch (estado) {
@@ -62,6 +37,40 @@ const getEstadoBadge = (estado: string) => {
 }
 
 export function DashboardView() {
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
+  const [solicitudes, setSolicitudes] = useState<LoanApplication[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        // Obtener datos del dashboard
+        const dashboard = await businessApi.loans.getDashboard()
+        setDashboardData(dashboard)
+
+        // Obtener solicitudes recientes
+        const applications = await businessApi.loanApplications.getAll()
+                    ${ dashboardData?.capitalColocado.toLocaleString('es-MX') || '0' }
+
+        setSolicitudes(applications.slice(0, 5)) // Top 5
+      } catch (error) {
+        console.error("Error fetching dashboard data:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [])
+
+  if (loading) {
+    return (
+      <div className="p-6 space-y-6">
+        <div className="text-center">Cargando datos...</div>
+      </div>
+    )
+  }
+
   return (
     <div className="p-6 space-y-6">
       {/* Resumen Financiero - KPI Cards */}
@@ -94,7 +103,7 @@ export function DashboardView() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Recuperado Hoy</p>
-                  <p className="text-2xl font-bold text-[#22C55E] mt-1">$48,750</p>
+                  <p className="text-2xl font-bold text-[#22C55E] mt-1">$0</p>
                   <div className="flex items-center gap-1 mt-2">
                     <CheckCircle className="w-4 h-4 text-[#22C55E]" />
                     <span className="text-xs text-[#22C55E] font-medium">156 pagos</span>
@@ -114,10 +123,10 @@ export function DashboardView() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Cartera Vencida</p>
-                  <p className="text-2xl font-bold text-[#EF4444] mt-1">$125,800</p>
+                  <p className="text-2xl font-bold text-[#EF4444] mt-1">${dashboardData?.saldoPendiente.toLocaleString('es-MX') || '0'}</p>
                   <div className="flex items-center gap-1 mt-2">
                     <AlertTriangle className="w-4 h-4 text-[#EF4444]" />
-                    <span className="text-xs text-[#EF4444] font-medium">23 clientes</span>
+                    <span className="text-xs text-[#EF4444] font-medium">{dashboardData?.morosos || 0} clientes</span>
                     <span className="text-xs text-muted-foreground">con mora</span>
                   </div>
                 </div>

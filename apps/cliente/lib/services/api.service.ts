@@ -50,15 +50,39 @@ class ApiService {
     return this.token;
   }
 
+  private isTokenExpired(token: string): boolean {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      return payload.exp * 1000 < Date.now();
+    } catch {
+      return true;
+    }
+  }
+
+  private async ensureValidToken(): Promise<void> {
+    if (this.token && this.isTokenExpired(this.token)) {
+      // Token expired, clear it
+      this.setToken(null);
+      throw new ApiError(401, 'Session expired. Please log in again.');
+    }
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<T> {
+    // Validate token before request
+    await this.ensureValidToken();
+
     const url = `${this.baseURL}${endpoint}`;
 
-    const headers: HeadersInit = {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
-      ...options.headers,
+      ...(typeof options.headers === 'object' && options.headers ? Object.fromEntries(
+        options.headers instanceof Headers
+          ? Array.from(options.headers.entries())
+          : Object.entries(options.headers as Record<string, string>)
+      ) : {}),
     };
 
     // Add auth token if available
