@@ -127,7 +127,7 @@ export function OfflineProvider({ children }: OfflineProviderProps) {
 
     try {
       const pendingItems = await offlineDB.getPendingItems();
-      
+
       if (pendingItems.length === 0) {
         dispatch({ type: 'SYNC_SUCCESS', payload: { syncedCount: 0 } });
         return;
@@ -140,11 +140,11 @@ export function OfflineProvider({ children }: OfflineProviderProps) {
 
       if (payments.length > 0) {
         const result = await paymentService.syncOfflinePayments(payments);
-        
+
         // Remove successful items from queue
         for (const item of pendingItems) {
-          if (item.type === 'PAYMENT' && 
-              !result.failed.find(f => f.payment.temporaryId === item.payload.temporaryId)) {
+          if (item.type === 'PAYMENT' &&
+            !result.failed.find(f => f.payment.temporaryId === item.payload.temporaryId)) {
             await offlineDB.removeFromQueue(item.id);
           } else {
             // Update failed items

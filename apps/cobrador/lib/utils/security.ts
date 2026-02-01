@@ -1,5 +1,3 @@
-import type { HeadersInit } from 'node-fetch';
-
 /**
  * Type-safe headers initialization
  * Prevents data leakage through implicit 'any' types

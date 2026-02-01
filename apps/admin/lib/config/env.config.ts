@@ -5,59 +5,59 @@
  */
 
 interface EnvConfig {
-  apiUrl: string;
-  wsUrl: string;
-  isDevelopment: boolean;
-  isProduction: boolean;
-  isTest: boolean;
+    apiUrl: string;
+    wsUrl: string;
+    isDevelopment: boolean;
+    isProduction: boolean;
+    isTest: boolean;
 }
 
 function getRequiredEnv(key: string, fallback?: string): string {
-  const value = process.env[key];
-  
-  if (!value) {
-    if (fallback !== undefined) {
-      if (process.env.NODE_ENV === 'production') {
-        console.warn(`Missing env var ${key}, using fallback: ${fallback}`);
-      }
-      return fallback;
+    const value = process.env[key];
+
+    if (!value) {
+        if (fallback !== undefined) {
+            if (process.env.NODE_ENV === 'production') {
+                console.warn(`Missing env var ${key}, using fallback: ${fallback}`);
+            }
+            return fallback;
+        }
+        throw new Error(`Missing required environment variable: ${key}`);
     }
-    throw new Error(`Missing required environment variable: ${key}`);
-  }
-  
-  return value;
+
+    return value;
 }
 
 function validateUrl(url: string, name: string): string {
-  try {
-    new URL(url);
-    return url;
-  } catch {
-    throw new Error(`Invalid URL for ${name}: ${url}`);
-  }
+    try {
+        new URL(url);
+        return url;
+    } catch {
+        throw new Error(`Invalid URL for ${name}: ${url}`);
+    }
 }
 
 export const envConfig: EnvConfig = {
-  apiUrl: validateUrl(
-    getRequiredEnv('NEXT_PUBLIC_API_URL', 'http://localhost:8888/afico-core/api/v1'),
-    'API URL'
-  ),
-  wsUrl: validateUrl(
-    getRequiredEnv('NEXT_PUBLIC_WS_URL', 'ws://localhost:8888/afico-core/ws'),
-    'WebSocket URL'
-  ),
-  isDevelopment: process.env.NODE_ENV === 'development',
-  isProduction: process.env.NODE_ENV === 'production',
-  isTest: process.env.NODE_ENV === 'test',
+    apiUrl: validateUrl(
+        getRequiredEnv('NEXT_PUBLIC_API_URL', 'http://localhost:8888/afico-core/api/v1'),
+        'API URL'
+    ),
+    wsUrl: validateUrl(
+        getRequiredEnv('NEXT_PUBLIC_WS_URL', 'ws://localhost:8888/afico-core/ws'),
+        'WebSocket URL'
+    ),
+    isDevelopment: process.env.NODE_ENV === 'development',
+    isProduction: process.env.NODE_ENV === 'production',
+    isTest: process.env.NODE_ENV === 'test',
 };
 
 // Log configuration in development
 if (envConfig.isDevelopment) {
-  console.log('🔧 Environment Configuration:', {
-    apiUrl: envConfig.apiUrl,
-    wsUrl: envConfig.wsUrl,
-    env: process.env.NODE_ENV,
-  });
+    console.log('🔧 Environment Configuration:', {
+        apiUrl: envConfig.apiUrl,
+        wsUrl: envConfig.wsUrl,
+        env: process.env.NODE_ENV,
+    });
 }
 
 export default envConfig;

@@ -53,9 +53,9 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
     if (!response.ok) {
       const errorData = await response.json();
       const errorMessage = errorData.message || errorData.error || 'Failed to create loan';
-      
+
       console.error('❌ Backend error:', response.status);
-      
+
       return {
         success: false,
         error: formatErrorMessage(response.status, errorMessage),

@@ -63,8 +63,8 @@ export function AficoSidebar({ activeNav, setActiveNav }: SidebarProps) {
             key={item.value}
             onClick={() => setActiveNav(item.value)}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${activeNav === item.value
-                ? "bg-[#E6A65D] text-[#0B2B48] font-semibold shadow-lg"
-                : "text-white/80 hover:bg-white/10 hover:text-white"
+              ? "bg-[#E6A65D] text-[#0B2B48] font-semibold shadow-lg"
+              : "text-white/80 hover:bg-white/10 hover:text-white"
               }`}
           >
             <item.icon className="w-5 h-5" />

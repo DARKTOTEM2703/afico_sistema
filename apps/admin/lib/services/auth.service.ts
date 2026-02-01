@@ -23,10 +23,10 @@ class AuthService {
       `${this.basePath}/magic-link/verify`,
       { token }
     );
-    
+
     // Store token in API service
     apiService.setToken(response.accessToken);
-    
+
     return response;
   }
 

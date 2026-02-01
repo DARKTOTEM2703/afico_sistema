@@ -170,7 +170,7 @@ class OfflineDB {
 
     return new Promise((resolve, reject) => {
       const request = index.openCursor('SUCCESS');
-      
+
       request.onsuccess = (event) => {
         const cursor = (event.target as IDBRequest).result;
         if (cursor) {

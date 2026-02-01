@@ -60,12 +60,12 @@ class ApiService {
     const url = `${this.baseURL}${endpoint}`;
 
     const headers: Record<string, string> = {};
-    
+
     // Add content type for non-FormData requests
     if (!(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';
     }
-    
+
     // Merge custom headers
     if (options.headers) {
       Object.assign(headers, options.headers);
