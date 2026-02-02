@@ -1,0 +1,124 @@
+{
+  "$schema": "https://mintlify.com/schema.json",
+  "name": "Afico Sistema",
+  "logo": {
+    "dark": "/logo/dark.svg",
+    "light": "/logo/light.svg"
+  },
+  "favicon": "/favicon.svg",
+  "colors": {
+    "primary": "#0D9373",
+    "light": "#07C983",
+    "dark": "#0D9373",
+    "anchors": {
+      "from": "#0D9373",
+      "to": "#07C983"
+    }
+  },
+  "topbarLinks": [
+    {
+      "name": "Swagger API",
+      "url": "http://localhost:8888/afico-core/swagger-ui/index.html"
+    }
+  ],
+  "topbarCtaButton": {
+    "name": "Portal Admin",
+    "url": "http://localhost:3000"
+  },
+  "tabs": [
+    {
+      "name": "API Reference",
+      "url": "api-reference"
+    },
+    {
+      "name": "Architecture",
+      "url": "architecture"
+    },
+    {
+      "name": "Guides",
+      "url": "guides"
+    }
+  ],
+  "anchors": [
+    {
+      "name": "GitHub",
+      "icon": "github",
+      "url": "https://github.com/DARKTOTEM2703/afico_sistema"
+    },
+    {
+      "name": "OpenAPI Spec",
+      "icon": "code",
+      "url": "http://localhost:8888/afico-core/v3/api-docs"
+    }
+  ],
+  "navigation": [
+    {
+      "group": "Inicio",
+      "pages": [
+        "introduction",
+        "quickstart",
+        "installation"
+      ]
+    },
+    {
+      "group": "Architecture",
+      "pages": [
+        "architecture/overview",
+        "architecture/hexagonal",
+        "architecture/stack",
+        "architecture/database"
+      ]
+    },
+    {
+      "group": "Guides",
+      "pages": [
+        "guides/authentication",
+        "guides/loans",
+        "guides/payments",
+        "guides/gps-tracking",
+        "guides/webhooks"
+      ]
+    },
+    {
+      "group": "API Reference",
+      "pages": [
+        "api-reference/introduction",
+        {
+          "group": "Authentication",
+          "pages": [
+            "api-reference/auth/login",
+            "api-reference/auth/refresh"
+          ]
+        },
+        {
+          "group": "Loans",
+          "pages": [
+            "api-reference/loans/create",
+            "api-reference/loans/list",
+            "api-reference/loans/get",
+            "api-reference/loans/update"
+          ]
+        },
+        {
+          "group": "Payments",
+          "pages": [
+            "api-reference/payments/create",
+            "api-reference/payments/list",
+            "api-reference/payments/verify"
+          ]
+        },
+        {
+          "group": "GPS Tracking",
+          "pages": [
+            "api-reference/gps/save",
+            "api-reference/gps/get"
+          ]
+        }
+      ]
+    }
+  ],
+  "footerSocials": {
+    "github": "https://github.com/DARKTOTEM2703/afico_sistema"
+  },
+  "openapi": "http://localhost:8888/afico-core/v3/api-docs"
+}
