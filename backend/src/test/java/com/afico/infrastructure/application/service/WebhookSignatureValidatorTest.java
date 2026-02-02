@@ -88,7 +88,7 @@ class WebhookSignatureValidatorTest {
 
     @Test
     @DisplayName("Should accept webhook with valid signature and recent timestamp")
-    void testValidSignature() {
+    void testValidSignature() throws Exception {
         // ARRANGE
         long currentTimestamp = System.currentTimeMillis() / 1000;
         String payload = "{\"test\": \"data\"}";
