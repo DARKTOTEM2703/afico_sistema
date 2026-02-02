@@ -1,6 +1,7 @@
 package com.afico.infrastructure.application.service;
 
 import com.afico.infrastructure.application.dto.response.ProcessPaymentResponse;
+import com.afico.infrastructure.config.EncryptionConfig;
 import com.afico.infrastructure.persistence.entity.IdempotentPayment;
 import com.afico.infrastructure.persistence.repository.IdempotentPaymentRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +25,7 @@ import java.util.Optional;
  * 1. Cliente genera UUID único (idempotencyKey) para cada intento de pago
  * 2. En el primer request: Procesamos y guardamos el resultado
  * 3. En reintentos con la MISMA key: Devolvemos el resultado anterior (sin procesar 2 veces)
- * 4. Después de éxito: Guardamos la transacción en BD
+ * 4. Después de éxito: Guardamos la transacción en BD (token encriptado)
  */
 @Service
 @RequiredArgsConstructor
@@ -32,6 +33,7 @@ import java.util.Optional;
 public class PaymentIdempotencyService {
 
     private final IdempotentPaymentRepository repository;
+    private final EncryptionConfig.AES256GCMEncryptor textEncryptor;
 
     /**
      * Busca si un pago ya fue procesado
@@ -66,6 +68,7 @@ public class PaymentIdempotencyService {
 
     /**
      * Registra un pago procesado para futuros reintentos
+     * El token de la tarjeta se encripta antes de guardar
      * 
      * @param idempotencyKey UUID del cliente
      * @param loanId ID del préstamo
@@ -73,6 +76,7 @@ public class PaymentIdempotencyService {
      * @param mercadoPagoPaymentId ID del pago en Mercado Pago
      * @param status Estado: APPROVED, REJECTED, PENDING
      * @param response Respuesta a devolver
+     * @param cardToken Token de la tarjeta (será encriptado)
      */
     @Transactional
     public void recordPayment(
@@ -81,9 +85,13 @@ public class PaymentIdempotencyService {
             BigDecimal amount,
             String mercadoPagoPaymentId,
             String status,
-            ProcessPaymentResponse response) {
+            ProcessPaymentResponse response,
+            String cardToken) {
 
         try {
+            // Encriptar token si existe
+            String encryptedToken = encryptToken(cardToken);
+
             // Convertir status de string a enum
             IdempotentPayment.PaymentStatus paymentStatus = mapStatus(status);
 
@@ -95,13 +103,14 @@ public class PaymentIdempotencyService {
                     .mercadoPagoPaymentId(mercadoPagoPaymentId)
                     .status(paymentStatus)
                     .responseMessage(response.getMessage())
-                    .cardTokenEncrypted(null)
+                    .cardTokenEncrypted(encryptedToken)
                     .build();
 
             repository.save(payment);
 
-            log.info("✅ Payment recorded for idempotency - Key: {}, Loan: {}, Status: {}",
-                    idempotencyKey, loanId, paymentStatus);
+            log.info("✅ Payment recorded for idempotency - Key: {}, Loan: {}, Status: {}, Token: {}",
+                    idempotencyKey, loanId, paymentStatus,
+                    encryptedToken != null ? "ENCRYPTED" : "NULL");
 
         } catch (Exception e) {
             log.error("⚠️ Error recording idempotent payment: {}", e.getMessage(), e);
@@ -111,33 +120,58 @@ public class PaymentIdempotencyService {
     }
 
     /**
-     * Encripta un token de tarjeta (para almacenar de forma segura)
-     * TODO: Phase 2 - Implementar con AES encryption
+     * Versión sobrecargada sin token (para pagos sin guardar token)
+     */
+    @Transactional
+    public void recordPayment(
+            String idempotencyKey,
+            Long loanId,
+            BigDecimal amount,
+            String mercadoPagoPaymentId,
+            String status,
+            ProcessPaymentResponse response) {
+
+        recordPayment(idempotencyKey, loanId, amount, mercadoPagoPaymentId, status, response, null);
+    }
+
+    /**
+     * Encripta un token de tarjeta usando AES-256-GCM
      * 
      * @param token Token a encriptar
-     * @return Token encriptado
+     * @return Token encriptado (Base64)
      */
     public String encryptToken(String token) {
         if (token == null || token.isBlank()) {
             return null;
         }
-        // TODO: Use AES encryption
-        return token;
+        try {
+            String encrypted = textEncryptor.encrypt(token);
+            log.debug("✅ Token encrypted successfully");
+            return encrypted;
+        } catch (Exception e) {
+            log.error("❌ Error encrypting token: {}", e.getMessage());
+            throw new RuntimeException("Token encryption failed", e);
+        }
     }
 
     /**
-     * Desencripta un token de tarjeta
-     * TODO: Phase 2 - Implementar con AES encryption
+     * Desencripta un token de tarjeta previamente encriptado
      * 
-     * @param encryptedToken Token encriptado
-     * @return Token desencriptado
+     * @param encryptedToken Token encriptado (Base64)
+     * @return Token original
      */
     public String decryptToken(String encryptedToken) {
         if (encryptedToken == null || encryptedToken.isBlank()) {
             return null;
         }
-        // TODO: Use AES encryption
-        return encryptedToken;
+        try {
+            String decrypted = textEncryptor.decrypt(encryptedToken);
+            log.debug("✅ Token decrypted successfully");
+            return decrypted;
+        } catch (Exception e) {
+            log.error("❌ Error decrypting token: {}", e.getMessage());
+            throw new RuntimeException("Token decryption failed", e);
+        }
     }
 
     /**
