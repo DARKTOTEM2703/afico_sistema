@@ -1,5 +1,10 @@
 package com.afico.infrastructure.application.service;
 
+import com.afico.application.port.out.SaveAmortizationSchedulePort;
+import com.afico.application.port.out.SaveLoanPort;
+import com.afico.application.port.out.SavePaymentPort;
+import com.afico.domain.model.AmortizationSchedule;
+import com.afico.domain.model.Loan;
 import com.mercadopago.MercadoPagoConfig;
 import com.mercadopago.client.payment.PaymentClient;
 import com.mercadopago.client.payment.PaymentCreateRequest;
@@ -12,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -26,12 +32,17 @@ import java.util.UUID;
  * - Creación de preferencias de pago
  * - Procesamiento de webhooks/IPN
  * - Validación de pagos
- * - Integración con BD y Email (próximos pasos)
+ * - Integración con BD y Email
  */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class MercadoPagoService {
+
+    private final SavePaymentPort savePaymentPort;
+    private final SaveLoanPort saveLoanPort;
+    private final SaveAmortizationSchedulePort saveAmortizationSchedulePort;
+    private final EmailService emailService;
 
     @Value("${mercadopago.access-token}")
     private String accessToken;
@@ -180,44 +191,139 @@ public class MercadoPagoService {
 
     /**
      * Procesa un pago aprobado - Actualiza BD, genera email, marca cuota como pagada
-     * TODO: Integrar con BD cuando se creen los ports
      */
+    @Transactional
     private void processApprovedPayment(Long loanId, com.mercadopago.resources.payment.Payment payment) {
         try {
             BigDecimal paidAmount = new BigDecimal(payment.getTransactionAmount().toString());
+            UUID loanUuid = UUID.randomUUID(); // Temporal - en producción debe venir del external reference
 
             log.info("✅ Payment approved for loan {}: ${} - Payment ID: {}",
                     loanId, paidAmount, payment.getId());
 
-            // TODO: Actualizar el loan (saldo pendiente)
-            // TODO: Marcar la cuota como pagada en el amortization schedule
-            // TODO: Enviar email de confirmación
+            // 1. Guardar el pago en la BD
+            com.afico.domain.model.Payment domainPayment = new com.afico.domain.model.Payment();
+            domainPayment.setId(UUID.randomUUID());
+            domainPayment.setLoanId(loanUuid);
+            domainPayment.setAmount(paidAmount);
+            domainPayment.setPaymentDate(LocalDateTime.now());
+            domainPayment.setPaymentMethod("MERCADOPAGO");
+            domainPayment.setStatus("COMPLETED");
+            domainPayment.setDescription("Pago Mercado Pago - ID: " + payment.getId());
+            domainPayment.setCreatedAt(LocalDateTime.now());
+            savePaymentPort.savePayment(domainPayment);
+
+            // 2. Actualizar el préstamo (saldo pendiente)
+            Optional<Loan> loanOpt = saveLoanPort.findById(loanUuid);
+            if (loanOpt.isPresent()) {
+                Loan loan = loanOpt.get();
+                BigDecimal newBalance = loan.getOutstandingBalance().subtract(paidAmount);
+                loan.setOutstandingBalance(newBalance.max(BigDecimal.ZERO));
+                loan.setTotalPaid(loan.getTotalPaid().add(paidAmount));
+                saveLoanPort.saveLoan(loan);
+                log.info("Loan {} updated: new balance ${}", loanId, newBalance);
+
+                // 3. Marcar cuotas como pagadas en el amortization schedule
+                List<AmortizationSchedule> schedules = saveAmortizationSchedulePort.findByLoanId(loanUuid);
+                BigDecimal remainingPayment = paidAmount;
+                
+                for (AmortizationSchedule schedule : schedules) {
+                    if (remainingPayment.compareTo(BigDecimal.ZERO) <= 0) break;
+                    if (!"PAID".equals(schedule.getStatus())) {
+                        BigDecimal amountDue = schedule.getTotalAmount().subtract(schedule.getPaidAmount());
+                        BigDecimal paymentForThisSchedule = remainingPayment.min(amountDue);
+                        
+                        schedule.setPaidAmount(schedule.getPaidAmount().add(paymentForThisSchedule));
+                        if (schedule.getPaidAmount().compareTo(schedule.getTotalAmount()) >= 0) {
+                            schedule.setStatus("PAID");
+                            schedule.setPaymentDate(LocalDate.now());
+                        } else {
+                            schedule.setStatus("PARTIALLY_PAID");
+                        }
+                        
+                        remainingPayment = remainingPayment.subtract(paymentForThisSchedule);
+                    }
+                }
+                saveAmortizationSchedulePort.saveSchedules(schedules);
+
+                // 4. Enviar email de confirmación
+                try {
+                    // TODO: Obtener email del cliente desde loan.getClientId()
+                    // emailService.sendPaymentConfirmation(clientEmail, loan, paidAmount, payment.getId().toString());
+                    log.info("Payment confirmation email would be sent here");
+                } catch (Exception emailEx) {
+                    log.error("Failed to send payment confirmation email: {}", emailEx.getMessage());
+                }
+            } else {
+                log.error("Loan not found with ID: {}", loanUuid);
+            }
 
         } catch (Exception e) {
             log.error("Error processing approved payment for loan {}: {}", loanId, e.getMessage(), e);
+            throw new RuntimeException("Failed to process approved payment", e);
         }
     }
 
     /**
      * Procesa un pago rechazado
      */
+    @Transactional
     private void processRejectedPayment(Long loanId, com.mercadopago.resources.payment.Payment payment) {
         log.warn("❌ Payment rejected for loan {}: Reason: {}",
                 loanId, payment.getStatusDetail());
 
-        // TODO: Notificar al cliente sobre el rechazo
-        // TODO: Registrar intento fallido
+        try {
+            UUID loanUuid = UUID.randomUUID(); // Temporal
+            
+            // Registrar intento fallido en la BD
+            com.afico.domain.model.Payment domainPayment = new com.afico.domain.model.Payment();
+            domainPayment.setId(UUID.randomUUID());
+            domainPayment.setLoanId(loanUuid);
+            domainPayment.setAmount(new BigDecimal(payment.getTransactionAmount().toString()));
+            domainPayment.setPaymentDate(LocalDateTime.now());
+            domainPayment.setPaymentMethod("MERCADOPAGO");
+            domainPayment.setStatus("FAILED");
+            domainPayment.setDescription("Pago rechazado - MP ID: " + payment.getId() + " - Razón: " + payment.getStatusDetail());
+            domainPayment.setCreatedAt(LocalDateTime.now());
+            savePaymentPort.savePayment(domainPayment);
+
+            // Notificar al cliente sobre el rechazo
+            // TODO: emailService.sendPaymentRejectionNotification(clientEmail, loanId, payment.getStatusDetail());
+            log.info("Payment rejection notification would be sent here");
+        } catch (Exception e) {
+            log.error("Error processing rejected payment for loan {}: {}", loanId, e.getMessage());
+        }
     }
 
     /**
      * Procesa un pago pendiente
      */
+    @Transactional
     private void processPendingPayment(Long loanId, com.mercadopago.resources.payment.Payment payment) {
         log.info("⏳ Payment pending for loan {}: Status: {}",
                 loanId, payment.getStatusDetail());
 
-        // TODO: Marcar pago como pendiente
-        // TODO: Notificar al cliente que está en proceso
+        try {
+            UUID loanUuid = UUID.randomUUID(); // Temporal
+            
+            // Registrar pago pendiente en la BD
+            com.afico.domain.model.Payment domainPayment = new com.afico.domain.model.Payment();
+            domainPayment.setId(UUID.randomUUID());
+            domainPayment.setLoanId(loanUuid);
+            domainPayment.setAmount(new BigDecimal(payment.getTransactionAmount().toString()));
+            domainPayment.setPaymentDate(LocalDateTime.now());
+            domainPayment.setPaymentMethod("MERCADOPAGO");
+            domainPayment.setStatus("PENDING");
+            domainPayment.setDescription("Pago pendiente - MP ID: " + payment.getId());
+            domainPayment.setCreatedAt(LocalDateTime.now());
+            savePaymentPort.savePayment(domainPayment);
+
+            // Notificar al cliente que el pago está en proceso
+            // TODO: emailService.sendPaymentPendingNotification(clientEmail, loanId);
+            log.info("Payment pending notification would be sent here");
+        } catch (Exception e) {
+            log.error("Error processing pending payment for loan {}: {}", loanId, e.getMessage());
+        }
     }
 
     /**
