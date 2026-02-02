@@ -8,10 +8,14 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
  * Request para procesar un pago directo con token de tarjeta
  * Usando Checkout API + API de Pagos de Mercado Pago
+ * 
+ * IMPORTANTE: idempotencyKey debe ser único por intento de pago
+ * Permite reutilizar respuesta si el cliente reintenta
  */
 @Data
 @NoArgsConstructor
@@ -36,6 +40,14 @@ public class ProcessPaymentRequest {
     
     @NotBlank(message = "El email del titular es obligatorio")
     private String cardholderEmail;
+    
+    /**
+     * Clave de idempotencia: UUID único por intento de pago
+     * Protege contra duplicados si el cliente reintenta
+     * El cliente debe generar esto y reutilizar en reintentos
+     */
+    @NotBlank(message = "La clave de idempotencia es obligatoria")
+    private String idempotencyKey;
     
     private Integer installments; // Número de cuotas (1 por defecto)
 }

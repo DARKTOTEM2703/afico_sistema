@@ -2,10 +2,13 @@ package com.afico.infrastructure.adapter.in.web;
 
 import com.afico.infrastructure.application.dto.request.MercadoPagoPreferenceRequest;
 import com.afico.infrastructure.application.dto.request.ProcessPaymentRequest;
+import com.afico.infrastructure.application.dto.request.WebhookPaymentRequest;
 import com.afico.infrastructure.application.dto.response.MercadoPagoPreferenceResponse;
 import com.afico.infrastructure.application.dto.response.MessageResponse;
 import com.afico.infrastructure.application.dto.response.ProcessPaymentResponse;
 import com.afico.infrastructure.application.service.MercadoPagoService;
+import com.afico.infrastructure.application.service.PaymentIdempotencyService;
+import com.afico.infrastructure.application.service.WebhookSignatureValidator;
 import com.mercadopago.resources.payment.Payment;
 import com.mercadopago.resources.preference.Preference;
 import jakarta.validation.Valid;
@@ -21,8 +24,14 @@ import java.util.Map;
 /**
  * Controller para endpoints de Mercado Pago
  * - Creación de preferencias
+ * - Procesamiento de pagos con token (Checkout API)
  * - Procesamiento de webhooks (IPN)
  * - Obtención de public key
+ * 
+ * SEGURIDAD:
+ * - Idempotency keys: Previenen duplicados
+ * - Webhook signature validation: Verifica que webhooks vienen de MP
+ * - Token-based payments: Card nunca toca backend
  */
 @RestController
 @RequestMapping("/api/v1/payments/mercadopago")
@@ -31,6 +40,8 @@ import java.util.Map;
 public class MercadoPagoController {
 
     private final MercadoPagoService mercadoPagoService;
+    private final PaymentIdempotencyService idempotencyService;
+    private final WebhookSignatureValidator webhookValidator;
 
     /**
      * Crea una preferencia de pago en Mercado Pago
@@ -76,22 +87,42 @@ public class MercadoPagoController {
      * Procesa un pago directamente con token de tarjeta (Checkout API + API de Pagos)
      * POST /api/v1/payments/mercadopago/process-payment
      * 
-     * El cliente envía:
-     * - cardToken: Token generado por Checkout API (frontend)
-     * - cardholderName: Nombre del titular
-     * - cardholderEmail: Email del titular
-     * - loanId: ID del préstamo
-     * - amount: Monto a pagar
+     * SEGURIDAD:
+     * - idempotencyKey: UUID único que previene pagos duplicados
+     *   El cliente genera esto y lo reutiliza en reintentos
+     * - Validamos que no exista otro pago con la misma clave
+     * - Si existe, devolvemos el resultado anterior (no procesamos 2 veces)
+     * 
+     * Request:
+     * {
+     *   "loanId": 123,
+     *   "amount": 500.00,
+     *   "description": "Pago de cuota #5",
+     *   "cardToken": "token_abc123...",  // Del Checkout API
+     *   "cardholderName": "Juan Pérez",
+     *   "cardholderEmail": "juan@example.com",
+     *   "idempotencyKey": "uuid-1234-5678-9012"  // ← CRÍTICO
+     * }
      */
     @PostMapping("/process-payment")
     @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA', 'CLIENTE')")
     public ResponseEntity<ProcessPaymentResponse> processPaymentWithToken(
             @Valid @RequestBody ProcessPaymentRequest request) {
         try {
-            log.info("Processing payment with token for loan: {}, amount: {}, cardholder: {}",
-                    request.getLoanId(), request.getAmount(), request.getCardholderName());
+            // PASO 1: Verificar idempotency key (¿Ya procesamos este pago?)
+            ProcessPaymentResponse cachedResponse = idempotencyService
+                .getPaymentByIdempotencyKey(request.getIdempotencyKey());
+            
+            if (cachedResponse != null) {
+                log.info("🔄 Idempotent request detected - Returning cached response for key: {}",
+                        request.getIdempotencyKey());
+                return ResponseEntity.ok(cachedResponse);
+            }
 
-            // Procesar pago con token
+            log.info("💳 Processing new payment - Idempotency key: {}, Loan: {}, Amount: ${}",
+                    request.getIdempotencyKey(), request.getLoanId(), request.getAmount());
+
+            // PASO 2: Procesar pago con token
             Payment payment = mercadoPagoService.processPaymentWithToken(
                     request.getLoanId(),
                     request.getAmount(),
@@ -101,7 +132,7 @@ public class MercadoPagoController {
                     request.getInstallments() != null ? request.getInstallments() : 1
             );
 
-            // Preparar respuesta según el estado del pago
+            // PASO 3: Preparar respuesta según el estado del pago
             ProcessPaymentResponse response;
             if ("approved".equals(payment.getStatus())) {
                 response = new ProcessPaymentResponse(
@@ -111,7 +142,7 @@ public class MercadoPagoController {
                         payment.getStatus(),
                         null
                 );
-                log.info("✅ Payment approved: ID={}, Loan={}, Amount=${}", 
+                log.info("✅ Payment approved: ID={}, Loan={}, Amount={}",
                         payment.getId(), request.getLoanId(), request.getAmount());
             } else if ("pending".equals(payment.getStatus())) {
                 response = new ProcessPaymentResponse(
@@ -121,7 +152,7 @@ public class MercadoPagoController {
                         payment.getStatus(),
                         null
                 );
-                log.info("⏳ Payment pending: ID={}, Loan={}", 
+                log.info("⏳ Payment pending: ID={}, Loan={}",
                         payment.getId(), request.getLoanId());
             } else {
                 response = new ProcessPaymentResponse(
@@ -131,25 +162,37 @@ public class MercadoPagoController {
                         payment.getStatus(),
                         payment.getStatusDetail()
                 );
-                log.warn("❌ Payment rejected: ID={}, Loan={}, Reason={}", 
+                log.warn("❌ Payment rejected: ID={}, Loan={}, Reason={}",
                         payment.getId(), request.getLoanId(), payment.getStatusDetail());
             }
+
+            // PASO 4: Guardar respuesta para idempotency (en caso de reintento)
+            idempotencyService.recordPayment(
+                request.getIdempotencyKey(),
+                request.getLoanId(),
+                request.getAmount(),
+                payment.getId().toString(),
+                payment.getStatus(),
+                response
+            );
 
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            log.error("Error processing payment with token for loan {}: {}", 
-                    request.getLoanId(), e.getMessage(), e);
-            
+            log.error("❌ Error processing payment - Idempotency key: {}, Loan: {}: {}",
+                    request.getIdempotencyKey(), request.getLoanId(), e.getMessage(), e);
+
             String errorMessage = "Error al procesar el pago: ";
-            if (e.getMessage().contains("Invalid card")) {
-                errorMessage = "Tarjeta inválida o expirada";
-            } else if (e.getMessage().contains("insufficient_funds")) {
-                errorMessage = "Fondos insuficientes";
-            } else if (e.getMessage().contains("invalid_amount")) {
-                errorMessage = "Monto inválido";
-            } else {
-                errorMessage += e.getMessage();
+            if (e.getMessage() != null) {
+                if (e.getMessage().contains("Invalid card")) {
+                    errorMessage = "Tarjeta inválida o expirada";
+                } else if (e.getMessage().contains("insufficient_funds")) {
+                    errorMessage = "Fondos insuficientes";
+                } else if (e.getMessage().contains("invalid_amount")) {
+                    errorMessage = "Monto inválido";
+                } else {
+                    errorMessage += e.getMessage();
+                }
             }
 
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -167,35 +210,47 @@ public class MercadoPagoController {
      * Webhook para recibir notificaciones IPN de Mercado Pago
      * POST /api/v1/payments/mercadopago/webhook
      * 
-     * Mercado Pago envía notificaciones cuando cambia el estado de un pago
-     * Formato: ?topic=payment&id=123456789
+     * SEGURIDAD:
+     * - Valida la firma X-Signature (asegura que viene de Mercado Pago)
+     * - Verifica timestamp para antirreplay
+     * - Procesa pagos solo si la firma es válida
+     * 
+     * Mercado Pago envía:
+     * - Header: X-Signature: ts=TIMESTAMP,v1=HMAC_SHA256_SIGNATURE
+     * - Query: topic=payment&id=123456789
+     * - Body: JSON con datos del pago
      */
     @PostMapping("/webhook")
     public ResponseEntity<MessageResponse> handleWebhook(
+            @RequestHeader(value = "X-Signature", required = false) String xSignature,
+            @RequestHeader(value = "X-Request-Id", required = false) String requestId,
             @RequestParam(required = false) String topic,
             @RequestParam(required = false) String id,
-            @RequestBody(required = false) Map<String, Object> payload) {
+            @RequestBody(required = false) String bodyPayload) {
         try {
-            log.info("Mercado Pago webhook received - Topic: {}, ID: {}", topic, id);
+            log.info("🔔 Mercado Pago webhook received - Topic: {}, ID: {}", topic, id);
 
+            // PASO 1: Validar firma del webhook
+            if (!webhookValidator.validateWebhookSignature(xSignature, bodyPayload, requestId)) {
+                log.error("🚨 Invalid webhook signature. Rejecting.");
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(new MessageResponse(false, "Invalid signature"));
+            }
+
+            log.info("✅ Webhook signature validated. Processing payment notification.");
+
+            // PASO 2: Procesar notificación
             if (topic != null && id != null) {
-                // Mercado Pago envía topic + id en query params
                 mercadoPagoService.processWebhookNotification(topic, id);
-            } else if (payload != null) {
-                // Algunas versiones envían data en el body
-                String type = (String) payload.get("type");
-                Object dataId = payload.get("data");
-                if (dataId instanceof Map) {
-                    String dataIdStr = String.valueOf(((Map<?, ?>) dataId).get("id"));
-                    mercadoPagoService.processWebhookNotification(type, dataIdStr);
-                }
+            } else {
+                log.warn("Missing topic or id in webhook");
             }
 
             return ResponseEntity.ok(new MessageResponse(true, "Webhook procesado"));
 
         } catch (Exception e) {
-            log.error("Error processing Mercado Pago webhook: {}", e.getMessage(), e);
-            // Retornar 200 para que Mercado Pago no reintente
+            log.error("⚠️ Error processing webhook: {}", e.getMessage(), e);
+            // Retornar 200 para que Mercado Pago no reintente infinitamente
             return ResponseEntity.ok(new MessageResponse(false, "Error procesando webhook"));
         }
     }
