@@ -104,11 +104,11 @@ public class DataSeeder {
             log.warn("═══════════════════════════════════════════════════════════");
             log.warn("");
             log.warn("📧 Email:    {}", initialAdminEmail);
-            log.warn("🔑 Password: {}", initialAdminPassword);
+            log.warn("🔑 Password: *** CREDENCIALES NO LOGEADAS POR SEGURIDAD ***");
             log.warn("");
             log.warn("⚠️  IMPORTANTE - PASOS SIGUIENTES:");
-            log.warn("1. Entrega estas credenciales al dueño de la empresa");
-            log.warn("2. El dueño DEBE cambiar su contraseña inmediatamente");
+            log.warn("1. Revisa el archivo .env o variables de entorno para obtener la contraseña");
+            log.warn("2. El dueño DEBE cambiar su contraseña inmediatamente al primer login");
             log.warn("3. El dueño puede crear cuentas de empleados desde /admin");
             log.warn("4. Los clientes se autoregistran desde la app cliente");
             log.warn("");

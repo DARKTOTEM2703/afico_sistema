@@ -294,8 +294,9 @@ public class MercadoPagoService {
             PaymentClient client = new PaymentClient();
             Payment payment = client.create(paymentRequest);
 
-            log.info("✅ Payment processed with token: Status={}, PaymentID={}, Loan={}, Amount=${}, Cardholder={}",
-                    payment.getStatus(), payment.getId(), loanId, amount, cardholderName);
+            log.info("✅ Payment processed: Status={}, PaymentID={}, Loan={}, Amount=${}",
+                    payment.getStatus(), payment.getId(), loanId, amount);
+            log.debug("Cardholder name (de-identified): {}", cardholderName != null ? cardholderName.substring(0, 1) + "***" : "N/A");
 
             // Procesar según el estado del pago
             if ("approved".equals(payment.getStatus())) {

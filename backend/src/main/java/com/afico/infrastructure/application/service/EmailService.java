@@ -32,8 +32,9 @@ public class EmailService {
                 log.warn("⚠️ EmailService no configurado. Saltando envío.");
                 log.info("📧 [SIMULADO] Email a: {}", email);
                 log.info("   - Nombre: {}", fullName);
-                log.info("   - Contraseña temporal: {}", temporaryPassword);
-                log.info("   - Magic Link: {}/cobrador/magic-link/{}", frontendUrl, magicLinkToken);
+                log.debug("   - Contraseña temporal generada");
+                log.debug("   - Magic Link token generado");
+                // NO loguear credenciales por seguridad
                 return;
             }
             
@@ -65,7 +66,8 @@ public class EmailService {
             if (mailSender == null) {
                 log.warn("⚠️ EmailService no configurado. Saltando envío.");
                 log.info("📧 [SIMULADO] Email de recuperación a: {}", email);
-                log.info("   - Magic Link: {}/cobrador/magic-link/{}", frontendUrl, magicLinkToken);
+                log.debug("   - Magic Link token generado");
+                // NO loguear credenciales por seguridad
                 return;
             }
             
