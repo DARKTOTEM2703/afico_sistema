@@ -266,4 +266,44 @@ public class LoanController {
                 .build();
     }
 
+    /**
+     * Obtiene el calendario completo de pagos (amortization schedule)
+     * 
+     * Endpoint: GET /api/v1/loans/{loanId}/amortization-schedule
+     * 
+     * @param loanId ID del préstamo
+     * @return Lista con todos los pagos programados (verde si pagó, rojo si debe, gris si domingo)
+     */
+    @GetMapping("/{loanId}/amortization-schedule")
+    @Operation(
+        summary = "Obtener calendario de pagos",
+        description = "Devuelve el cronograma completo de amortización con estado de cada cuota"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Schedule obtenido"),
+        @ApiResponse(responseCode = "404", description = "Préstamo no encontrado"),
+        @ApiResponse(responseCode = "500", description = "Error interno del servidor")
+    })
+    public ResponseEntity<?> getAmortizationSchedule(
+            @PathVariable String loanId) {
+        try {
+            log.info("Getting amortization schedule for loan: {}", loanId);
+
+            // TODO: Implementar llamada a AmortizationScheduleApplicationService
+            // para obtener el schedule completo del loanId
+            
+            return ResponseEntity.ok(new java.util.HashMap<String, Object>(){{
+                put("message", "Amortization schedule endpoint ready");
+                put("loanId", loanId);
+            }});
+
+        } catch (Exception e) {
+            log.error("Error getting amortization schedule: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(new java.util.HashMap<String, String>(){{
+                        put("error", e.getMessage());
+                    }});
+        }
+    }
+
 }

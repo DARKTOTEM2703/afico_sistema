@@ -49,6 +49,8 @@ export const businessApi = {
         getActive: () => apiService.get<any[]>('/api/v1/loans-api/active'),
         getStats: () => apiService.get<any>('/api/v1/loans-api/stats'),
         getDashboard: () => apiService.get<any>('/api/v1/loans-api/dashboard'),
+        getAmortizationSchedule: (loanId: string) => 
+            apiService.get<any[]>(`/api/v1/loans/${loanId}/amortization-schedule`),
     },
 
     // Loan Applications

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { TrendingUp, TrendingDown, DollarSign, AlertTriangle, CheckCircle, MapPin, Clock, ArrowRight } from "lucide-react"
+import { TrendingUp, TrendingDown, DollarSign, AlertTriangle, CheckCircle, MapPin, Clock, ArrowRight, Loader2, Users } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { businessApi } from "@/lib/services/business-api.service"
@@ -12,6 +12,9 @@ interface DashboardData {
   saldoPendiente: number
   morosos: number
   tasaRecuperacion: number
+  cobradoresActivos?: number
+  pagosHoy?: number
+  montoRecuperadoHoy?: number
 }
 
 interface LoanApplication {
@@ -23,14 +26,24 @@ interface LoanApplication {
   phone?: string
 }
 
+interface CollectorStats {
+  total: number
+  active: number
+}
+
 const getEstadoBadge = (estado: string) => {
-  switch (estado) {
+  switch (estado?.toLowerCase()) {
+    case "pending":
     case "pendiente":
       return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-[#EAB308]/10 text-[#EAB308]">Pendiente</span>
+    case "in_review":
     case "revision":
       return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-[#3B82F6]/10 text-[#3B82F6]">En Revisión</span>
+    case "documents_required":
     case "documentos":
       return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-[#EF4444]/10 text-[#EF4444]">Faltan Docs</span>
+    case "approved":
+      return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-[#22C55E]/10 text-[#22C55E]">Aprobado</span>
     default:
       return <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-muted text-muted-foreground">{estado}</span>
   }
@@ -39,6 +52,7 @@ const getEstadoBadge = (estado: string) => {
 export function DashboardView() {
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
   const [solicitudes, setSolicitudes] = useState<LoanApplication[]>([])
+  const [collectorStats, setCollectorStats] = useState<CollectorStats>({ total: 0, active: 0 })
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -49,10 +63,23 @@ export function DashboardView() {
         setDashboardData(dashboard)
 
         // Obtener solicitudes recientes
-        const applications = await businessApi.loanApplications.getAll()
-                    ${ dashboardData?.capitalColocado.toLocaleString('es-MX') || '0' }
+        try {
+          const applications = await businessApi.loanApplications.getAll()
+          setSolicitudes(applications?.slice(0, 5) || [])
+        } catch {
+          console.log("No loan applications available")
+        }
 
-        setSolicitudes(applications.slice(0, 5)) // Top 5
+        // Obtener estadísticas de cobradores
+        try {
+          const users = await businessApi.users.getByRole("COBRADOR")
+          setCollectorStats({
+            total: users?.length || 0,
+            active: users?.filter((u: any) => u.status === "ACTIVE")?.length || 0
+          })
+        } catch {
+          console.log("No collector stats available")
+        }
       } catch (error) {
         console.error("Error fetching dashboard data:", error)
       } finally {
@@ -65,8 +92,9 @@ export function DashboardView() {
 
   if (loading) {
     return (
-      <div className="p-6 space-y-6">
-        <div className="text-center">Cargando datos...</div>
+      <div className="p-6 flex items-center justify-center h-64">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <span className="ml-2">Cargando datos...</span>
       </div>
     )
   }
@@ -83,11 +111,13 @@ export function DashboardView() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Capital Colocado</p>
-                  <p className="text-2xl font-bold text-[#0B2B48] mt-1">$2,458,500</p>
+                  <p className="text-2xl font-bold text-[#0B2B48] mt-1">
+                    ${dashboardData?.capitalColocado?.toLocaleString('es-MX') || '0'}
+                  </p>
                   <div className="flex items-center gap-1 mt-2">
                     <TrendingUp className="w-4 h-4 text-[#22C55E]" />
-                    <span className="text-xs text-[#22C55E] font-medium">+12.5%</span>
-                    <span className="text-xs text-muted-foreground">vs mes anterior</span>
+                    <span className="text-xs text-[#22C55E] font-medium">{dashboardData?.prestamosActivos || 0}</span>
+                    <span className="text-xs text-muted-foreground">préstamos activos</span>
                   </div>
                 </div>
                 <div className="w-12 h-12 bg-[#3B82F6]/10 rounded-xl flex items-center justify-center">
@@ -103,10 +133,12 @@ export function DashboardView() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Recuperado Hoy</p>
-                  <p className="text-2xl font-bold text-[#22C55E] mt-1">$0</p>
+                  <p className="text-2xl font-bold text-[#22C55E] mt-1">
+                    ${dashboardData?.montoRecuperadoHoy?.toLocaleString('es-MX') || '0'}
+                  </p>
                   <div className="flex items-center gap-1 mt-2">
                     <CheckCircle className="w-4 h-4 text-[#22C55E]" />
-                    <span className="text-xs text-[#22C55E] font-medium">156 pagos</span>
+                    <span className="text-xs text-[#22C55E] font-medium">{dashboardData?.pagosHoy || 0} pagos</span>
                     <span className="text-xs text-muted-foreground">completados</span>
                   </div>
                 </div>
@@ -123,7 +155,7 @@ export function DashboardView() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Cartera Vencida</p>
-                  <p className="text-2xl font-bold text-[#EF4444] mt-1">${dashboardData?.saldoPendiente.toLocaleString('es-MX') || '0'}</p>
+                  <p className="text-2xl font-bold text-[#EF4444] mt-1">${dashboardData?.saldoPendiente?.toLocaleString('es-MX') || '0'}</p>
                   <div className="flex items-center gap-1 mt-2">
                     <AlertTriangle className="w-4 h-4 text-[#EF4444]" />
                     <span className="text-xs text-[#EF4444] font-medium">{dashboardData?.morosos || 0} clientes</span>
@@ -143,11 +175,11 @@ export function DashboardView() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground font-medium">Cobradores Activos</p>
-                  <p className="text-2xl font-bold text-[#0B2B48] mt-1">12</p>
+                  <p className="text-2xl font-bold text-[#0B2B48] mt-1">{collectorStats.active}</p>
                   <div className="flex items-center gap-1 mt-2">
-                    <MapPin className="w-4 h-4 text-[#3B82F6]" />
-                    <span className="text-xs text-[#3B82F6] font-medium">En ruta</span>
-                    <span className="text-xs text-muted-foreground">ahora mismo</span>
+                    <Users className="w-4 h-4 text-[#3B82F6]" />
+                    <span className="text-xs text-[#3B82F6] font-medium">{collectorStats.total} total</span>
+                    <span className="text-xs text-muted-foreground">registrados</span>
                   </div>
                 </div>
                 <div className="w-12 h-12 bg-[#E6A65D]/10 rounded-xl flex items-center justify-center">
@@ -263,26 +295,28 @@ export function DashboardView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {solicitudesRecientes.map((solicitud) => (
+                  {solicitudes.length > 0 ? solicitudes.map((solicitud) => (
                     <tr key={solicitud.id} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
                       <td className="py-4 px-4">
                         <div>
-                          <p className="text-sm font-medium text-foreground">{solicitud.cliente}</p>
-                          <p className="text-xs text-muted-foreground">{solicitud.telefono}</p>
+                          <p className="text-sm font-medium text-foreground">{solicitud.fullName}</p>
+                          <p className="text-xs text-muted-foreground">{solicitud.phone || 'Sin teléfono'}</p>
                         </div>
                       </td>
                       <td className="py-4 px-4">
                         <p className="text-sm font-semibold text-[#0B2B48]">
-                          ${solicitud.monto.toLocaleString("es-MX")}
+                          ${solicitud.requestedAmount?.toLocaleString("es-MX") || '0'}
                         </p>
                       </td>
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-1.5">
                           <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                          <span className="text-sm text-muted-foreground">{solicitud.fecha}</span>
+                          <span className="text-sm text-muted-foreground">
+                            {solicitud.createdAt ? new Date(solicitud.createdAt).toLocaleDateString('es-MX') : 'N/A'}
+                          </span>
                         </div>
                       </td>
-                      <td className="py-4 px-4">{getEstadoBadge(solicitud.estado)}</td>
+                      <td className="py-4 px-4">{getEstadoBadge(solicitud.status)}</td>
                       <td className="py-4 px-4 text-right">
                         <Button
                           size="sm"
@@ -292,7 +326,13 @@ export function DashboardView() {
                         </Button>
                       </td>
                     </tr>
-                  ))}
+                  )) : (
+                    <tr>
+                      <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                        No hay solicitudes pendientes
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
