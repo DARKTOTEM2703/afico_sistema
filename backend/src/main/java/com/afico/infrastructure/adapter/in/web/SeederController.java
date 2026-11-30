@@ -60,7 +60,7 @@ public class SeederController {
 
         } catch (Exception e) {
             log.error("❌ Error al crear datos de prueba: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body(new SeederResponse(false, "Error: " + e.getMessage()));
+            return ResponseEntity.status(500).body(new SeederResponse(false, "Error"));
         }
     }
 

@@ -1,5 +1,7 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.domain.exception.*;
+
 import com.afico.domain.model.RefreshToken;
 import com.afico.domain.model.User;
 import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
@@ -61,11 +63,11 @@ public class AuthController {
             }
 
             // 2. Buscar usuario por email
-            User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+            // Mismo resultado si el usuario no existe o la clave es errónea (evita enumeración de usuarios)
+            User user = userRepository.findByEmail(request.getEmail()).orElse(null);
 
             // 3. Validar contraseña
-            if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
                 // Registrar intento fallido
                 rateLimitService.recordFailedLoginAttempt(request.getEmail(), httpRequest);
                 int remainingAttempts = rateLimitService.getRemainingAttempts(request.getEmail(), httpRequest);
@@ -119,10 +121,12 @@ public class AuthController {
                 refreshToken.getToken()
             ));
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error during login for {}: {}", request.getEmail(), e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new AuthResponse(false, "Error en el login: " + e.getMessage(), null, null, null));
+                .body(new AuthResponse(false, "Error en el login", null, null, null));
         }
     }
 
@@ -138,7 +142,7 @@ public class AuthController {
 
             // 1. Buscar y validar refresh token
             RefreshToken refreshToken = refreshTokenService.findByToken(refreshTokenValue)
-                .orElseThrow(() -> new RuntimeException("Refresh token inválido"));
+                .orElseThrow(() -> new InvalidTokenException("Refresh token inválido"));
 
             // 2. Verificar expiración
             if (!refreshTokenService.verifyExpiration(refreshToken)) {
@@ -188,10 +192,12 @@ public class AuthController {
                 newRefreshToken.getToken()
             ));
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error refreshing token: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(new AuthResponse(false, "Error al renovar token: " + e.getMessage(), null, null, null));
+                .body(new AuthResponse(false, "Error al renovar token", null, null, null));
         }
     }
 
@@ -209,7 +215,7 @@ public class AuthController {
 
             String email = authentication.getName();
             User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
             AuthResponse.UserData userData = new AuthResponse.UserData(
                 user.getId().toString(),
@@ -221,10 +227,12 @@ public class AuthController {
 
             return ResponseEntity.ok(userData);
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error getting current user: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new MessageResponse(false, "Error al obtener usuario: " + e.getMessage()));
+                .body(new MessageResponse(false, "Error al obtener usuario"));
         }
     }
 
@@ -245,17 +253,19 @@ public class AuthController {
                 // Si no viene body, obtener el email del JWT autenticado y revocar todos
                 String email = authentication.getName();
                 User user = userRepository.findByEmail(email)
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+                    .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
                 refreshTokenService.revokeAllUserTokens(user);
             }
             
             log.info("User logged out successfully");
             return ResponseEntity.ok(new MessageResponse(true, "Sesión cerrada exitosamente"));
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error during logout: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new MessageResponse(false, "Error al cerrar sesión: " + e.getMessage()));
+                .body(new MessageResponse(false, "Error al cerrar sesión"));
         }
     }
 
@@ -267,17 +277,19 @@ public class AuthController {
     public ResponseEntity<MessageResponse> logoutAll(@RequestParam String email) {
         try {
             User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
             refreshTokenService.revokeAllUserTokens(user);
             log.info("All sessions revoked for user: {}", email);
 
             return ResponseEntity.ok(new MessageResponse(true, "Todas las sesiones han sido cerradas"));
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Error during global logout: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new MessageResponse(false, "Error al cerrar todas las sesiones: " + e.getMessage()));
+                .body(new MessageResponse(false, "Error al cerrar todas las sesiones"));
         }
     }
 
@@ -290,7 +302,7 @@ public class AuthController {
         try {
             // Buscar usuario por magic link token
             User user = userRepository.findByMagicLinkToken(token)
-                .orElseThrow(() -> new RuntimeException("Token inválido o no encontrado"));
+                .orElseThrow(() -> new InvalidTokenException("Token inválido o no encontrado"));
 
             // Validar que el token no ha expirado
             if (user.isMagicLinkExpired()) {
@@ -324,10 +336,12 @@ public class AuthController {
 
             return ResponseEntity.ok(new AuthResponse(true, "Magic Link válido", jwtToken, userData));
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ Error validando magic link: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(new AuthResponse(false, e.getMessage(), null, null));
+                .body(new AuthResponse(false, "Magic link inválido o expirado", null, null));
         }
     }
 
@@ -342,7 +356,7 @@ public class AuthController {
         try {
             // Buscar usuario por magic link token
             User user = userRepository.findByMagicLinkToken(request.getToken())
-                .orElseThrow(() -> new RuntimeException("Token inválido"));
+                .orElseThrow(() -> new InvalidTokenException("Token inválido"));
 
             // Validar que el token no ha expirado
             if (user.isMagicLinkExpired()) {
@@ -375,10 +389,12 @@ public class AuthController {
 
             return ResponseEntity.ok(new MessageResponse(true, "Contraseña cambiada exitosamente"));
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ Error cambiando contraseña: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new MessageResponse(false, e.getMessage()));
+                .body(new MessageResponse(false, "No se pudo cambiar la contraseña"));
         }
     }
 
@@ -396,7 +412,7 @@ public class AuthController {
             String email = authentication.getName();
             
             User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
             // Validar contraseña actual
             if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
@@ -418,10 +434,12 @@ public class AuthController {
 
             return ResponseEntity.ok(new MessageResponse(true, "Contraseña actualizada exitosamente"));
 
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ Error actualizando contraseña: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new MessageResponse(false, e.getMessage()));
+                .body(new MessageResponse(false, "No se pudo cambiar la contraseña"));
         }
     }
 }

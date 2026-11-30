@@ -59,7 +59,7 @@ public class FileStorageController {
         } catch (Exception e) {
             log.error("Error uploading file: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error al subir archivo: " + e.getMessage()));
+                    .body(Map.of("error", "Error al subir archivo"));
         }
     }
 
@@ -98,7 +98,7 @@ public class FileStorageController {
         } catch (Exception e) {
             log.error("Error uploading profile image: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error al subir imagen: " + e.getMessage()));
+                    .body(Map.of("error", "Error al subir imagen"));
         }
     }
 
@@ -139,7 +139,7 @@ public class FileStorageController {
         } catch (Exception e) {
             log.error("Error uploading loan document: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error al subir documento: " + e.getMessage()));
+                    .body(Map.of("error", "Error al subir documento"));
         }
     }
 
@@ -177,7 +177,7 @@ public class FileStorageController {
         } catch (Exception e) {
             log.error("Error uploading payment receipt: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error al subir comprobante: " + e.getMessage()));
+                    .body(Map.of("error", "Error al subir comprobante"));
         }
     }
 
@@ -239,7 +239,7 @@ public class FileStorageController {
         } catch (Exception e) {
             log.error("Error generating presigned URL: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error generando URL: " + e.getMessage()));
+                    .body(Map.of("error", "Error generando URL"));
         }
     }
 
@@ -269,7 +269,7 @@ public class FileStorageController {
         } catch (Exception e) {
             log.error("Error deleting file: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("error", "Error eliminando archivo: " + e.getMessage()));
+                    .body(Map.of("error", "Error eliminando archivo"));
         }
     }
 }

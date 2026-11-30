@@ -172,7 +172,7 @@ public class PaymentApiController {
         } catch (Exception e) {
             log.error("❌ Error registrando pago: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("success", false, "error", e.getMessage()));
+                    .body(Map.of("success", false, "error", "Error interno del servidor"));
         }
     }
 

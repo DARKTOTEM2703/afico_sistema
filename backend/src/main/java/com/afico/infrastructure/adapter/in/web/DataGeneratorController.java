@@ -83,7 +83,7 @@ public class DataGeneratorController {
             log.error("❌ Error creando cobradores realistas: {}", e.getMessage(), e);
             Map<String, Object> error = new HashMap<>();
             error.put("success", false);
-            error.put("message", "Error: " + e.getMessage());
+            error.put("message", "Error");
             return ResponseEntity.status(500).body(error);
         }
     }
@@ -106,7 +106,7 @@ public class DataGeneratorController {
 
         } catch (Exception e) {
             log.error("Error obteniendo estadísticas: {}", e.getMessage());
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("error", "Error interno del servidor"));
         }
     }
 
@@ -129,7 +129,7 @@ public class DataGeneratorController {
 
         } catch (Exception e) {
             log.error("Error eliminando cobradores: {}", e.getMessage());
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("error", "Error interno del servidor"));
         }
     }
 }

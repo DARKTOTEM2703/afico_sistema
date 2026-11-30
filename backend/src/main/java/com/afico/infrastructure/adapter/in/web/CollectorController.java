@@ -1,5 +1,7 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.domain.exception.*;
+
 import com.afico.domain.model.User;
 import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
 import com.afico.infrastructure.application.dto.request.CreateCollectorRequest;
@@ -105,7 +107,7 @@ public class CollectorController {
         } catch (Exception e) {
             log.error("❌ Error creando cobrador: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new CollectorResponse(false, "Error al crear cobrador: " + e.getMessage(), null));
+                .body(new CollectorResponse(false, "Error al crear cobrador", null));
         }
     }
     
@@ -172,7 +174,7 @@ public class CollectorController {
     public ResponseEntity<MessageResponse> requestPasswordReset(@PathVariable UUID id) {
         try {
             User user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Cobrador no encontrado"));
+                .orElseThrow(() -> new ResourceNotFoundException("Cobrador no encontrado"));
             
             // Generar nuevo magic link token
             String magicLinkToken = UUID.randomUUID().toString();
@@ -193,10 +195,12 @@ public class CollectorController {
             return ResponseEntity.ok(new MessageResponse(true, 
                 "Email de recuperación enviado a " + user.getEmail()));
             
+        } catch (DomainException e) {
+            throw e;
         } catch (Exception e) {
             log.error("❌ Error en recuperación: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new MessageResponse(false, e.getMessage()));
+                .body(new MessageResponse(false, "No se pudo procesar la recuperación"));
         }
     }
     

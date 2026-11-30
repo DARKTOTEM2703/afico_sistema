@@ -78,7 +78,7 @@ public class MercadoPagoController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(new MercadoPagoPreferenceResponse(
                             false,
-                            "Error al crear preferencia: " + e.getMessage()
+                            "No se pudo crear la preferencia de pago"
                     ));
         }
     }
@@ -201,7 +201,7 @@ public class MercadoPagoController {
                             errorMessage,
                             null,
                             "rejected",
-                            e.getMessage()
+                            "payment_error"
                     ));
         }
     }
