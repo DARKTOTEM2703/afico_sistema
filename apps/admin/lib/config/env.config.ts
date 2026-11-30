@@ -15,9 +15,7 @@ interface EnvConfig {
     isTest: boolean;
 }
 
-function getRequiredEnv(key: string, fallback?: string): string {
-    const value = process.env[key];
-
+function resolveEnv(value: string | undefined, key: string, fallback?: string): string {
     if (!value) {
         if (fallback !== undefined) {
             if (process.env.NODE_ENV === 'production') {
@@ -42,15 +40,15 @@ function validateUrl(url: string, name: string): string {
 
 export const envConfig: EnvConfig = {
     apiUrl: validateUrl(
-        getRequiredEnv('NEXT_PUBLIC_API_URL', 'http://localhost:8888/afico-core/api/v1'),
+        resolveEnv(process.env.NEXT_PUBLIC_API_URL, 'NEXT_PUBLIC_API_URL', 'http://localhost:8888/afico-core/api/v1'),
         'API URL'
     ),
     wsUrl: validateUrl(
-        getRequiredEnv('NEXT_PUBLIC_WS_URL', 'ws://localhost:8888/afico-core/ws'),
+        resolveEnv(process.env.NEXT_PUBLIC_WS_URL, 'NEXT_PUBLIC_WS_URL', 'ws://localhost:8888/afico-core/ws'),
         'WebSocket URL'
     ),
     gpsWsUrl: validateUrl(
-        getRequiredEnv('NEXT_PUBLIC_GPS_WS_URL', 'ws://localhost:8888/afico-core/ws-gps'),
+        resolveEnv(process.env.NEXT_PUBLIC_GPS_WS_URL, 'NEXT_PUBLIC_GPS_WS_URL', 'ws://localhost:8888/afico-core/ws-gps'),
         'GPS WebSocket URL'
     ),
     isDevelopment: process.env.NODE_ENV === 'development',
