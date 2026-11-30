@@ -36,13 +36,28 @@ class AuthService {
 
   async logout(): Promise<void> {
     try {
-      await apiService.post(`${this.basePath}/logout`);
+      // Obtener refreshToken del localStorage
+      const refreshToken = localStorage.getItem('refreshToken') || '';
+      
+      // Intentar revocar en el servidor
+      if (refreshToken) {
+        await apiService.post(`${this.basePath}/logout`, { refreshToken });
+      } else {
+        // Si no hay refreshToken, enviar solo sin body (el backend obtendrá del JWT)
+        await apiService.post(`${this.basePath}/logout`);
+      }
+    } catch (error) {
+      // Log pero no fallar - siempre limpiar local storage
+      console.warn('Logout API call failed:', error);
     } finally {
       // Always clear token even if API call fails
       apiService.setToken(null);
       if (typeof window !== 'undefined') {
         localStorage.removeItem('auth_token');
+        localStorage.removeItem('token');
+        localStorage.removeItem('refreshToken');
         localStorage.removeItem('user');
+        document.cookie = "token=; path=/; max-age=0";
       }
     }
   }
@@ -51,6 +66,15 @@ class AuthService {
     const response = await apiService.post<AuthTokenResponse>(`${this.basePath}/refresh`);
     apiService.setToken(response.accessToken);
     return response;
+  }
+
+  // Helper: Get current token (SECURITY: null-safe)
+  getToken(): string | null {
+    if (typeof window !== 'undefined') {
+      // Try both 'token' (from login page) and 'auth_token' (legacy)
+      return localStorage.getItem('token') || localStorage.getItem('auth_token');
+    }
+    return null;
   }
 
   // Helper: Check if token is expired

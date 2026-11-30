@@ -1,11 +1,34 @@
 "use client"
 
-import { mockClients } from "@/lib/mock-data"
+import { useEffect, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Users, Mail, Phone, MapPin } from "lucide-react"
+import { businessApi } from "@/lib/services/business-api.service"
 
 export function ClientsView() {
+  const [clients, setClients] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const fetchClients = async () => {
+      try {
+        const data = await businessApi.clients.getAll()
+        setClients(data)
+      } catch (error) {
+        console.error("Error fetching clients:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchClients()
+  }, [])
+
+  if (loading) {
+    return <div className="p-8">Cargando clientes...</div>
+  }
+
   return (
     <div className="p-8 space-y-6">
       {/* Header */}
@@ -14,56 +37,51 @@ export function ClientsView() {
           <Users className="w-8 h-8 text-primary" />
           Clients Management
         </h1>
-        <p className="text-foreground/60 mt-2">Total Clients: {mockClients.length}</p>
+        <p className="text-foreground/60 mt-2">Total Clients: {clients.length}</p>
       </div>
 
       {/* Clients Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {mockClients.map((client) => (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {clients.map((client: any) => (
           <Card key={client.id} className="p-6 hover:shadow-lg transition-shadow">
             <div className="space-y-4">
-              {/* Name & Status */}
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="text-lg font-semibold text-foreground">{client.name}</h3>
-                  <p className="text-sm text-foreground/60 mt-1">{client.id}</p>
-                </div>
-                <Badge
-                  variant={
-                    client.status === "active" ? "default" : client.status === "inactive" ? "secondary" : "destructive"
-                  }
-                >
-                  {client.status}
-                </Badge>
+              {/* Name */}
+              <div>
+                <h3 className="text-lg font-semibold text-foreground">{client.fullName}</h3>
+                {client.rfc && <p className="text-xs text-muted-foreground">RFC: {client.rfc}</p>}
               </div>
 
               {/* Contact Info */}
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center gap-2 text-foreground/70">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-sm text-foreground/70">
                   <Mail className="w-4 h-4" />
-                  {client.email}
+                  <span>{client.email}</span>
                 </div>
-                <div className="flex items-center gap-2 text-foreground/70">
+                <div className="flex items-center gap-2 text-sm text-foreground/70">
                   <Phone className="w-4 h-4" />
-                  {client.phone}
+                  <span>{client.phoneNumber}</span>
                 </div>
-                <div className="flex items-center gap-2 text-foreground/70">
-                  <MapPin className="w-4 h-4" />
-                  {client.city}
-                </div>
+                {client.address && (
+                  <div className="flex items-center gap-2 text-sm text-foreground/70">
+                    <MapPin className="w-4 h-4" />
+                    <span className="line-clamp-2">{client.address}</span>
+                  </div>
+                )}
               </div>
 
-              {/* Stats */}
-              <div className="pt-4 border-t border-border space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="text-foreground/60">Total Loans</span>
-                  <span className="font-semibold text-foreground">{client.totalLoans}</span>
+              {/* GPS Location */}
+              {client.geoLat && client.geoLng && (
+                <div className="text-xs text-foreground/50 pt-2 border-t">
+                  <p>GPS: {client.geoLat.toFixed(6)}, {client.geoLng.toFixed(6)}</p>
                 </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-foreground/60">Total Borrowed</span>
-                  <span className="font-semibold text-primary">${client.totalBorrowed.toLocaleString()}</span>
+              )}
+
+              {/* Timestamps */}
+              {client.createdAt && (
+                <div className="text-xs text-foreground/50">
+                  <p>Cliente desde: {new Date(client.createdAt).toLocaleDateString('es-MX')}</p>
                 </div>
-              </div>
+              )}
             </div>
           </Card>
         ))}

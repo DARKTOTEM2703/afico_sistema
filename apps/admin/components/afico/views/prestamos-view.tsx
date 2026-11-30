@@ -4,82 +4,26 @@ import { useState } from "react"
 import { Search, Filter, Plus, Eye, Calendar, DollarSign, Clock, CheckCircle, AlertTriangle, XCircle } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { useLoans } from "@/lib/hooks/useLoans"
+import { useAdminRole } from "@/lib/contexts/AdminRoleContext"
+import type { LoanResponse } from "@/lib/types/api.types"
 
-interface Prestamo {
-  id: string
-  cliente: string
-  montoOriginal: number
-  saldoPendiente: number
-  cuotaDiaria: number
-  plazo: number
-  diasPagados: number
-  fechaInicio: string
-  proximoPago: string
-  estado: "activo" | "mora" | "liquidado" | "parcial"
+function mapStatusToEstado(status: string): "activo" | "mora" | "liquidado" | "parcial" {
+  switch (status) {
+    case "ACTIVE": return "activo"
+    case "PAID": return "liquidado"
+    case "OVERDUE": return "mora"
+    default: return "parcial"
+  }
 }
 
-const prestamos: Prestamo[] = [
-  {
-    id: "PRE-001",
-    cliente: "María González Pérez",
-    montoOriginal: 15000,
-    saldoPendiente: 8500,
-    cuotaDiaria: 250,
-    plazo: 60,
-    diasPagados: 26,
-    fechaInicio: "01 Dic 2025",
-    proximoPago: "19 Ene 2026",
-    estado: "activo",
-  },
-  {
-    id: "PRE-002",
-    cliente: "Roberto Hernández Silva",
-    montoOriginal: 8000,
-    saldoPendiente: 8000,
-    cuotaDiaria: 136,
-    plazo: 80,
-    diasPagados: 0,
-    fechaInicio: "10 Ene 2026",
-    proximoPago: "Vencido",
-    estado: "mora",
-  },
-  {
-    id: "PRE-003",
-    cliente: "Ana Martínez López",
-    montoOriginal: 25000,
-    saldoPendiente: 15000,
-    cuotaDiaria: 416,
-    plazo: 60,
-    diasPagados: 24,
-    fechaInicio: "15 Dic 2025",
-    proximoPago: "19 Ene 2026",
-    estado: "activo",
-  },
-  {
-    id: "PRE-004",
-    cliente: "Luis Ramírez García",
-    montoOriginal: 12000,
-    saldoPendiente: 0,
-    cuotaDiaria: 200,
-    plazo: 60,
-    diasPagados: 60,
-    fechaInicio: "01 Nov 2025",
-    proximoPago: "-",
-    estado: "liquidado",
-  },
-  {
-    id: "PRE-005",
-    cliente: "Carmen Sánchez Ruiz",
-    montoOriginal: 10000,
-    saldoPendiente: 6800,
-    cuotaDiaria: 167,
-    plazo: 60,
-    diasPagados: 19,
-    fechaInicio: "20 Dic 2025",
-    proximoPago: "19 Ene 2026",
-    estado: "parcial",
-  },
-]
+function formatDate(s: string) {
+  if (!s) return "-"
+  try {
+    const d = new Date(s)
+    return d.toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" })
+  } catch { return s }
+}
 
 const getEstadoBadge = (estado: string) => {
   switch (estado) {
@@ -117,7 +61,45 @@ const getEstadoBadge = (estado: string) => {
 }
 
 export function PrestamosView() {
-  const [selectedPrestamo, setSelectedPrestamo] = useState<Prestamo | null>(null)
+  const { role } = useAdminRole()
+  const { loans, isLoading, error, refetch } = useLoans({ autoFetch: true })
+  const canCreateLoan = role === "ADMIN"
+  const [selectedPrestamo, setSelectedPrestamo] = useState<LoanResponse | null>(null)
+  const prestamos = loans.map((l) => ({
+    ...l,
+    estado: mapStatusToEstado(l.status),
+    cliente: l.clientName || `Cliente ${l.clientId?.slice(0, 8)}`,
+    montoOriginal: l.principalAmount ?? 0,
+    saldoPendiente: l.remainingBalance ?? l.principalAmount ?? 0,
+    cuotaDiaria: l.numberOfInstallments ? Math.round((l.totalAmount ?? 0) / l.numberOfInstallments) : 0,
+    plazo: l.numberOfInstallments ?? 0,
+    diasPagados: l.paidInstallments ?? 0,
+    fechaInicio: formatDate(l.startDate),
+    proximoPago: l.endDate ? formatDate(l.endDate) : "-",
+  }))
+
+  const totalActivo = prestamos.reduce((s, p) => s + (p.saldoPendiente || 0), 0)
+  const activos = prestamos.filter((p) => p.estado === "activo").length
+  const enMora = prestamos.filter((p) => p.estado === "mora").length
+  const parcial = prestamos.filter((p) => p.estado === "parcial").length
+  const liquidados = prestamos.filter((p) => p.estado === "liquidado").length
+
+  if (isLoading) {
+    return (
+      <div className="p-6 flex items-center justify-center">
+        <p className="text-muted-foreground">Cargando préstamos...</p>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="p-6">
+        <p className="text-destructive">Error: {error}</p>
+        <Button variant="outline" onClick={() => refetch()}>Reintentar</Button>
+      </div>
+    )
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -127,10 +109,12 @@ export function PrestamosView() {
           <h3 className="text-lg font-semibold text-[#0B2B48]">Gestión de Préstamos</h3>
           <p className="text-sm text-muted-foreground">Administra todos los créditos activos y su historial</p>
         </div>
-        <Button className="bg-[#E6A65D] hover:bg-[#d4954d] text-[#0B2B48] font-semibold">
-          <Plus className="w-4 h-4 mr-2" />
-          Nuevo Préstamo
-        </Button>
+        {canCreateLoan && (
+          <Button className="bg-[#E6A65D] hover:bg-[#d4954d] text-[#0B2B48] font-semibold">
+            <Plus className="w-4 h-4 mr-2" />
+            Nuevo Préstamo
+          </Button>
+        )}
       </div>
 
       {/* Stats Cards */}
@@ -143,7 +127,7 @@ export function PrestamosView() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Total Activo</p>
-                <p className="text-lg font-bold text-[#0B2B48]">$2.4M</p>
+                <p className="text-lg font-bold text-[#0B2B48]">${totalActivo.toLocaleString("es-MX")}</p>
               </div>
             </div>
           </CardContent>
@@ -156,7 +140,7 @@ export function PrestamosView() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Al Día</p>
-                <p className="text-lg font-bold text-[#22C55E]">847</p>
+                <p className="text-lg font-bold text-[#22C55E]">{activos}</p>
               </div>
             </div>
           </CardContent>
@@ -169,7 +153,7 @@ export function PrestamosView() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">En Mora</p>
-                <p className="text-lg font-bold text-[#EF4444]">56</p>
+                <p className="text-lg font-bold text-[#EF4444]">{enMora}</p>
               </div>
             </div>
           </CardContent>
@@ -182,7 +166,7 @@ export function PrestamosView() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Pago Parcial</p>
-                <p className="text-lg font-bold text-[#EAB308]">23</p>
+                <p className="text-lg font-bold text-[#EAB308]">{parcial}</p>
               </div>
             </div>
           </CardContent>
@@ -195,7 +179,7 @@ export function PrestamosView() {
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Liquidados</p>
-                <p className="text-lg font-bold text-[#3B82F6]">312</p>
+                <p className="text-lg font-bold text-[#3B82F6]">{liquidados}</p>
               </div>
             </div>
           </CardContent>
@@ -266,12 +250,12 @@ export function PrestamosView() {
               </thead>
               <tbody>
                 {prestamos.map((prestamo) => {
-                  const progreso = Math.round((prestamo.diasPagados / prestamo.plazo) * 100)
+                  const progreso = prestamo.plazo ? Math.round((prestamo.diasPagados / prestamo.plazo) * 100) : 0
                   return (
                     <tr key={prestamo.id} className="border-b border-border last:border-0 hover:bg-muted/30 transition-colors">
                       <td className="py-4 px-4">
                         <div>
-                          <p className="text-sm font-semibold text-[#0B2B48]">{prestamo.id}</p>
+                          <p className="text-sm font-semibold text-[#0B2B48]">{prestamo.id?.slice(0, 8)}...</p>
                           <p className="text-sm text-foreground">{prestamo.cliente}</p>
                         </div>
                       </td>
@@ -298,15 +282,14 @@ export function PrestamosView() {
                           </div>
                           <div className="h-2 bg-muted rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full ${
-                                prestamo.estado === "liquidado"
-                                  ? "bg-[#3B82F6]"
-                                  : prestamo.estado === "mora"
-                                    ? "bg-[#EF4444]"
-                                    : prestamo.estado === "parcial"
-                                      ? "bg-[#EAB308]"
-                                      : "bg-[#22C55E]"
-                              }`}
+                              className={`h-full rounded-full ${prestamo.estado === "liquidado"
+                                ? "bg-[#3B82F6]"
+                                : prestamo.estado === "mora"
+                                  ? "bg-[#EF4444]"
+                                  : prestamo.estado === "parcial"
+                                    ? "bg-[#EAB308]"
+                                    : "bg-[#22C55E]"
+                                }`}
                               style={{ width: `${progreso}%` }}
                             />
                           </div>

@@ -1,0 +1,15 @@
+# TLS automático (Let's Encrypt). Requiere DNS apuntando al VPS y puertos 80/443 abiertos.
+{$DOMAIN_API} {
+	@interno path /afico-core/actuator* /afico-core/swagger-ui* /afico-core/v3/api-docs*
+	respond @interno 404
+	reverse_proxy backend:8888
+}
+{$DOMAIN_ADMIN} {
+	reverse_proxy admin:3002
+}
+{$DOMAIN_COBRADOR} {
+	reverse_proxy cobrador:3001
+}
+{$DOMAIN_CLIENTE} {
+	reverse_proxy cliente:3003
+}

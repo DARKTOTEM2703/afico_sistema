@@ -1,0 +1,14 @@
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /src
+COPY pom.xml .
+RUN mvn -q -B dependency:go-offline
+COPY src ./src
+RUN mvn -q -B -DskipTests package && cp target/*.jar /app.jar
+
+FROM eclipse-temurin:21-jre
+RUN useradd -r -u 10001 afico
+USER afico
+COPY --from=build /app.jar /app.jar
+EXPOSE 8888
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=70"
+ENTRYPOINT ["sh","-c","exec java $JAVA_OPTS -jar /app.jar"]

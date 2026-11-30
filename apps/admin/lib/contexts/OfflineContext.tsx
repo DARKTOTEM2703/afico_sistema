@@ -7,7 +7,7 @@
 'use client';
 
 import React, { createContext, useReducer, useEffect, ReactNode, useCallback } from 'react';
-import { offlineDb } from '@/lib/db/offline-db';
+import { offlineDB } from '@/lib/db/offline-db';
 import { paymentService } from '@/lib/services/payment.service';
 import type { SyncState, SyncQueueItem } from '@/lib/types/offline.types';
 
@@ -97,7 +97,7 @@ export function OfflineProvider({ children }: OfflineProviderProps) {
   // Update pending count on mount and after syncs
   useEffect(() => {
     const updateCount = async () => {
-      const count = await offlineDb.getPendingCount();
+      const count = await offlineDB.getPendingCount();
       dispatch({ type: 'UPDATE_PENDING_COUNT', payload: count });
     };
     updateCount();
@@ -114,7 +114,7 @@ export function OfflineProvider({ children }: OfflineProviderProps) {
       attempts: 0,
     };
 
-    await offlineDb.addToQueue(queueItem);
+    await offlineDB.addToQueue(queueItem);
     dispatch({ type: 'UPDATE_PENDING_COUNT', payload: state.pendingItems + 1 });
   }, [state.pendingItems]);
 
@@ -126,8 +126,8 @@ export function OfflineProvider({ children }: OfflineProviderProps) {
     dispatch({ type: 'SYNC_START' });
 
     try {
-      const pendingItems = await offlineDb.getPendingItems();
-      
+      const pendingItems = await offlineDB.getPendingItems();
+
       if (pendingItems.length === 0) {
         dispatch({ type: 'SYNC_SUCCESS', payload: { syncedCount: 0 } });
         return;
@@ -140,15 +140,15 @@ export function OfflineProvider({ children }: OfflineProviderProps) {
 
       if (payments.length > 0) {
         const result = await paymentService.syncOfflinePayments(payments);
-        
+
         // Remove successful items from queue
         for (const item of pendingItems) {
-          if (item.type === 'PAYMENT' && 
-              !result.failed.find(f => f.payment.temporaryId === item.payload.temporaryId)) {
-            await offlineDb.removeFromQueue(item.id);
+          if (item.type === 'PAYMENT' &&
+            !result.failed.find(f => f.payment.temporaryId === item.payload.temporaryId)) {
+            await offlineDB.removeFromQueue(item.id);
           } else {
             // Update failed items
-            await offlineDb.updateQueueItem(item.id, {
+            await offlineDB.updateQueueItem(item.id, {
               syncStatus: 'ERROR',
               attempts: item.attempts + 1,
               lastAttempt: new Date().toISOString(),

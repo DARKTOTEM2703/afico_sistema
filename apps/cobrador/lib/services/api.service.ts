@@ -4,13 +4,12 @@
  * Handles: Auth tokens, error handling, request/response transformation
  */
 
+import { envConfig } from '@/lib/config/env.config';
 import type {
   ApiErrorResponse,
   AuthTokenResponse,
   PaginatedResponse,
 } from '@/lib/types/api.types';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
 
 export class ApiError extends Error {
   constructor(
@@ -29,9 +28,9 @@ class ApiService {
 
   constructor(baseURL: string) {
     this.baseURL = baseURL;
-    // Load token from localStorage on init
+    // Load token from localStorage on init (try both 'auth_token' and 'token')
     if (typeof window !== 'undefined') {
-      this.token = localStorage.getItem('auth_token');
+      this.token = localStorage.getItem('auth_token') || localStorage.getItem('token');
     }
   }
 
@@ -50,20 +49,56 @@ class ApiService {
     return this.token;
   }
 
+  getBaseURL(): string {
+    return this.baseURL;
+  }
+
+  private isTokenExpired(token: string): boolean {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      return payload.exp * 1000 < Date.now();
+    } catch {
+      return true;
+    }
+  }
+
+  private async ensureValidToken(): Promise<void> {
+    if (this.token && this.isTokenExpired(this.token)) {
+      // Token expired, clear it
+      this.setToken(null);
+      throw new ApiError(401, 'Session expired. Please log in again.');
+    }
+  }
+
   private async request<T>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<T> {
+    // Validate token before request
+    await this.ensureValidToken();
+
     const url = `${this.baseURL}${endpoint}`;
-    
-    const headers: HeadersInit = {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    };
+
+    const headers: Record<string, string> = {};
+
+    // Add content type for non-FormData requests
+    if (!(options.body instanceof FormData)) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    // Merge custom headers
+    if (options.headers) {
+      Object.assign(headers, options.headers);
+    }
 
     // Add auth token if available
     if (this.token) {
       headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    // Remove undefined Content-Type
+    if (headers['Content-Type'] === undefined) {
+      delete headers['Content-Type'];
     }
 
     try {
@@ -99,7 +134,7 @@ class ApiService {
       if (error instanceof ApiError) {
         throw error;
       }
-      
+
       // Network or other errors
       throw new ApiError(
         0,
@@ -115,10 +150,11 @@ class ApiService {
     return this.request<T>(endpoint + queryString, { method: 'GET' });
   }
 
-  async post<T>(endpoint: string, data?: any): Promise<T> {
+  async post<T>(endpoint: string, data?: any, options?: RequestInit): Promise<T> {
     return this.request<T>(endpoint, {
       method: 'POST',
-      body: data ? JSON.stringify(data) : undefined,
+      body: data instanceof FormData ? data : (data ? JSON.stringify(data) : undefined),
+      ...options,
     });
   }
 
@@ -155,7 +191,7 @@ class ApiService {
   }
 }
 
-// Singleton instance
-export const apiService = new ApiService(API_BASE_URL);
+// Singleton instance with validated config
+export const apiService = new ApiService(envConfig.apiUrl);
 
 export default apiService;

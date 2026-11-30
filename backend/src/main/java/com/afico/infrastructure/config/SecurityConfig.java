@@ -1,9 +1,19 @@
 package com.afico.infrastructure.config;
 
+import com.afico.infrastructure.security.JwtAuthenticationFilter;
+import com.afico.infrastructure.security.RateLimitingFilter;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -15,7 +25,18 @@ import java.util.List;
  * Configures JWT, CORS, and password encoding for the Afico Core Banking system.
  */
 @Configuration
+@EnableWebSecurity
+@org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 public class SecurityConfig {
+
+    @Value("${spring.web.cors.allowed-origins}")
+    private String corsAllowedOrigins;
+
+    @Autowired
+    private JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    @Autowired
+    private RateLimitingFilter rateLimitingFilter;
 
     /**
      * Password encoder bean using BCrypt
@@ -26,14 +47,80 @@ public class SecurityConfig {
     }
 
     /**
+     * HTTP Security configuration
+     * JWT Authentication enabled with role-based access control
+     */
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+            .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .csrf(csrf -> csrf.disable())
+            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(authz -> authz
+                // Public access to Swagger/OpenAPI documentation
+                .requestMatchers(
+                    "/swagger-ui.html",
+                    "/swagger-ui/**",
+                    "/v3/api-docs/**",
+                    "/api-docs",
+                    "/api-docs/**"
+                ).permitAll()
+                // Public access to health and actuator endpoints
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                // Resto de actuator (env, metrics, caches...) solo ADMIN
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
+                // Public authentication endpoints (except /me which requires auth)
+                .requestMatchers(
+                    "/api/v1/auth/login",
+                    "/api/v1/auth/refresh",
+                    "/api/v1/auth/verify-magic-link",
+                    "/api/v1/auth/change-password"
+                ).permitAll()
+                // Webhook de Mercado Pago: sin JWT; la firma se valida en el controlador
+                .requestMatchers(HttpMethod.POST, "/api/v1/payments/mercadopago/webhook").permitAll()
+                // Herramientas de desarrollo (además solo existen con perfil dev)
+                .requestMatchers("/api/v1/seed/**", "/api/v1/data-generator/**").hasRole("ADMIN")
+                // Usuarios: cambio de rol/estado/contraseña y listados solo ADMIN
+                .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
+                // Solicitudes de préstamo: clientes y personal
+                .requestMatchers("/api/v1/loans/applications/**").hasAnyRole("ADMIN", "GERENTE", "OPERADOR", "CLIENT")
+                // Mercado Pago (crear preferencia/pagar): el rol lo decide @PreAuthorize en el controlador
+                .requestMatchers("/api/v1/payments/mercadopago/**").authenticated()
+                // Cartera: solo personal (CLIENT sin acceso hasta tener regla de propiedad)
+                .requestMatchers("/api/v1/loans/**", "/api/v1/clients/**",
+                    "/api/v1/payments/**").hasAnyRole("ADMIN", "GERENTE", "OPERADOR", "COBRADOR")
+                // /me requires authentication
+                .requestMatchers("/api/v1/auth/me").authenticated()
+                // Admin endpoints require ADMIN role
+                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                // Collector endpoints require COLLECTOR role
+                .requestMatchers("/api/v1/collector/**").hasRole("COBRADOR")
+                // Client endpoints require CLIENT role
+                .requestMatchers("/api/v1/client/**").hasRole("CLIENT")
+                // All other requests require authentication
+                .anyRequest().authenticated()
+            )
+            // Add JWT filter FIRST to authenticate the user
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+            // Add rate limiting filter after JWT filter
+            .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    /**
      * CORS configuration for cross-origin requests
-     * TODO: Configure allowed origins based on environment (dev/prod)
+     * Reads allowed origins from environment variable for flexibility
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:3000", "http://localhost:5173"));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        
+        // Parse allowed origins from environment variable
+        List<String> allowedOrigins = Arrays.asList(corsAllowedOrigins.split(","));
+        configuration.setAllowedOrigins(allowedOrigins);
+        
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
@@ -41,47 +128,5 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
-    }
-
-    /**
-     * JWT Properties configuration
-     * TODO: Load from application properties or environment variables
-     */
-    @Bean
-    public JwtProperties jwtProperties() {
-        return new JwtProperties();
-    }
-
-    /**
-     * DTO for JWT configuration properties
-     */
-    public static class JwtProperties {
-        private String secret = "your-secret-key-change-in-production"; // TODO: Use environment variable
-        private long expirationTime = 86400000; // 24 hours in milliseconds
-        private String algorithm = "HS256";
-
-        public String getSecret() {
-            return secret;
-        }
-
-        public void setSecret(String secret) {
-            this.secret = secret;
-        }
-
-        public long getExpirationTime() {
-            return expirationTime;
-        }
-
-        public void setExpirationTime(long expirationTime) {
-            this.expirationTime = expirationTime;
-        }
-
-        public String getAlgorithm() {
-            return algorithm;
-        }
-
-        public void setAlgorithm(String algorithm) {
-            this.algorithm = algorithm;
-        }
     }
 }

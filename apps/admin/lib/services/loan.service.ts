@@ -8,8 +8,6 @@ import type {
   CreateLoanRequest,
   LoanResponse,
   AmortizationScheduleResponse,
-  RefinanceLoanRequest,
-  PaginatedResponse,
 } from '@/lib/types/api.types';
 
 class LoanService {
@@ -19,42 +17,37 @@ class LoanService {
     return apiService.post<LoanResponse>(this.basePath, request);
   }
 
-  async getLoanById(loanId: number): Promise<LoanResponse> {
+  async getLoanById(loanId: string): Promise<LoanResponse> {
     return apiService.get<LoanResponse>(`${this.basePath}/${loanId}`);
   }
 
-  async getClientLoans(clientId: number): Promise<LoanResponse[]> {
-    return apiService.get<LoanResponse[]>(`${this.basePath}/client/${clientId}`);
+  async getClientLoans(clientId: string): Promise<LoanResponse[]> {
+    return apiService.get<LoanResponse[]>(`${this.basePath}?clientId=${clientId}`);
   }
 
-  async getAllLoans(
-    page: number = 0,
-    size: number = 20,
-    filters?: {
-      status?: string;
-      clientId?: number;
-      startDate?: string;
-      endDate?: string;
-    }
-  ): Promise<PaginatedResponse<LoanResponse>> {
-    return apiService.getPaginated<LoanResponse>(this.basePath, page, size, filters);
+  async getAllLoans(): Promise<LoanResponse[]> {
+    return apiService.get<LoanResponse[]>(this.basePath);
   }
 
-  async getAmortizationSchedule(loanId: number): Promise<AmortizationScheduleResponse> {
+  async getAmortizationSchedule(loanId: string): Promise<AmortizationScheduleResponse> {
     return apiService.get<AmortizationScheduleResponse>(
       `${this.basePath}/${loanId}/amortization`
     );
   }
 
-  async refinanceLoan(request: RefinanceLoanRequest): Promise<LoanResponse> {
-    return apiService.post<LoanResponse>(`${this.basePath}/refinance`, request);
+  async refinanceLoan(loanId: string): Promise<LoanResponse> {
+    return apiService.post<LoanResponse>(`${this.basePath}/${loanId}/refinance`, {});
   }
 
-  async approveLoan(loanId: number): Promise<LoanResponse> {
+  async processPayment(loanId: string, data: { amount: number; paymentMethod: string; gpsLatitude?: number; gpsLongitude?: number }): Promise<void> {
+    await apiService.post(`${this.basePath}/${loanId}/payments`, data);
+  }
+
+  async approveLoan(loanId: string): Promise<LoanResponse> {
     return apiService.put<LoanResponse>(`${this.basePath}/${loanId}/approve`);
   }
 
-  async cancelLoan(loanId: number, reason: string): Promise<void> {
+  async cancelLoan(loanId: string, reason: string): Promise<void> {
     return apiService.delete(`${this.basePath}/${loanId}?reason=${encodeURIComponent(reason)}`);
   }
 }

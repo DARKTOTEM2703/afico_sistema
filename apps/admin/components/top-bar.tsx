@@ -9,11 +9,12 @@ interface TopBarProps {
 }
 
 const titles: Record<NavItem, string> = {
-  dashboard: "Loan Management",
-  clients: "Clients",
-  loans: "Loans",
-  users: "Users",
-  settings: "Settings",
+  dashboard: "Dashboard",
+  clientes: "Clientes",
+  prestamos: "Préstamos",
+  mapa: "Mapa GPS",
+  auditoria: "Auditoría",
+  reportes: "Reportes",
 }
 
 export function TopBar({ activeNav }: TopBarProps) {

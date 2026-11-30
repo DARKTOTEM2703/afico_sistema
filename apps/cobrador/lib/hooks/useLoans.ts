@@ -27,13 +27,15 @@ export function useLoans(options: UseLoansOptions = {}) {
 
     try {
       if (options.clientId) {
-        const data = await loanService.getClientLoans(options.clientId);
+        const data = await loanService.getClientLoans(String(options.clientId));
         setLoans(data);
       } else {
-        const response = await loanService.getAllLoans(0, 100, {
-          status: options.status,
-        });
-        setLoans(response.content);
+        const data = await loanService.getAllLoans();
+        // Filter by status if provided
+        const filteredLoans = options.status 
+          ? data.filter((loan) => loan.status === options.status)
+          : data;
+        setLoans(filteredLoans);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to fetch loans');
@@ -70,8 +72,8 @@ export function useLoan(loanId: number | null) {
 
     try {
       const [loanData, scheduleData] = await Promise.all([
-        loanService.getLoanById(loanId),
-        loanService.getAmortizationSchedule(loanId),
+        loanService.getLoanById(String(loanId)),
+        loanService.getAmortizationSchedule(String(loanId)),
       ]);
 
       setLoan(loanData);

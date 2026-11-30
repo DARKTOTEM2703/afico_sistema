@@ -1,7 +1,9 @@
 "use client"
 
-import { Bell, Search, ChevronDown, Settings, HelpCircle } from "lucide-react"
-import { useState } from "react"
+import { Bell, Search, Settings, HelpCircle } from "lucide-react"
+import { useState, useContext } from "react"
+import { useAdminRole } from "@/lib/contexts/AdminRoleContext"
+import { AuthContext } from "@/lib/contexts/AuthContext"
 import type { NavItem } from "@/app/page"
 
 interface TopBarProps {
@@ -13,12 +15,24 @@ const titles: Record<NavItem, { title: string; subtitle: string }> = {
   clientes: { title: "Clientes", subtitle: "Gestión de clientes registrados" },
   prestamos: { title: "Préstamos", subtitle: "Administración de créditos" },
   mapa: { title: "Mapa GPS", subtitle: "Ubicación de cobradores en tiempo real" },
+  auditoria: { title: "Auditoría", subtitle: "Historial y trazabilidad" },
   reportes: { title: "Reportes", subtitle: "Análisis y estadísticas" },
 }
 
 export function AficoTopBar({ activeNav }: TopBarProps) {
   const [showNotifications, setShowNotifications] = useState(false)
-  const { title, subtitle } = titles[activeNav]
+  const { role } = useAdminRole()
+  const authContext = useContext(AuthContext)
+  const user = authContext?.state?.user ?? null
+  const { title, subtitle } = titles[activeNav] ?? { title: "Dashboard", subtitle: "" }
+
+  const displayName = user?.fullName ?? (role === "SECRETARIA" ? "Secretaria" : "Super Admin")
+  const initials = displayName
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase()
 
   const notifications = [
     { id: 1, message: "Nuevo crédito aprobado - $15,000", time: "Hace 5 min", type: "success" },
@@ -51,10 +65,12 @@ export function AficoTopBar({ activeNav }: TopBarProps) {
           <HelpCircle className="w-5 h-5 text-muted-foreground" />
         </button>
 
-        {/* Settings */}
-        <button className="p-2 hover:bg-muted rounded-lg transition-colors">
-          <Settings className="w-5 h-5 text-muted-foreground" />
-        </button>
+        {/* Settings - solo Admin */}
+        {role === "ADMIN" && (
+          <button className="p-2 hover:bg-muted rounded-lg transition-colors">
+            <Settings className="w-5 h-5 text-muted-foreground" />
+          </button>
+        )}
 
         {/* Notifications */}
         <div className="relative">
@@ -81,9 +97,8 @@ export function AficoTopBar({ activeNav }: TopBarProps) {
                   <div key={notif.id} className="p-4 border-b border-border last:border-0 hover:bg-muted/30 cursor-pointer">
                     <div className="flex items-start gap-3">
                       <div
-                        className={`w-2 h-2 mt-2 rounded-full ${
-                          notif.type === "success" ? "bg-[#22C55E]" : notif.type === "error" ? "bg-[#EF4444]" : "bg-[#3B82F6]"
-                        }`}
+                        className={`w-2 h-2 mt-2 rounded-full ${notif.type === "success" ? "bg-[#22C55E]" : notif.type === "error" ? "bg-[#EF4444]" : "bg-[#3B82F6]"
+                          }`}
                       />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-foreground">{notif.message}</p>
@@ -105,13 +120,14 @@ export function AficoTopBar({ activeNav }: TopBarProps) {
         {/* User Profile */}
         <div className="flex items-center gap-3 pl-4 border-l border-border">
           <div className="w-9 h-9 bg-[#0B2B48] rounded-full flex items-center justify-center">
-            <span className="text-[#E6A65D] font-semibold text-sm">SA</span>
+            <span className="text-[#E6A65D] font-semibold text-sm">{initials}</span>
           </div>
           <div className="hidden lg:block">
-            <p className="text-sm font-medium text-foreground">Carlos López</p>
-            <p className="text-xs text-muted-foreground">Super Admin</p>
+            <p className="text-sm font-medium text-foreground">{displayName}</p>
+            <p className="text-xs text-muted-foreground">
+              {role === "SECRETARIA" ? "Secretaria" : "Super Admin"}
+            </p>
           </div>
-          <ChevronDown className="w-4 h-4 text-muted-foreground" />
         </div>
       </div>
     </header>

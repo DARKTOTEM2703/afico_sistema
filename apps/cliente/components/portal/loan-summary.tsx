@@ -3,21 +3,22 @@
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { CreditCard } from "lucide-react"
+import type { LoanResponse } from "@/lib/types/api.types"
 
-export default function LoanSummary() {
+export default function LoanSummary({ loan }: { loan?: LoanResponse | null }) {
+  const balance = loan?.remainingBalance ?? loan?.principalAmount ?? 0
+
   return (
     <Card className="border border-border bg-card">
       <CardContent className="p-8">
         <div className="space-y-6">
-          {/* Status */}
           <div>
-            <p className="text-sm font-medium text-muted-foreground">Next Payment Due</p>
-            <p className="mt-1 text-lg font-semibold text-foreground">Today</p>
+            <p className="text-sm font-medium text-muted-foreground">Saldo Pendiente</p>
+            <p className="mt-1 text-lg font-semibold text-foreground">Próximo pago</p>
           </div>
 
-          {/* Amount - Large and Bold */}
           <div>
-            <p className="text-5xl font-bold text-[oklch(0.55_0.15_164)]">$136.00</p>
+            <p className="text-5xl font-bold text-[oklch(0.55_0.15_164)]">${balance.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</p>
           </div>
 
           {/* Pay Now Button */}

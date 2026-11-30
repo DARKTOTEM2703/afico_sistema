@@ -23,10 +23,10 @@ class AuthService {
       `${this.basePath}/magic-link/verify`,
       { token }
     );
-    
+
     // Store token in API service
     apiService.setToken(response.accessToken);
-    
+
     return response;
   }
 
@@ -51,6 +51,14 @@ class AuthService {
     const response = await apiService.post<AuthTokenResponse>(`${this.basePath}/refresh`);
     apiService.setToken(response.accessToken);
     return response;
+  }
+
+  // Get current token from localStorage
+  getToken(): string | null {
+    if (typeof window === 'undefined') {
+      return null;
+    }
+    return localStorage.getItem('auth_token');
   }
 
   // Helper: Check if token is expired

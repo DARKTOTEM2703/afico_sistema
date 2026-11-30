@@ -1,46 +1,54 @@
 package com.afico.infrastructure.adapter.in;
 
 import com.afico.application.port.in.RefinanceLoanUseCase;
+import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.application.port.out.SaveLoanPort;
 import com.afico.domain.model.Loan;
 import com.afico.domain.service.LoanService;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
 
-/**
- * RefinanceLoanUseCaseImpl - Input Port Implementation (Application Service)
- * Hexagonal Architecture: Orchestrates domain and output ports.
- * Implements the RefinanceLoanUseCase interface.
- *
- * RN-03: Loan refinancing (rollover) implementation.
- * Closes previous loan and creates new loan with outstanding balance.
- */
+import java.math.BigDecimal;
+import java.util.UUID;
+
 @Service
 @Transactional
+@RequiredArgsConstructor
 public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
 
-    @Autowired
-    private SaveLoanPort saveLoanPort;
-
-    @Autowired
-    private LoanService loanService;
+    private final SaveLoanPort saveLoanPort;
+    private final SaveAmortizationSchedulePort saveAmortizationSchedulePort;
+    private final LoanService loanService;
 
     @Override
-    public Loan refinanceLoan(Long previousLoanId) {
-        // Load the loan to be refinanced
-        Loan previousLoan = saveLoanPort.loadLoanById(previousLoanId)
+    public Loan refinanceLoan(UUID previousLoanId) {
+        Loan previousLoan = saveLoanPort.findById(previousLoanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + previousLoanId));
 
-        // TODO: Validate loan is eligible for refinancing
-        // TODO: Check that loan is not already ROLLED_OVER
-        // TODO: Validate outstanding balance
-
+        // Validate loan is eligible for refinancing
+        if (!"ACTIVE".equals(previousLoan.getStatus()) && !"DEFAULTED".equals(previousLoan.getStatus())) {
+            throw new IllegalStateException("Only ACTIVE or DEFAULTED loans can be refinanced. Current status: " + previousLoan.getStatus());
+        }
+        
+        // Check that loan is not already ROLLED_OVER
+        if ("ROLLED_OVER".equals(previousLoan.getStatus())) {
+            throw new IllegalStateException("Loan has already been refinanced");
+        }
+        
+        // Validate outstanding balance
         BigDecimal outstandingBalance = previousLoan.getOutstandingBalance();
+        if (outstandingBalance == null || outstandingBalance.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Cannot refinance loan with zero or negative balance");
+        }
+        
+        // Minimum balance required for refinancing (e.g., at least $100)
+        if (outstandingBalance.compareTo(new BigDecimal("100")) < 0) {
+            throw new IllegalArgumentException("Outstanding balance too low for refinancing: " + outstandingBalance);
+        }
 
         // RN-03: Create new loan with refinanced balance
-        // Default parameters - TODO: These should be configurable or requested by client
+        // Default parameters - These should be configurable or requested by client
         Loan newLoan = loanService.handleLoanRefinancing(
                 previousLoan,
                 outstandingBalance,
@@ -53,16 +61,15 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
         // RN-01: Will skip Sundays if DAILY frequency
         loanService.generateAmortizationSchedule(newLoan);
 
-        // TODO: Update previous loan status to ROLLED_OVER
+        // Update previous loan status to ROLLED_OVER
         previousLoan.setStatus("ROLLED_OVER");
         saveLoanPort.saveLoan(previousLoan);
 
-        // Persist new refinanced loan
         Loan savedNewLoan = saveLoanPort.saveLoan(newLoan);
-
-        // TODO: Create audit entry for refinancing event
-        // TODO: Apply any refinancing fees or penalties
-
+        if (savedNewLoan.getSchedule() != null && !savedNewLoan.getSchedule().isEmpty()) {
+            savedNewLoan.getSchedule().forEach(s -> s.setLoanId(savedNewLoan.getId()));
+            saveAmortizationSchedulePort.saveSchedules(savedNewLoan.getSchedule());
+        }
         return savedNewLoan;
     }
 }

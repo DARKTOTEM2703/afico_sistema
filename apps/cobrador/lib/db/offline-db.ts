@@ -145,6 +145,73 @@ class OfflineDB {
     });
   }
 
+  async updateItemStatus(id: string, status: SyncQueueItem['syncStatus']): Promise<void> {
+    return this.updateQueueItem(id, { syncStatus: status });
+  }
+
+  async deleteFromQueue(id: string): Promise<void> {
+    return this.removeFromQueue(id);
+  }
+
+  async getFailedItems(): Promise<SyncQueueItem[]> {
+    const store = await this.getStore(STORES.SYNC_QUEUE);
+    const index = store.index('syncStatus');
+
+    return new Promise((resolve, reject) => {
+      const request = index.getAll('ERROR');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async clearSyncedItems(): Promise<void> {
+    const store = await this.getStore(STORES.SYNC_QUEUE, 'readwrite');
+    const index = store.index('syncStatus');
+
+    return new Promise((resolve, reject) => {
+      const request = index.openCursor('SUCCESS');
+      
+      request.onsuccess = (event) => {
+        const cursor = (event.target as IDBRequest).result;
+        if (cursor) {
+          cursor.delete();
+          cursor.continue();
+        } else {
+          resolve();
+        }
+      };
+
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async updateOfflinePayment(
+    temporaryId: string,
+    updates: Partial<OfflinePayment>
+  ): Promise<void> {
+    const store = await this.getStore(STORES.OFFLINE_PAYMENTS, 'readwrite');
+
+    return new Promise((resolve, reject) => {
+      const getRequest = store.get(temporaryId);
+
+      getRequest.onsuccess = () => {
+        const payment = getRequest.result;
+        if (!payment) {
+          reject(new Error('Payment not found'));
+          return;
+        }
+
+        const updatedPayment = { ...payment, ...updates };
+        const putRequest = store.put(updatedPayment);
+
+        putRequest.onsuccess = () => resolve(undefined);
+        putRequest.onerror = () => reject(putRequest.error);
+      };
+
+      getRequest.onerror = () => reject(getRequest.error);
+    });
+  }
+
   // ============================================================================
   // OFFLINE PAYMENTS OPERATIONS
   // ============================================================================
@@ -221,11 +288,11 @@ class OfflineDB {
   }
 }
 
-export const offlineDb = new OfflineDB();
+export const offlineDB = new OfflineDB();
 
 // Initialize DB on import
 if (typeof window !== 'undefined') {
-  offlineDb.init().catch(console.error);
+  offlineDB.init().catch(console.error);
 }
 
-export default offlineDb;
+export default offlineDB;

@@ -10,10 +10,8 @@ interface SidebarProps {
 
 const navItems: Array<{ icon: any; label: string; value: NavItem }> = [
   { icon: LayoutGrid, label: "Dashboard", value: "dashboard" },
-  { icon: Users, label: "Clients", value: "clients" },
-  { icon: CreditCard, label: "Loans", value: "loans" },
-  { icon: UserCog, label: "Users", value: "users" },
-  { icon: Settings, label: "Settings", value: "settings" },
+  { icon: Users, label: "Clients", value: "clientes" },
+  { icon: CreditCard, label: "Loans", value: "prestamos" },
 ]
 
 export function Sidebar({ activeNav, setActiveNav }: SidebarProps) {
@@ -31,11 +29,10 @@ export function Sidebar({ activeNav, setActiveNav }: SidebarProps) {
           <button
             key={item.value}
             onClick={() => setActiveNav(item.value)}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-              activeNav === item.value
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${activeNav === item.value
                 ? "bg-sidebar-primary text-sidebar-primary-foreground"
                 : "text-sidebar-foreground hover:bg-sidebar-accent"
-            }`}
+              }`}
           >
             <item.icon className="w-5 h-5" />
             <span className="text-sm font-medium">{item.label}</span>

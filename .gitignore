@@ -34,6 +34,26 @@ logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+*.pid
+
+# Temporary files
+*.bak
+*.broken
+*.tmp
+*.swp
+*.swo
+*~
+
+# Temporary documentation (keep only final docs)
+*_SUMMARY.md
+*_IMPLEMENTATION.md
+*_AUDIT.md
+*_SECRETS.md
+AUTHENTICATION_SYSTEM.md
+COMPLETE_SYSTEM_DOCUMENTATION.md
+
+# GitGuardian cache
+.cache_ggshield
 
 # OS
 Thumbs.db
@@ -46,3 +66,4 @@ coverage/
 # Database
 *.db
 *.sqlite
+.env.production

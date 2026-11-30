@@ -1,15 +1,17 @@
 "use client"
 
 import { Bell } from "lucide-react"
+import type { ClientResponse } from "@/lib/types/api.types"
 
-export default function WelcomeHeader() {
-  const hasDuePayment = true // This would come from props/data in a real app
+export default function WelcomeHeader({ client }: { client?: ClientResponse | null }) {
+  const name = client?.fullName?.split(" ")[0] ?? "Cliente"
+  const hasDuePayment = true
 
   return (
     <div className="border-b border-border bg-card">
       <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-6 md:px-6">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold text-foreground">Hello, Fabian</h1>
+          <h1 className="text-2xl font-semibold text-foreground">Hola, {name}</h1>
         </div>
         {/* Notification Badge */}
         {hasDuePayment && (

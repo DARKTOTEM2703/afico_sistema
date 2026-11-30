@@ -3,12 +3,13 @@
  * Authentication and authorization types
  */
 
-export type UserRole = 'CLIENT' | 'COLLECTOR' | 'ADMIN';
+export type UserRole = 'CLIENT' | 'COLLECTOR' | 'ADMIN' | 'SECRETARIA';
 
 export interface User {
   id: number;
   email: string;
   fullName: string;
+  name: string; // Alias for fullName
   role: UserRole;
   photoUrl?: string;
   createdAt: string;

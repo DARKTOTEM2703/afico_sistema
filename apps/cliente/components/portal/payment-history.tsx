@@ -1,8 +1,9 @@
 "use client"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import type { LoanResponse } from "@/lib/types/api.types"
 
-export default function PaymentHistory() {
+export default function PaymentHistory({ loan }: { loan?: LoanResponse | null }) {
   // Payment grid data - 12 months
   const months = 12
   const payments = Array.from({ length: months }).map((_, i) => {
