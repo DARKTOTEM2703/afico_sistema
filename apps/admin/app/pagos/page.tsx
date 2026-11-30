@@ -23,33 +23,46 @@ interface Payment {
 
 interface PaymentApi {
     id: number;
-    loanId: number;
+    paymentCode: string;
     amount: number;
-    paymentDate: string;
     paymentMethod: string;
-    status: string;
-    gpsLatitude: number | null;
-    gpsLongitude: number | null;
-    notes: string | null;
+    paymentDate: string;
+    clientName: string | null;
+    loanCode: string | null;
     collectorName: string | null;
+    gpsValidated: boolean | null;
+    qrValidated: boolean | null;
+    distanceMeters: number | null;
+    status: string;
+}
+
+type Range = 'today' | '7d' | '30d';
+
+const RANGES: { key: Range; label: string; days: number }[] = [
+    { key: 'today', label: 'Hoy', days: 0 },
+    { key: '7d', label: '7 días', days: 7 },
+    { key: '30d', label: '30 días', days: 30 },
+];
+
+function isoDate(d: Date): string {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 function toPayment(p: PaymentApi): Payment {
-    const hasGps = p.gpsLatitude != null && p.gpsLongitude != null;
     return {
         id: p.id,
-        paymentCode: `PAY-${p.id}`,
+        paymentCode: p.paymentCode,
         amount: p.amount,
         paymentMethod: p.paymentMethod,
         paymentDate: p.paymentDate,
-        clientName: '-',
-        loanCode: `LOAN-${p.loanId}`,
+        clientName: p.clientName ?? '-',
+        loanCode: p.loanCode ?? '-',
         collectorName: p.collectorName ?? '-',
-        qrValidated: hasGps,
-        gpsValidated: hasGps,
-        distanceMeters: 0,
+        qrValidated: !!p.qrValidated,
+        gpsValidated: !!p.gpsValidated,
+        distanceMeters: p.distanceMeters ?? 0,
         receiptImageUrl: null,
-        notes: p.notes,
+        notes: null,
         status: p.status,
     };
 }
@@ -58,19 +71,27 @@ export default function PaymentsPage() {
     const [payments, setPayments] = useState<Payment[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
+    const [range, setRange] = useState<Range>('today');
 
     useEffect(() => {
         fetchPayments();
-    }, []);
+    }, [range]);
 
-    // Backend: GET /payments/today devuelve los pagos del día del usuario autenticado
+    // Backend: GET /payments?from&to (ADMIN/GERENTE/OPERADOR)
     const fetchPayments = async () => {
         try {
             setLoading(true);
-            const data = await apiService.get<PaymentApi[]>('/payments/today');
+            const days = RANGES.find((r) => r.key === range)?.days ?? 0;
+            const to = new Date();
+            const from = new Date();
+            from.setDate(from.getDate() - days);
+            const data = await apiService.get<PaymentApi[]>(
+                `/payments?from=${isoDate(from)}&to=${isoDate(to)}&limit=500`
+            );
             setPayments((data || []).map(toPayment));
         } catch (error) {
             console.error('Error fetching payments:', error);
+            setPayments([]);
         } finally {
             setLoading(false);
         }
@@ -152,7 +173,18 @@ export default function PaymentsPage() {
             <div className="bg-white rounded-lg shadow p-4 mb-6">
                 <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
                     <div className="flex gap-2">
-                        <span className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white">Hoy</span>
+                        {RANGES.map((r) => (
+                            <button
+                                key={r.key}
+                                type="button"
+                                onClick={() => setRange(r.key)}
+                                className={`px-4 py-2 rounded-lg font-medium ${
+                                    range === r.key ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                }`}
+                            >
+                                {r.label}
+                            </button>
+                        ))}
                     </div>
 
                     <input
