@@ -18,18 +18,64 @@ export default function CobradorLayout({ children }: { children: React.ReactNode
   };
 
   return (
-    <div className="min-h-screen bg-background pb-20 text-foreground">
-      <div className="mx-auto max-w-md">
-        <div className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
-          <AficoLogo size={28} subtitle="Cobrador" />
-          <AccessibilityToolbar />
-        </div>
-        <main id="main-content">{children}</main>
-      </div>
+    <div className="min-h-screen bg-background pb-20 text-foreground md:pb-8">
+      <header className="sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 md:px-6">
+          <div className="flex items-center gap-6">
+            <Link href="/cobrador/ruta">
+              <AficoLogo size={32} subtitle="Cobrador" />
+            </Link>
 
+            <nav aria-label="Navegación cobrador escritorio" className="hidden items-center gap-1 md:flex">
+              <Link
+                href="/cobrador/ruta"
+                aria-current={pathname.startsWith("/cobrador/ruta") ? "page" : undefined}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  pathname.startsWith("/cobrador/ruta")
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Route className="h-4 w-4" />
+                <span>Ruta del día</span>
+              </Link>
+              <Link
+                href="/cobrador/scan-qr"
+                aria-current={pathname.startsWith("/cobrador/scan-qr") ? "page" : undefined}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  pathname.startsWith("/cobrador/scan-qr")
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <QrCode className="h-4 w-4" />
+                <span>Cobrar QR</span>
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <AccessibilityToolbar />
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="hidden h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Salir</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content" className="mx-auto max-w-6xl px-4 py-6 md:px-6">
+        {children}
+      </main>
+
+      {/* Mobile Bottom Nav */}
       <nav
-        aria-label="Navegación cobrador"
-        className="fixed right-0 bottom-0 left-0 z-40 border-t border-border bg-card"
+        aria-label="Navegación cobrador móvil"
+        className="fixed right-0 bottom-0 left-0 z-40 border-t border-border bg-card md:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-3 text-xs font-medium">
           <Link
