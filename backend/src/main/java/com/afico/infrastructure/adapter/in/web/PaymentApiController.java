@@ -1,4 +1,4 @@
-package com.afico.api.controller;
+package com.afico.infrastructure.adapter.in.web;
 
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.domain.model.User;

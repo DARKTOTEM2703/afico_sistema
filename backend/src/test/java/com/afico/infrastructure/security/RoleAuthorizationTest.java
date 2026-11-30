@@ -1,6 +1,6 @@
 package com.afico.infrastructure.security;
 
-import com.afico.api.controller.UserController;
+import com.afico.infrastructure.adapter.in.web.UserController;
 import com.afico.domain.service.UserService;
 import com.afico.infrastructure.config.SecurityConfig;
 import org.junit.jupiter.api.Test;

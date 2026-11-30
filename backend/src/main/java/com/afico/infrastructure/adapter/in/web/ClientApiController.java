@@ -1,4 +1,4 @@
-package com.afico.api.controller;
+package com.afico.infrastructure.adapter.in.web;
 
 import com.afico.infrastructure.adapters.out.persistence.entity.Client;
 import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
