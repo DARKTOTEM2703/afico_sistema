@@ -19,7 +19,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "geolocation=(), camera=(), microphone=()"
+          "value": "geolocation=(self), camera=(self), microphone=()"
         }
       ]
     }

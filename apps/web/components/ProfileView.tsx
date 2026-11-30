@@ -132,6 +132,7 @@ export function ProfileView() {
             </label>
             <input
               id="curr-pass"
+              autoComplete="current-password"
               type="password"
               required
               value={currentPassword}
@@ -147,6 +148,7 @@ export function ProfileView() {
               </label>
               <input
                 id="new-pass"
+                autoComplete="new-password"
                 type="password"
                 required
                 minLength={8}
@@ -161,6 +163,7 @@ export function ProfileView() {
               </label>
               <input
                 id="conf-pass"
+                autoComplete="new-password"
                 type="password"
                 required
                 minLength={8}
