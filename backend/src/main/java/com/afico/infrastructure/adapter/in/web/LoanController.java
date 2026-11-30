@@ -123,13 +123,35 @@ public class LoanController {
      */
     @GetMapping
     @Operation(summary = "Listar préstamos", description = "Obtiene préstamos activos")
-    public ResponseEntity<List<SimpleLoanResponse>> listLoans() {
-        log.debug("Fetching all active loans");
-        List<com.afico.infrastructure.adapters.out.persistence.entity.Loan> loans = loanRepository.findByStatus("ACTIVE");
+    public ResponseEntity<List<SimpleLoanResponse>> listLoans(@RequestParam(required = false) Long clientId) {
+        log.debug("Fetching loans (clientId={})", clientId);
+        List<com.afico.infrastructure.adapters.out.persistence.entity.Loan> loans = clientId != null
+                ? loanRepository.findByClientId(clientId)
+                : loanRepository.findByStatus("ACTIVE");
         List<SimpleLoanResponse> response = loans.stream()
             .map(this::toSimpleLoanResponse)
             .collect(Collectors.toList());
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Prestamos del cliente dueño del magic link (portal publico; el token UUID es la credencial)
+     */
+    @GetMapping("/by-magic-link/{token}")
+    @Operation(summary = "Prestamos del cliente por Magic Link")
+    public ResponseEntity<List<SimpleLoanResponse>> loansByMagicLink(@PathVariable String token) {
+        UUID tokenUuid;
+        try {
+            tokenUuid = UUID.fromString(token);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+        return loadClientPort.loadClientByMagicLinkToken(tokenUuid)
+                .map(client -> loanRepository.findByClientId(client.getId()).stream()
+                        .map(this::toSimpleLoanResponse)
+                        .collect(Collectors.toList()))
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 
     /**

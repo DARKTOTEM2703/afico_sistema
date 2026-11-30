@@ -78,6 +78,13 @@ public class SecurityConfig {
                 ).permitAll()
                 // Webhook de Mercado Pago: sin JWT; la firma se valida en el controlador
                 .requestMatchers(HttpMethod.POST, "/api/v1/payments/mercadopago/webhook").permitAll()
+                // Portal del cliente: el token UUID del magic link es la credencial (solo lectura)
+                .requestMatchers(HttpMethod.GET,
+                    "/api/v1/clients/magic-link/*",
+                    "/api/v1/loans/by-magic-link/*").permitAll()
+                // Listado general de pagos: sin cobradores
+                .requestMatchers(HttpMethod.GET, "/api/v1/payments")
+                    .hasAnyRole("ADMIN", "GERENTE", "OPERADOR")
                 // Herramientas de desarrollo (además solo existen con perfil dev)
                 .requestMatchers("/api/v1/seed/**", "/api/v1/data-generator/**").hasRole("ADMIN")
                 // Usuarios: cambio de rol/estado/contraseña y listados solo ADMIN

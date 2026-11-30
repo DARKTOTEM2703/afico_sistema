@@ -17,12 +17,18 @@ import jakarta.validation.constraints.Positive;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -63,6 +69,7 @@ public class PaymentApiController {
      * POST /api/v1/payments
      */
     @PostMapping
+    @Transactional
     @Operation(summary = "Register payment with GPS", description = "Register a new payment with GPS coordinates for audit trail")
     public ResponseEntity<Map<String, Object>> registerPayment(
             @Valid @RequestBody PaymentRequest request,
@@ -86,6 +93,13 @@ public class PaymentApiController {
             if (client == null) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                         .body(Map.of("success", false, "error", "Cliente no asociado al préstamo"));
+            }
+
+            // 2b. Idempotencia: el mismo temporaryId no registra dos veces el cobro
+            if (request.getTemporaryId() != null
+                    && paymentRepository.existsByAppTransactionId(request.getTemporaryId())) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                        .body(Map.of("success", false, "error", "Pago ya registrado (temporaryId duplicado)"));
             }
 
             // 3. Obtener cobrador autenticado
@@ -114,6 +128,8 @@ public class PaymentApiController {
             // 6. Crear y guardar pago
             Payment payment = Payment.builder()
                     .paymentCode(paymentCode)
+                    .appTransactionId(request.getTemporaryId() != null ? request.getTemporaryId() : UUID.randomUUID())
+                    .paymentSource("COLLECTOR")
                     .loan(loan)
                     .client(client)
                     .collector(collector)
@@ -169,11 +185,41 @@ public class PaymentApiController {
 
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
+        } catch (DataIntegrityViolationException e) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            log.warn("Pago duplicado o inconsistente: {}", e.getMostSpecificCause().getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("success", false, "error", "Pago duplicado"));
         } catch (Exception e) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             log.error("Error registrando pago: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("success", false, "error", "Error interno del servidor"));
         }
+    }
+
+    /**
+     * Listado general de pagos (personal administrativo)
+     * GET /api/v1/payments?from=2026-01-01&to=2026-01-31&status=COMPLETED&limit=200
+     */
+    @GetMapping
+    @Operation(summary = "List payments", description = "Pagos por rango de fechas (por defecto ultimos 30 dias)")
+    public ResponseEntity<List<PaymentResponse>> listPayments(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "200") int limit) {
+        LocalDate end = to != null ? to : LocalDate.now();
+        LocalDate start = from != null ? from : end.minusDays(30);
+        int size = Math.max(1, Math.min(limit, 500));
+
+        List<PaymentResponse> responses = paymentRepository
+                .searchByDateRange(start.atStartOfDay(), end.plusDays(1).atStartOfDay(), PageRequest.of(0, size))
+                .stream()
+                .filter(p -> status == null || status.equalsIgnoreCase(p.getStatus()))
+                .map(this::toPaymentResponse)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(responses);
     }
 
     /**
@@ -336,6 +382,9 @@ public class PaymentApiController {
 
         // QR del cliente (opcional)
         private String qrCode;
+
+        // UUID generado por la app (idempotencia en cobros offline)
+        private UUID temporaryId;
 
         private String notes;
     }
