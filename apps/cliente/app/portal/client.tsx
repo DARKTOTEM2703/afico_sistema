@@ -91,7 +91,7 @@ function PortalContent() {
                 </div>
                 <div className="mt-8 grid gap-8 md:grid-cols-2">
                     <PaymentHistory loan={primaryLoan} />
-                    <RecentTransactions loanId={primaryLoan?.id} />
+                    <RecentTransactions />
                 </div>
             </main>
         </div>

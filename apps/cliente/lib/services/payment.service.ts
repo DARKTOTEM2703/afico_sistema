@@ -10,6 +10,14 @@ import type {
   PaginatedResponse,
 } from '@/lib/types/api.types';
 
+export interface ClientPaymentView {
+  id: number;
+  paymentDate: string;
+  paymentMethod: string;
+  amount: number;
+  status: string;
+}
+
 class PaymentService {
   private readonly basePath = '/payments';
 
@@ -19,6 +27,11 @@ class PaymentService {
 
   async getPaymentById(paymentId: number): Promise<PaymentResponse> {
     return apiService.get<PaymentResponse>(`${this.basePath}/${paymentId}`);
+  }
+
+  // Portal publico: historial del cliente dueño del magic link (sin JWT)
+  async getPaymentsByMagicLink(token: string): Promise<ClientPaymentView[]> {
+    return apiService.get<ClientPaymentView[]>(`${this.basePath}/by-magic-link/${token}`);
   }
 
   async getLoanPayments(loanId: number): Promise<PaymentResponse[]> {

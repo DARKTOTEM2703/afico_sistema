@@ -37,7 +37,7 @@ export function ClientPortalProvider({ children, token }: { children: ReactNode;
     clientService
       .getClientByMagicLink(token)
       .then((client) => {
-        return loanService.getClientLoans(client.id).then((loans) => ({ client, loans }))
+        return loanService.getLoansByMagicLink(token).then((loans) => ({ client, loans }))
       })
       .then(({ client, loans }) => {
         setState((s) => ({ ...s, client, loans, isLoading: false }))

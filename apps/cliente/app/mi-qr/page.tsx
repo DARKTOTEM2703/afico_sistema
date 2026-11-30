@@ -49,7 +49,7 @@ export default function MiQRPage() {
             }
 
             const client = await clientService.getClientByMagicLink(token);
-            const loans = await loanService.getClientLoans(client.id);
+            const loans = await loanService.getLoansByMagicLink(token);
             const loan = loans.find((l) => l.status === 'ACTIVE') ?? loans[0];
             if (!loan) {
                 setError('No tienes un prestamo activo para generar el codigo.');

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { paymentService } from "@/lib/services/payment.service"
+import { useClientPortal } from "@/lib/contexts/ClientPortalContext"
 import { Loader2 } from "lucide-react"
 
 interface Transaction {
@@ -13,23 +14,20 @@ interface Transaction {
   status: string
 }
 
-interface RecentTransactionsProps {
-  loanId?: string | number
-}
-
-export default function RecentTransactions({ loanId }: RecentTransactionsProps) {
+export default function RecentTransactions() {
+  const { token } = useClientPortal()
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const fetchTransactions = async () => {
-      if (!loanId) {
+      if (!token) {
         setLoading(false)
         return
       }
 
       try {
-        const payments = await paymentService.getLoanPayments(Number(loanId))
+        const payments = await paymentService.getPaymentsByMagicLink(token)
         if (payments && Array.isArray(payments)) {
           setTransactions(payments.slice(0, 5)) // Last 5 transactions
         }
@@ -41,7 +39,7 @@ export default function RecentTransactions({ loanId }: RecentTransactionsProps) 
     }
 
     fetchTransactions()
-  }, [loanId])
+  }, [token])
 
   const formatDate = (dateString: string) => {
     if (!dateString) return "N/A"

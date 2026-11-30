@@ -12,6 +12,20 @@ import type {
   PaginatedResponse,
 } from '@/lib/types/api.types';
 
+interface SimpleLoanApi {
+  id: string;
+  clientId: string;
+  amount: number;
+  interestRate: number;
+  totalAmount: number;
+  balance: number;
+  paymentFrequency: string;
+  startDate: string;
+  dueDate: string;
+  status: string;
+  createdAt: string;
+}
+
 class LoanService {
   private readonly basePath = '/loans';
 
@@ -21,6 +35,29 @@ class LoanService {
 
   async getLoanById(loanId: number): Promise<LoanResponse> {
     return apiService.get<LoanResponse>(`${this.basePath}/${loanId}`);
+  }
+
+  // Portal publico: el token del magic link identifica al cliente (endpoint sin JWT)
+  async getLoansByMagicLink(token: string): Promise<LoanResponse[]> {
+    const rows = await apiService.get<SimpleLoanApi[]>(`${this.basePath}/by-magic-link/${token}`);
+    return (rows || []).map((l) => ({
+      id: Number(l.id),
+      clientId: Number(l.clientId),
+      principalAmount: l.amount,
+      interestRate: l.interestRate,
+      totalAmount: l.totalAmount,
+      totalInterest: Math.max(0, l.totalAmount - l.amount),
+      remainingBalance: l.balance,
+      frequency: l.paymentFrequency as LoanResponse['frequency'],
+      numberOfInstallments: 0,
+      paidInstallments: 0,
+      startDate: l.startDate,
+      endDate: l.dueDate,
+      status: l.status as LoanResponse['status'],
+      createdAt: l.createdAt,
+      updatedAt: l.createdAt,
+      version: 0,
+    }));
   }
 
   async getClientLoans(clientId: number): Promise<LoanResponse[]> {
