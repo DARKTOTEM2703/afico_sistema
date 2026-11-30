@@ -18,6 +18,7 @@ import java.util.Map;
  * SOLO PARA DESARROLLO - Debe deshabilitarse en producción
  */
 @Slf4j
+@org.springframework.context.annotation.Profile("dev")
 @RestController
 @RequestMapping("/api/v1/data-generator")
 public class DataGeneratorController {

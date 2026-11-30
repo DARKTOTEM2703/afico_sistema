@@ -64,19 +64,15 @@ public class SecurityConfig {
                     "/api-docs/**"
                 ).permitAll()
                 // Public access to health and actuator endpoints
-                .requestMatchers(
-                    "/actuator",
-                    "/actuator/**",
-                    "/health",
-                    "/health/**"
-                ).permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                // Resto de actuator (env, metrics, caches...) solo ADMIN
+                .requestMatchers("/actuator/**").hasAuthority("ADMIN")
                 // Public authentication endpoints (except /me which requires auth)
                 .requestMatchers(
                     "/api/v1/auth/login",
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/verify-magic-link",
-                    "/api/v1/auth/change-password",
-                    "/api/v1/seed/**" // Allow seeder endpoints for development
+                    "/api/v1/auth/change-password"
                 ).permitAll()
                 // /me requires authentication
                 .requestMatchers("/api/v1/auth/me").authenticated()

@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j
+@org.springframework.context.annotation.Profile("dev")
 @RestController
 @RequestMapping("/api/v1/seed")
 public class SeederController {
