@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 
 @Service
 @Transactional
@@ -22,7 +21,7 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
     private final LoanService loanService;
 
     @Override
-    public Loan refinanceLoan(UUID previousLoanId) {
+    public Loan refinanceLoan(Long previousLoanId) {
         Loan previousLoan = saveLoanPort.findById(previousLoanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + previousLoanId));
 

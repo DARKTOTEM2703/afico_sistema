@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.UUID;
 
 /**
  * CreateLoanUseCaseImpl - Input Port Implementation (Application Service)
@@ -53,7 +52,7 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
      * @throws IllegalArgumentException if client does not exist
      */
     @Override
-    public Loan createLoan(UUID clientId, BigDecimal principalAmount, BigDecimal interestRate,
+    public Loan createLoan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
                           String frequency, int numberOfInstallments, LocalDate startDate) {
 
         log.info("Starting loan creation for clientId: {}, amount: {}, frequency: {}, installments: {}",

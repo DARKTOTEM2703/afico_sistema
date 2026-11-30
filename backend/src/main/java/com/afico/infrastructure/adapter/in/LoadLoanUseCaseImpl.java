@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -19,7 +18,7 @@ public class LoadLoanUseCaseImpl implements LoadLoanUseCase {
     private final SaveAmortizationSchedulePort saveAmortizationSchedulePort;
 
     @Override
-    public Optional<Loan> getLoanById(UUID loanId) {
+    public Optional<Loan> getLoanById(Long loanId) {
         return saveLoanPort.findById(loanId).map(loan -> {
             loan.setSchedule(saveAmortizationSchedulePort.findByLoanId(loanId));
             return loan;
@@ -27,7 +26,7 @@ public class LoadLoanUseCaseImpl implements LoadLoanUseCase {
     }
 
     @Override
-    public List<Loan> getLoansByClientId(UUID clientId) {
+    public List<Loan> getLoansByClientId(Long clientId) {
         return saveLoanPort.findByClientId(clientId);
     }
 

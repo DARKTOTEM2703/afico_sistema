@@ -12,7 +12,6 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * LoanService - Domain Service implementing core loan business logic
@@ -225,7 +224,7 @@ public class LoanService {
      * @param requestedAmount The requested loan amount
      * @return true if client is eligible (simplified validation for now)
      */
-    public boolean validateLoanEligibility(java.util.UUID clientId, BigDecimal requestedAmount) {
+    public boolean validateLoanEligibility(Long clientId, BigDecimal requestedAmount) {
         log.debug("Validating loan eligibility for client: {}, amount: {}", clientId, requestedAmount);
         
         // Simplified validation - always return true for now

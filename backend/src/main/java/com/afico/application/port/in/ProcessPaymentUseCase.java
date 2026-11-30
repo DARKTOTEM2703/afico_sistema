@@ -3,7 +3,6 @@ package com.afico.application.port.in;
 import com.afico.application.dto.request.ProcessPaymentRequest;
 import com.afico.domain.model.Payment;
 
-import java.util.UUID;
 
 /**
  * ProcessPaymentUseCase - Input Port
@@ -12,5 +11,5 @@ import java.util.UUID;
  */
 public interface ProcessPaymentUseCase {
 
-    Payment processPayment(UUID loanId, ProcessPaymentRequest request);
+    Payment processPayment(Long loanId, ProcessPaymentRequest request);
 }

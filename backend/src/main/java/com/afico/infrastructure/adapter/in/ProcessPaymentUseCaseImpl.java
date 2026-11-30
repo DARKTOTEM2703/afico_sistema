@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 @Service
 @Transactional
@@ -24,7 +23,7 @@ public class ProcessPaymentUseCaseImpl implements com.afico.application.port.in.
     private final SaveLoanPort saveLoanPort;
 
     @Override
-    public Payment processPayment(UUID loanId, ProcessPaymentRequest request) {
+    public Payment processPayment(Long loanId, ProcessPaymentRequest request) {
         Loan loan = saveLoanPort.findById(loanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + loanId));
 

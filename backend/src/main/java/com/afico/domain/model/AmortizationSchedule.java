@@ -3,7 +3,6 @@ package com.afico.domain.model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Objects;
-import java.util.UUID;
 
 /**
  * AmortizationSchedule Domain Model - Pure domain entity (No Spring annotations)
@@ -13,8 +12,8 @@ import java.util.UUID;
  */
 public class AmortizationSchedule {
 
-    private UUID id;
-    private UUID loanId;
+    private Long id;
+    private Long loanId;
     private int installmentNumber;
     private LocalDate dueDate;
     private BigDecimal principalAmount;
@@ -28,7 +27,7 @@ public class AmortizationSchedule {
     public AmortizationSchedule() {
     }
 
-    public AmortizationSchedule(UUID loanId, int installmentNumber, LocalDate dueDate,
+    public AmortizationSchedule(Long loanId, int installmentNumber, LocalDate dueDate,
                                 BigDecimal principalAmount, BigDecimal interestAmount) {
         this.loanId = loanId;
         this.installmentNumber = installmentNumber;
@@ -41,19 +40,19 @@ public class AmortizationSchedule {
     }
 
     // Getters and Setters
-    public UUID getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(UUID id) {
+    public void setId(Long id) {
         this.id = id;
     }
 
-    public UUID getLoanId() {
+    public Long getLoanId() {
         return loanId;
     }
 
-    public void setLoanId(UUID loanId) {
+    public void setLoanId(Long loanId) {
         this.loanId = loanId;
     }
 

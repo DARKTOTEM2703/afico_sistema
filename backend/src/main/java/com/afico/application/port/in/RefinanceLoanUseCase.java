@@ -2,7 +2,6 @@ package com.afico.application.port.in;
 
 import com.afico.domain.model.Loan;
 
-import java.util.UUID;
 
 /**
  * RefinanceLoanUseCase - Input Port
@@ -10,5 +9,5 @@ import java.util.UUID;
  */
 public interface RefinanceLoanUseCase {
 
-    Loan refinanceLoan(UUID previousLoanId);
+    Loan refinanceLoan(Long previousLoanId);
 }

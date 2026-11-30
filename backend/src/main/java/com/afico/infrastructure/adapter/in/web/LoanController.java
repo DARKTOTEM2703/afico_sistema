@@ -86,7 +86,7 @@ public class LoanController {
                 request.getClientId(), request.getPrincipalAmount());
 
         try {
-            UUID clientId = UUID.fromString(request.getClientId());
+            Long clientId = Long.parseLong(request.getClientId());
             Loan createdLoan = createLoanUseCase.createLoan(
                     clientId,
                     request.getPrincipalAmount(),
@@ -154,7 +154,7 @@ public class LoanController {
                                                  @RequestBody @Valid ProcessPaymentRequest request) {
         log.info("Processing payment for loanId: {}, amount: {}", loanId, request.getAmount());
         try {
-            UUID id = UUID.fromString(loanId);
+            Long id = Long.parseLong(loanId);
             processPaymentUseCase.processPayment(id, request);
             return ResponseEntity.status(HttpStatus.CREATED).build();
         } catch (IllegalArgumentException e) {
@@ -185,7 +185,7 @@ public class LoanController {
     public ResponseEntity<LoanResponse> refinanceLoan(@PathVariable String loanId) {
         log.info("Refinancing loan with ID: {}", loanId);
         try {
-            UUID id = UUID.fromString(loanId);
+            Long id = Long.parseLong(loanId);
             Loan refinanced = refinanceLoanUseCase.refinanceLoan(id);
             return ResponseEntity.status(HttpStatus.CREATED).body(mapLoanToResponse(refinanced));
         } catch (IllegalArgumentException e) {

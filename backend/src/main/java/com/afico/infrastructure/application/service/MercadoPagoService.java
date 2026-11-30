@@ -25,7 +25,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Servicio para integración con Mercado Pago
@@ -197,26 +196,30 @@ public class MercadoPagoService {
         try {
             BigDecimal paidAmount = new BigDecimal(payment.getTransactionAmount().toString());
             
-            // Obtener UUID del préstamo desde external_reference
+            // El external_reference es la fuente de verdad: "LOAN-<id numérico>"
             String externalRef = payment.getExternalReference();
-            UUID loanUuid;
-            if (externalRef != null && externalRef.startsWith("LOAN-UUID-")) {
-                loanUuid = UUID.fromString(externalRef.substring("LOAN-UUID-".length()));
-            } else if (externalRef != null && externalRef.startsWith("LOAN-")) {
-                // Compatibilidad con formato antiguo - buscar por external reference
-                loanUuid = findLoanByExternalId(loanId);
-            } else {
+            if (externalRef == null || !externalRef.startsWith("LOAN-")) {
                 log.error("External reference inválido: {}", externalRef);
+                return;
+            }
+            Long loanIdFromRef;
+            try {
+                loanIdFromRef = Long.parseLong(externalRef.substring("LOAN-".length()));
+            } catch (NumberFormatException e) {
+                log.error("External reference inválido: {}", externalRef);
+                return;
+            }
+            if (!loanIdFromRef.equals(loanId)) {
+                log.error("External reference {} no coincide con el préstamo {}", externalRef, loanId);
                 return;
             }
 
             log.info("Payment approved for loan {}: ${} - Payment ID: {}",
-                    loanUuid, paidAmount, payment.getId());
+                    loanId, paidAmount, payment.getId());
 
             // 1. Guardar el pago en la BD
             com.afico.domain.model.Payment domainPayment = new com.afico.domain.model.Payment();
-            domainPayment.setId(UUID.randomUUID());
-            domainPayment.setLoanId(loanUuid);
+            domainPayment.setLoanId(loanId);
             domainPayment.setAmount(paidAmount);
             domainPayment.setPaymentDate(LocalDateTime.now());
             domainPayment.setPaymentMethod("MERCADOPAGO");
@@ -226,7 +229,7 @@ public class MercadoPagoService {
             savePaymentPort.savePayment(domainPayment);
 
             // 2. Actualizar el préstamo (saldo pendiente)
-            Optional<Loan> loanOpt = saveLoanPort.findById(loanUuid);
+            Optional<Loan> loanOpt = saveLoanPort.findById(loanId);
             if (loanOpt.isPresent()) {
                 Loan loan = loanOpt.get();
                 BigDecimal newBalance = loan.getOutstandingBalance().subtract(paidAmount);
@@ -236,7 +239,7 @@ public class MercadoPagoService {
                 log.info("Loan {} updated: new balance ${}", loanId, newBalance);
 
                 // 3. Marcar cuotas como pagadas en el amortization schedule
-                List<AmortizationSchedule> schedules = saveAmortizationSchedulePort.findByLoanId(loanUuid);
+                List<AmortizationSchedule> schedules = saveAmortizationSchedulePort.findByLoanId(loanId);
                 BigDecimal remainingPayment = paidAmount;
                 
                 for (AmortizationSchedule schedule : schedules) {
@@ -267,7 +270,7 @@ public class MercadoPagoService {
                     log.error("Failed to send payment confirmation email: {}", emailEx.getMessage());
                 }
             } else {
-                log.error("Loan not found with ID: {}", loanUuid);
+                log.error("Loan not found with ID: {}", loanId);
             }
 
         } catch (Exception e) {
@@ -285,12 +288,9 @@ public class MercadoPagoService {
                 loanId, payment.getStatusDetail());
 
         try {
-            UUID loanUuid = UUID.randomUUID(); // Temporal
-            
             // Registrar intento fallido en la BD
             com.afico.domain.model.Payment domainPayment = new com.afico.domain.model.Payment();
-            domainPayment.setId(UUID.randomUUID());
-            domainPayment.setLoanId(loanUuid);
+            domainPayment.setLoanId(loanId);
             domainPayment.setAmount(new BigDecimal(payment.getTransactionAmount().toString()));
             domainPayment.setPaymentDate(LocalDateTime.now());
             domainPayment.setPaymentMethod("MERCADOPAGO");
@@ -316,12 +316,9 @@ public class MercadoPagoService {
                 loanId, payment.getStatusDetail());
 
         try {
-            UUID loanUuid = UUID.randomUUID(); // Temporal
-            
             // Registrar pago pendiente en la BD
             com.afico.domain.model.Payment domainPayment = new com.afico.domain.model.Payment();
-            domainPayment.setId(UUID.randomUUID());
-            domainPayment.setLoanId(loanUuid);
+            domainPayment.setLoanId(loanId);
             domainPayment.setAmount(new BigDecimal(payment.getTransactionAmount().toString()));
             domainPayment.setPaymentDate(LocalDateTime.now());
             domainPayment.setPaymentMethod("MERCADOPAGO");
@@ -404,8 +401,8 @@ public class MercadoPagoService {
                             .build()
                     )
                     .description("Pago de cuota préstamo AFICO #" + loanId)
-                    .externalReference("LOAN-UUID-" + loanId)
-                    .statementDescriptor("AFICO - Cuota #" + loanId.toString().substring(0, 8))
+                    .externalReference("LOAN-" + loanId)
+                    .statementDescriptor("AFICO - Cuota #" + loanId)
                     .build();
 
             // Procesar pago
@@ -433,13 +430,4 @@ public class MercadoPagoService {
         }
     }
     
-    /**
-     * Busca el UUID de un préstamo por su ID externo (para compatibilidad)
-     */
-    private UUID findLoanByExternalId(Long externalId) {
-        // Por ahora, si no hay UUID, generar uno nuevo
-        // En producción, esto debería buscar en la BD por un campo external_id
-        log.warn("findLoanByExternalId: No UUID mapping found for external ID {}, this should not happen in production", externalId);
-        return UUID.randomUUID();
-    }
 }

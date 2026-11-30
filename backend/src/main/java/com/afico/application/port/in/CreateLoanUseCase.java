@@ -3,7 +3,6 @@ package com.afico.application.port.in;
 import com.afico.domain.model.Loan;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.UUID;
 
 /**
  * CreateLoanUseCase - Input Port
@@ -15,7 +14,7 @@ public interface CreateLoanUseCase {
     /**
      * Creates and processes a new loan application
      *
-     * @param clientId The ID of the client requesting the loan (UUID)
+     * @param clientId The ID of the client requesting the loan (Long)
      * @param principalAmount The requested loan amount
      * @param interestRate Annual interest rate (%)
      * @param frequency Payment frequency (DAILY, WEEKLY, MONTHLY)
@@ -23,6 +22,6 @@ public interface CreateLoanUseCase {
      * @param startDate The loan start date
      * @return The created Loan with generated amortization schedule
      */
-    Loan createLoan(UUID clientId, BigDecimal principalAmount, BigDecimal interestRate,
+    Loan createLoan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
                     String frequency, int numberOfInstallments, LocalDate startDate);
 }
