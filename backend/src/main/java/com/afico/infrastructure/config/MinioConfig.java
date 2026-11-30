@@ -17,11 +17,18 @@ public class MinioConfig {
     @Value("${app.minio.secret-key:minioadmin}")
     private String secretKey;
 
+    // Opcional. Con S3 compatibles (p. ej. Neon) evita la consulta de region del bucket.
+    @Value("${app.minio.region:}")
+    private String region;
+
     @Bean
     public MinioClient minioClient() {
-        return MinioClient.builder()
+        MinioClient.Builder builder = MinioClient.builder()
                 .endpoint(minioUrl)
-                .credentials(accessKey, secretKey)
-                .build();
+                .credentials(accessKey, secretKey);
+        if (region != null && !region.isBlank()) {
+            builder.region(region);
+        }
+        return builder.build();
     }
 }
