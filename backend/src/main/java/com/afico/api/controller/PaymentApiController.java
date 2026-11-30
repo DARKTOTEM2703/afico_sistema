@@ -1,5 +1,6 @@
 package com.afico.api.controller;
 
+import com.afico.application.port.out.LoadClientPort;
 import com.afico.domain.model.User;
 import com.afico.infrastructure.adapters.out.persistence.entity.Client;
 import com.afico.infrastructure.adapters.out.persistence.entity.Loan;
@@ -61,6 +62,9 @@ public class PaymentApiController {
 
     @Autowired
     private UserJpaRepository userRepository;
+
+    @Autowired
+    private LoadClientPort loadClientPort;
 
     private static final double MAX_ALLOWED_DISTANCE_METERS = 100.0; // 100 metros máximo
 
@@ -223,10 +227,34 @@ public class PaymentApiController {
     }
 
     /**
+     * Historial de pagos del cliente dueño del magic link (portal público; el token UUID es la credencial)
+     * GET /api/v1/payments/by-magic-link/{token}
+     */
+    @GetMapping("/by-magic-link/{token}")
+    @Transactional(readOnly = true)
+    @Operation(summary = "Payments by client magic link")
+    public ResponseEntity<List<PaymentResponse>> paymentsByMagicLink(@PathVariable String token) {
+        UUID tokenUuid;
+        try {
+            tokenUuid = UUID.fromString(token);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+        return loadClientPort.loadClientByMagicLinkToken(tokenUuid)
+                .map(client -> paymentRepository.findByClientId(client.getId()).stream()
+                        .sorted(Comparator.comparing(Payment::getPaymentDate, Comparator.nullsLast(Comparator.reverseOrder())))
+                        .map(this::toPaymentResponse)
+                        .collect(Collectors.toList()))
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /**
      * Obtener pagos de hoy por cobrador
      * GET /api/v1/payments/today
      */
     @GetMapping("/today")
+    @Transactional(readOnly = true)
     @Operation(summary = "Get today's payments", description = "Get all payments made today by the authenticated collector")
     public ResponseEntity<List<PaymentResponse>> getTodayPayments(Authentication authentication) {
         String userEmail = authentication.getName();
@@ -303,6 +331,7 @@ public class PaymentApiController {
      * GET /api/v1/payments/loan/{loanId}
      */
     @GetMapping("/loan/{loanId}")
+    @Transactional(readOnly = true)
     @Operation(summary = "Get payments by loan", description = "Get all payments for a specific loan")
     public ResponseEntity<List<PaymentResponse>> getPaymentsByLoan(@PathVariable Long loanId) {
         List<Payment> payments = paymentRepository.findByLoanId(loanId);
@@ -352,6 +381,7 @@ public class PaymentApiController {
         response.setPaymentDate(payment.getPaymentDate());
         response.setClientName(payment.getClient() != null ? payment.getClient().getFullName() : null);
         response.setLoanCode(payment.getLoan() != null ? payment.getLoan().getLoanCode() : null);
+        response.setCollectorName(payment.getCollector() != null ? payment.getCollector().getFullName() : null);
         response.setGpsValidated(payment.getGpsValidated());
         response.setQrValidated(payment.getQrValidated());
         response.setDistanceMeters(payment.getDistanceMeters());
@@ -398,6 +428,7 @@ public class PaymentApiController {
         private LocalDateTime paymentDate;
         private String clientName;
         private String loanCode;
+        private String collectorName;
         private Boolean gpsValidated;
         private Boolean qrValidated;
         private BigDecimal distanceMeters;

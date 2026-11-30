@@ -81,7 +81,8 @@ public class SecurityConfig {
                 // Portal del cliente: el token UUID del magic link es la credencial (solo lectura)
                 .requestMatchers(HttpMethod.GET,
                     "/api/v1/clients/magic-link/*",
-                    "/api/v1/loans/by-magic-link/*").permitAll()
+                    "/api/v1/loans/by-magic-link/*",
+                    "/api/v1/payments/by-magic-link/*").permitAll()
                 // Listado general de pagos: sin cobradores
                 .requestMatchers(HttpMethod.GET, "/api/v1/payments")
                     .hasAnyRole("ADMIN", "GERENTE", "OPERADOR")
