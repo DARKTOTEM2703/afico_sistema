@@ -23,7 +23,7 @@ class LoanService {
     return apiService.get<LoanResponse>(`${this.basePath}/${loanId}`);
   }
 
-  async getClientLoans(clientId: string): Promise<LoanResponse[]> {
+  async getClientLoans(clientId: number): Promise<LoanResponse[]> {
     return apiService.get<LoanResponse[]>(`${this.basePath}?clientId=${clientId}`);
   }
 

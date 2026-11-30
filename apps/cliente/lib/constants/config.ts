@@ -9,12 +9,6 @@ export const APP_CONFIG = {
   DESCRIPTION: 'Plataforma Integral de Préstamos',
 } as const;
 
-export const API_CONFIG = {
-  BASE_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1',
-  TIMEOUT: 30000, // 30 seconds
-  RETRY_ATTEMPTS: 3,
-} as const;
-
 export const AUTH_CONFIG = {
   TOKEN_KEY: 'auth_token',
   USER_KEY: 'user',

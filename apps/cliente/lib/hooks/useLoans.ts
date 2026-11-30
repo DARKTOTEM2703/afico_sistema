@@ -27,7 +27,7 @@ export function useLoans(options: UseLoansOptions = {}) {
 
     try {
       if (options.clientId) {
-        const data = await loanService.getClientLoans(String(options.clientId));
+        const data = await loanService.getClientLoans(Number(options.clientId));
         setLoans(data);
       } else {
         const response = await loanService.getAllLoans();

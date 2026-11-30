@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { MapPin, Upload, CheckCircle2, AlertCircle, Loader2, Camera } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { envConfig } from "@/lib/config/env.config"
 
 type FormStep = "personal" | "ubicacion" | "documentos" | "prestamo" | "confirmacion"
 type PaymentPlan = "26_DAYS" | "52_DAYS" | "80_DAYS"
@@ -69,7 +70,7 @@ export default function SolicitarPrestamo() {
         const formData = new FormData()
         formData.append("file", file)
 
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/files/upload`, {
+        const response = await fetch(`${envConfig.apiUrl}/files/upload`, {
             method: "POST",
             body: formData,
         })
@@ -93,7 +94,7 @@ export default function SolicitarPrestamo() {
             ])
 
             // Enviar solicitud
-            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/loans/applications`, {
+            const response = await fetch(`${envConfig.apiUrl}/loans/applications`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

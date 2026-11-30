@@ -3,10 +3,13 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Download, RefreshCw, Clock } from 'lucide-react';
+import { clientService } from '@/lib/services/client.service';
+import { loanService } from '@/lib/services/loan.service';
+
+const QR_VALIDITY_MS = 24 * 60 * 60 * 1000;
 
 interface ClientQRData {
     qrCode: string;
-    qrUrl: string;
     expiresAt: string;
 }
 
@@ -30,33 +33,35 @@ export default function MiQRPage() {
         }
     }, [qrData]);
 
+    // El QR se arma en el navegador con IDs reales; el endpoint de generacion
+    // en backend aun no existe. La validez de 24 h es solo informativa.
     const fetchQRCode = async () => {
         try {
             setLoading(true);
             setError(null);
 
-            const token = localStorage.getItem('jwt');
-            const clientId = localStorage.getItem('clientId'); // Asumiendo que está guardado
-            const loanId = localStorage.getItem('loanId'); // Asumiendo que está guardado
-
-            const response = await fetch(
-                `http://localhost:8888/afico-core/api/collector/generate-qr?clientId=${clientId}&loanId=${loanId}`,
-                {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                }
-            );
-
-            const data = await response.json();
-
-            if (data.success) {
-                setQrData(data.data);
-            } else {
-                setError(data.message || 'Error al obtener el código QR');
+            const token =
+                new URLSearchParams(window.location.search).get('token') ??
+                localStorage.getItem('magic_token');
+            if (!token) {
+                setError('Abre este enlace desde tu acceso personal (magic link).');
+                return;
             }
+
+            const client = await clientService.getClientByMagicLink(token);
+            const loans = await loanService.getClientLoans(client.id);
+            const loan = loans.find((l) => l.status === 'ACTIVE') ?? loans[0];
+            if (!loan) {
+                setError('No tienes un prestamo activo para generar el codigo.');
+                return;
+            }
+
+            setQrData({
+                qrCode: JSON.stringify({ clientId: client.id, loanId: loan.id }),
+                expiresAt: new Date(Date.now() + QR_VALIDITY_MS).toISOString(),
+            });
         } catch (err) {
-            console.error('Error fetching QR:', err);
+            console.error('Error generando QR:', err);
             setError('Error de conexión. Intenta de nuevo.');
         } finally {
             setLoading(false);
@@ -227,7 +232,7 @@ export default function MiQRPage() {
                         <div>
                             <p className="font-semibold text-orange-900 mb-1">Aviso de Seguridad</p>
                             <p className="text-sm text-orange-800">
-                                Este código QR es único y válido solo por 24 horas.
+                                Este código QR identifica tu préstamo.
                                 No lo compartas con nadie más que con tu cobrador autorizado.
                             </p>
                         </div>

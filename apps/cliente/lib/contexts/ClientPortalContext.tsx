@@ -33,6 +33,7 @@ export function ClientPortalProvider({ children, token }: { children: ReactNode;
       return
     }
     setState((s) => ({ ...s, isLoading: true, error: null }))
+    try { localStorage.setItem("magic_token", token) } catch {}
     clientService
       .getClientByMagicLink(token)
       .then((client) => {

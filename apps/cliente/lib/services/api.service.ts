@@ -9,8 +9,10 @@ import type {
   AuthTokenResponse,
   PaginatedResponse,
 } from '@/lib/types/api.types';
+import { envConfig } from '@/lib/config/env.config';
+import { STORAGE_KEYS } from '@/lib/constants/config';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8888/afico-core/api/v1';
+const API_BASE_URL = envConfig.apiUrl;
 
 export class ApiError extends Error {
   constructor(
@@ -31,7 +33,7 @@ class ApiService {
     this.baseURL = baseURL;
     // Load token from localStorage on init
     if (typeof window !== 'undefined') {
-      this.token = localStorage.getItem('auth_token');
+      this.token = localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
     }
   }
 
@@ -39,9 +41,9 @@ class ApiService {
     this.token = token;
     if (typeof window !== 'undefined') {
       if (token) {
-        localStorage.setItem('auth_token', token);
+        localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
       } else {
-        localStorage.removeItem('auth_token');
+        localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
       }
     }
   }

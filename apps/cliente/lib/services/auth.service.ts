@@ -4,6 +4,7 @@
  */
 
 import apiService from './api.service';
+import { STORAGE_KEYS } from '@/lib/constants/config';
 import type {
   MagicLinkRequest,
   MagicLinkResponse,
@@ -41,7 +42,7 @@ class AuthService {
       // Always clear token even if API call fails
       apiService.setToken(null);
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('auth_token');
+        localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
         localStorage.removeItem('user');
       }
     }
@@ -58,7 +59,7 @@ class AuthService {
     if (typeof window === 'undefined') {
       return null;
     }
-    return localStorage.getItem('auth_token');
+    return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
   }
 
   // Helper: Check if token is expired
