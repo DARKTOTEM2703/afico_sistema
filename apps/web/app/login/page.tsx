@@ -1,12 +1,12 @@
 "use client";
 
 import { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { envConfig } from "@/lib/config/env.config";
+import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [email, setEmail] = useState("");
@@ -66,17 +66,25 @@ function LoginForm() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-12">
+    <div className="relative grid min-h-screen bg-background text-foreground lg:grid-cols-12">
+      <div className="absolute top-4 right-4 z-20">
+        <AccessibilityToolbar />
+      </div>
+
       {/* Left Brand Panel */}
-      <div className="hidden flex-col justify-between bg-[#0B2B48] p-12 text-white lg:col-span-5 lg:flex">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#D99B4E] text-sm font-bold text-[#0B2B48]">
+      <div className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-[#0B111E] p-12 text-white lg:col-span-5 lg:flex">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#E6A65D]/15 blur-3xl"
+        />
+        <div className="relative flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E6A65D] text-sm font-bold text-[#090D16]">
             A
           </div>
           <span className="text-lg font-semibold tracking-tight">AFICO</span>
         </div>
 
-        <div className="max-w-sm space-y-4">
+        <div className="relative max-w-sm space-y-4">
           <h1 className="text-3xl font-semibold tracking-tight text-white">
             Control de cartera y cobranza en tiempo real.
           </h1>
@@ -85,36 +93,39 @@ function LoginForm() {
           </p>
         </div>
 
-        <p className="text-xs text-slate-400">AFICO Core Banking</p>
+        <p className="relative text-xs text-slate-400">AFICO Core Banking</p>
       </div>
 
       {/* Right Form Panel */}
-      <div className="flex items-center justify-center bg-[#F8FAFC] px-6 py-12 lg:col-span-7">
-        <div className="w-full max-w-sm space-y-8">
+      <main id="main-content" className="flex items-center justify-center px-6 py-12 lg:col-span-7">
+        <div className="w-full max-w-sm space-y-8 rounded-2xl border border-border bg-card p-8 shadow-sm">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 lg:hidden">
-              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#0B2B48] text-xs font-bold text-[#D99B4E]">
+              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
                 A
               </div>
-              <span className="text-base font-semibold text-[#0B2B48]">AFICO</span>
+              <span className="text-base font-semibold text-foreground">AFICO</span>
             </div>
-            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground">
               Iniciar sesión
             </h2>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-muted-foreground">
               Ingresa con tu cuenta de administrador o cobrador.
             </p>
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-1.5">
-              <label htmlFor="email" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="email" className="block text-sm font-medium text-foreground">
                 Correo electrónico
               </label>
               <input
@@ -122,15 +133,16 @@ function LoginForm() {
                 type="email"
                 required
                 autoComplete="email"
+                aria-invalid={!!error}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nombre@afico.local"
-                className="block w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B2B48] focus:outline-none focus:ring-2 focus:ring-[#0B2B48]/10"
+                className="block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="password" className="block text-sm font-medium text-foreground">
                 Contraseña
               </label>
               <div className="relative">
@@ -139,14 +151,16 @@ function LoginForm() {
                   type={showPassword ? "text" : "password"}
                   required
                   autoComplete="current-password"
+                  aria-invalid={!!error}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B2B48] focus:outline-none focus:ring-2 focus:ring-[#0B2B48]/10"
+                  className="block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 pr-10 text-sm text-foreground placeholder:text-muted-foreground"
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-600"
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -156,7 +170,7 @@ function LoginForm() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B2B48] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0B2B48]/90 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -172,14 +186,14 @@ function LoginForm() {
             </button>
           </form>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <LoginForm />
     </Suspense>
   );

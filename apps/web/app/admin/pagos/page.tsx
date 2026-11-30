@@ -68,20 +68,23 @@ export default function AdminPagosPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Pagos</h1>
-          <p className="text-sm text-slate-500">Historial con validación QR y geolocalización.</p>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">Pagos</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Historial con validación QR y geolocalización.
+          </p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+        <div role="group" aria-label="Filtro por periodo" className="inline-flex rounded-lg border border-border bg-card p-1">
           {RANGES.map((r) => (
             <button
               key={r.key}
               type="button"
+              aria-pressed={range === r.key}
               onClick={() => setRange(r.key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${
                 range === r.key
-                  ? "bg-[#0B2B48] text-white"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               {r.label}
@@ -90,54 +93,58 @@ export default function AdminPagosPage() {
         </div>
       </div>
 
-      {/* Summary Bar */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-xs font-medium text-slate-500">PAGOS</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">{filtered.length}</p>
+        <div className="rounded-xl border border-border bg-card px-5 py-4 shadow-xs">
+          <p className="text-xs font-medium text-muted-foreground">PAGOS</p>
+          <p className="mt-1 text-2xl font-semibold text-foreground tabular-nums">{filtered.length}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-xs font-medium text-slate-500">MONTO TOTAL</p>
-          <p className="mt-1 text-2xl font-semibold text-emerald-700 tabular-nums">
+        <div className="rounded-xl border border-border bg-card px-5 py-4 shadow-xs">
+          <p className="text-xs font-medium text-muted-foreground">MONTO TOTAL</p>
+          <p className="mt-1 text-2xl font-semibold text-emerald-500 tabular-nums">
             ${totalAmount.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
-          <p className="text-xs font-medium text-slate-500">VALIDADOS (QR + GPS)</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900 tabular-nums">
+        <div className="rounded-xl border border-border bg-card px-5 py-4 shadow-xs">
+          <p className="text-xs font-medium text-muted-foreground">VALIDADOS (QR + GPS)</p>
+          <p className="mt-1 text-2xl font-semibold text-foreground tabular-nums">
             {validatedCount}{" "}
-            <span className="text-sm font-normal text-slate-500">
+            <span className="text-sm font-normal text-muted-foreground">
               ({filtered.length > 0 ? Math.round((validatedCount / filtered.length) * 100) : 0}%)
             </span>
           </p>
         </div>
       </div>
 
-      {/* Search + Table */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="border-b border-slate-200 p-4">
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        <div className="border-b border-border p-4">
+          <label htmlFor="payment-search" className="sr-only">
+            Buscar pago por cliente, folio o préstamo
+          </label>
           <div className="relative max-w-sm">
-            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
+            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
             <input
+              id="payment-search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar cliente, folio o préstamo..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0B2B48] focus:bg-white focus:outline-none"
+              className="w-full rounded-lg border border-input bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="p-10 text-center text-sm text-slate-500">Cargando pagos...</div>
+          <div role="status" className="p-10 text-center text-sm text-muted-foreground">
+            Cargando pagos...
+          </div>
         ) : filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
+          <div className="p-10 text-center text-sm text-muted-foreground">
             No se encontraron pagos en este rango.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+              <thead className="border-b border-border bg-muted/50 text-xs font-medium text-muted-foreground">
                 <tr>
                   <th className="px-5 py-3">Folio</th>
                   <th className="px-5 py-3">Cliente</th>
@@ -148,23 +155,29 @@ export default function AdminPagosPage() {
                   <th className="px-5 py-3">Fecha</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-border">
                 {filtered.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/60">
-                    <td className="px-5 py-3 font-mono text-xs text-slate-600">{p.paymentCode}</td>
-                    <td className="px-5 py-3 font-medium text-slate-900">{p.clientName || "-"}</td>
-                    <td className="px-5 py-3 font-mono text-xs text-slate-600">{p.loanCode || "-"}</td>
-                    <td className="px-5 py-3 text-slate-600">{p.collectorName || "-"}</td>
-                    <td className="px-5 py-3 text-right font-medium text-emerald-700 tabular-nums">
+                  <tr key={p.id} className="transition-colors hover:bg-muted/40">
+                    <td className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
+                      {p.paymentCode}
+                    </td>
+                    <td className="px-5 py-3.5 font-medium text-foreground">
+                      {p.clientName || "-"}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs text-muted-foreground">
+                      {p.loanCode || "-"}
+                    </td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{p.collectorName || "-"}</td>
+                    <td className="px-5 py-3.5 text-right font-medium text-emerald-500 tabular-nums">
                       ${Number(p.amount).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2 text-xs">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
                             p.qrValidated
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-slate-100 text-slate-500"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : "bg-muted text-muted-foreground"
                           }`}
                         >
                           {p.qrValidated ? (
@@ -177,8 +190,8 @@ export default function AdminPagosPage() {
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
                             p.gpsValidated
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-slate-100 text-slate-500"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : "bg-muted text-muted-foreground"
                           }`}
                         >
                           {p.gpsValidated ? (
@@ -190,7 +203,7 @@ export default function AdminPagosPage() {
                         </span>
                       </div>
                     </td>
-                    <td className="px-5 py-3 text-xs text-slate-500 tabular-nums">
+                    <td className="px-5 py-3.5 text-xs text-muted-foreground tabular-nums">
                       {new Date(p.paymentDate).toLocaleString("es-MX", {
                         dateStyle: "short",
                         timeStyle: "short",
