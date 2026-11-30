@@ -98,42 +98,40 @@ export default function RutaPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
+    <div className="min-h-screen bg-[#F8FAFC] pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-blue-900 to-blue-700 text-white p-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="bg-[#0B2B48] text-white p-6 shadow-sm">
+        <div className="flex items-center justify-between mb-3">
           <h1 className="text-2xl font-bold">Hola, {(() => { try { return JSON.parse(localStorage.getItem('user') || '{}').fullName; } catch { return null; } })() || 'Cobrador'}</h1>
-          <button className="p-2 rounded-full bg-white/10">
-            <span className="text-2xl"></span>
-          </button>
+          <span className="rounded-full bg-[#E6A65D] px-3 py-1 text-xs font-bold text-[#0B2B48]">AFICO</span>
         </div>
         
-        <div className="flex items-center text-blue-100 mb-4">
-          <Calendar className="w-4 h-4 mr-2" />
+        <div className="flex items-center text-slate-300 mb-4">
+          <Calendar className="w-4 h-4 mr-2 text-[#E6A65D]" />
           <span className="text-sm">{formatDate(routeData.date)}</span>
         </div>
         
-        <h2 className="text-xl font-semibold mb-4">Ruta del Día</h2>
+        <h2 className="text-lg font-semibold mb-3">Ruta del Día</h2>
         
         {/* Stats Cards */}
         <div className="grid grid-cols-2 gap-3">
-          <div className="bg-white/10 backdrop-blur rounded-lg p-4">
-            <div className="flex items-center text-blue-100 mb-1">
-              <DollarSign className="w-4 h-4 mr-1" />
+          <div className="bg-white/10 backdrop-blur rounded-lg p-4 border border-white/10">
+            <div className="flex items-center text-slate-200 mb-1">
+              <DollarSign className="w-4 h-4 mr-1 text-[#E6A65D]" />
               <span className="text-xs">POR COBRAR HOY</span>
             </div>
-            <div className="text-2xl font-bold">${routeData.totalToCollect.toFixed(2)}</div>
+            <div className="text-2xl font-bold">${routeData.totalToCollect.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</div>
           </div>
           
-          <div className="bg-white/10 backdrop-blur rounded-lg p-4">
-            <div className="flex items-center text-blue-100 mb-1">
-              <Users className="w-4 h-4 mr-1" />
+          <div className="bg-white/10 backdrop-blur rounded-lg p-4 border border-white/10">
+            <div className="flex items-center text-slate-200 mb-1">
+              <Users className="w-4 h-4 mr-1 text-[#E6A65D]" />
               <span className="text-xs">CLIENTES</span>
             </div>
             <div className="text-2xl font-bold">
               {routeData.totalClients}
               {routeData.overdueClients > 0 && (
-                <span className="text-sm text-red-300 ml-2">
+                <span className="text-sm text-rose-300 ml-2">
                   ({routeData.overdueClients} atrasados)
                 </span>
               )}
@@ -145,7 +143,7 @@ export default function RutaPage() {
       {/* Client List */}
       <div className="p-4 space-y-3">
         {routeData.clients.map((client) => (
-          <div key={client.id} className="bg-white rounded-lg shadow-md p-4">
+          <div key={`${client.id}-${client.loanId}`} className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
             {/* Client Header */}
             <div className="flex items-start justify-between mb-3">
               <div className="flex-1">

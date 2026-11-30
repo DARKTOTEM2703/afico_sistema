@@ -84,6 +84,12 @@ public class PaymentApiController {
                     request.getLoanId(), request.getAmount(),
                     request.getCollectorLatitude(), request.getCollectorLongitude());
 
+            // 0. Validar monto positivo
+            if (request.getAmount() == null || request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(Map.of("success", false, "error", "El monto del pago debe ser mayor a cero"));
+            }
+
             // 1. Validar préstamo
             Optional<Loan> loanOpt = loanRepository.findById(request.getLoanId());
             if (loanOpt.isEmpty()) {
@@ -158,9 +164,11 @@ public class PaymentApiController {
             log.info("Pago registrado: {} - ${}", paymentCode, request.getAmount());
 
             // 7. Actualizar saldo del préstamo
-            BigDecimal newBalance = loan.getBalance().subtract(request.getAmount());
-            loan.setBalance(newBalance.max(BigDecimal.ZERO));
-            loan.setPaidAmount(loan.getPaidAmount().add(request.getAmount()));
+            BigDecimal currentBalance = loan.getBalance() != null ? loan.getBalance() : BigDecimal.ZERO;
+            BigDecimal currentPaid = loan.getPaidAmount() != null ? loan.getPaidAmount() : BigDecimal.ZERO;
+            BigDecimal newBalance = currentBalance.subtract(request.getAmount()).max(BigDecimal.ZERO);
+            loan.setBalance(newBalance);
+            loan.setPaidAmount(currentPaid.add(request.getAmount()));
             
             // Actualizar estado si está pagado
             if (newBalance.compareTo(BigDecimal.ZERO) <= 0) {

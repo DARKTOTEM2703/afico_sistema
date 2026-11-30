@@ -13,7 +13,9 @@ ENV_FILE="$ROOT/backend/.env"
 
 public() { grep -E "^$1=" "$ENV_FILE" | head -1 | cut -d= -f2-; }
 DB_URL="$(public DB_URL)"; DB_USERNAME="$(public DB_USERNAME)"
-MINIO_URL="$(public MINIO_URL)"; MINIO_BUCKET="$(public MINIO_BUCKET)"; MINIO_REGION="$(public MINIO_REGION)"
+STORAGE_URL="${STORAGE_URL:-$(public STORAGE_URL)}"; STORAGE_URL="${STORAGE_URL:-$(public MINIO_URL)}"
+STORAGE_BUCKET="${STORAGE_BUCKET:-$(public STORAGE_BUCKET)}"; STORAGE_BUCKET="${STORAGE_BUCKET:-$(public MINIO_BUCKET)}"
+STORAGE_REGION="${STORAGE_REGION:-$(public STORAGE_REGION)}"; STORAGE_REGION="${STORAGE_REGION:-$(public MINIO_REGION)}"
 
 echo "Proyecto: $PROJECT_ID | Region: $REGION | Servicio: $SERVICE"
 echo "Esto habilita APIs, crea secretos y despliega (puede generar costo). "
@@ -37,7 +39,7 @@ ask_secret() { # nombre
   put_secret "afico-$1" "$v"
 }
 
-for s in DB_PASSWORD MINIO_ACCESS_KEY MINIO_SECRET_KEY ADMIN_INITIAL_PASSWORD MERCADOPAGO_ACCESS_TOKEN MAIL_PASSWORD; do
+for s in DB_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY ADMIN_INITIAL_PASSWORD MERCADOPAGO_ACCESS_TOKEN MAIL_PASSWORD; do
   ask_secret "$s"
 done
 put_secret afico-JWT_SECRET "$(openssl rand -base64 72 | tr -d '\n')"
@@ -50,7 +52,7 @@ gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor >/dev/null
 
 SECRET_MAP=""
-for s in DB_PASSWORD MINIO_ACCESS_KEY MINIO_SECRET_KEY ADMIN_INITIAL_PASSWORD MERCADOPAGO_ACCESS_TOKEN MAIL_PASSWORD JWT_SECRET REDIS_PASSWORD; do
+for s in DB_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY ADMIN_INITIAL_PASSWORD MERCADOPAGO_ACCESS_TOKEN MAIL_PASSWORD JWT_SECRET REDIS_PASSWORD; do
   SECRET_MAP="${SECRET_MAP:+$SECRET_MAP,}$s=afico-$s:latest"
 done
 
@@ -61,7 +63,7 @@ gcloud run deploy "$SERVICE" \
   --allow-unauthenticated \
   --min-instances 0 --max-instances 1 \
   --cpu 1 --memory 1Gi --timeout 60 \
-  --set-env-vars "^@^DB_URL=$DB_URL@DB_USERNAME=$DB_USERNAME@MINIO_URL=$MINIO_URL@MINIO_BUCKET=$MINIO_BUCKET@MINIO_REGION=$MINIO_REGION@CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS@JWT_EXPIRATION_MS=3600000@JWT_REFRESH_EXPIRATION_MS=604800000@MAIL_USERNAME=${MAIL_USERNAME:-noreply@localhost}" \
+  --set-env-vars "^@^DB_URL=$DB_URL@DB_USERNAME=$DB_USERNAME@STORAGE_URL=$STORAGE_URL@STORAGE_BUCKET=$STORAGE_BUCKET@STORAGE_REGION=$STORAGE_REGION@CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS@JWT_EXPIRATION_MS=3600000@JWT_REFRESH_EXPIRATION_MS=604800000@MAIL_USERNAME=${MAIL_USERNAME:-noreply@localhost}" \
   --set-secrets "$SECRET_MAP"
 
 URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')"

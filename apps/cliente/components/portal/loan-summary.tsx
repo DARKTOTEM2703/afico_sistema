@@ -2,30 +2,57 @@
 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { CreditCard } from "lucide-react"
+import { CheckCircle2, CreditCard } from "lucide-react"
 import type { LoanResponse } from "@/lib/types/api.types"
 
 export default function LoanSummary({ loan }: { loan?: LoanResponse | null }) {
-  const balance = loan?.remainingBalance ?? loan?.principalAmount ?? 0
+  const balance = loan?.remainingBalance ?? 0
+  const isPaid = !!loan && balance <= 0
 
   return (
-    <Card className="border border-border bg-card">
-      <CardContent className="p-8">
+    <Card className="border border-border bg-card shadow-sm">
+      <CardContent className="p-6 md:p-8">
         <div className="space-y-6">
-          <div>
-            <p className="text-sm font-medium text-muted-foreground">Saldo Pendiente</p>
-            <p className="mt-1 text-lg font-semibold text-foreground">Próximo pago</p>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">Saldo pendiente</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">
+                {!loan ? "Sin préstamo activo" : isPaid ? "Préstamo liquidado" : "Resumen de tu crédito"}
+              </p>
+            </div>
+            {loan && (
+              <span className="rounded-full bg-[#0B2B48]/10 px-3 py-1 text-xs font-semibold text-[#0B2B48]">
+                {loan.frequency === "DAILY" ? "Pago diario" : "Pago semanal"}
+              </span>
+            )}
           </div>
 
           <div>
-            <p className="text-5xl font-bold text-[oklch(0.55_0.15_164)]">${balance.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</p>
+            <p className="text-4xl font-bold tracking-tight text-[#0B2B48] md:text-5xl">
+              ${balance.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </p>
+            {loan && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Total del préstamo: ${loan.totalAmount.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+              </p>
+            )}
           </div>
 
-          {/* Pay Now Button */}
-          <Button size="lg" className="w-full bg-[oklch(0.55_0.15_164)] text-white hover:bg-[oklch(0.50_0.15_164)]">
-            <CreditCard className="mr-2 h-5 w-5" />
-            PAY NOW via Stripe
-          </Button>
+          {isPaid ? (
+            <div className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
+              <CheckCircle2 className="h-5 w-5" />
+              <span>Tu préstamo está completamente liquidado.</span>
+            </div>
+          ) : (
+            <Button
+              size="lg"
+              disabled={!loan}
+              className="w-full bg-[#0B2B48] text-white hover:bg-[#0B2B48]/90"
+            >
+              <CreditCard className="mr-2 h-5 w-5 text-[#E6A65D]" />
+              Pagar ahora
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>

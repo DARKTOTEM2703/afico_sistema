@@ -18,6 +18,7 @@ interface SimpleLoanApi {
   amount: number;
   interestRate: number;
   totalAmount: number;
+  paidAmount?: number;
   balance: number;
   paymentFrequency: string;
   startDate: string;
@@ -47,6 +48,7 @@ class LoanService {
       interestRate: l.interestRate,
       totalAmount: l.totalAmount,
       totalInterest: Math.max(0, l.totalAmount - l.amount),
+      paidAmount: l.paidAmount,
       remainingBalance: l.balance,
       frequency: l.paymentFrequency as LoanResponse['frequency'],
       numberOfInstallments: 0,

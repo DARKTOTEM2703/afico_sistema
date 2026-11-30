@@ -51,6 +51,7 @@ export interface LoanResponse {
   interestRate: number;
   totalAmount: number;
   totalInterest: number;
+  paidAmount?: number;
   remainingBalance: number;
   frequency: 'DAILY' | 'WEEKLY';
   numberOfInstallments: number;
