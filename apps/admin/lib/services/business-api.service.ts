@@ -33,22 +33,22 @@ export const businessApi = {
 
     // Client management
     clients: {
-        getAll: () => apiService.get<any[]>('/clients-api'),
-        getById: (id: string) => apiService.get<any>(`/clients-api/${id}`),
-        getByEmail: (email: string) => apiService.get<any>(`/clients-api/email/${email}`),
-        getByPhone: (phone: string) => apiService.get<any>(`/clients-api/phone/${phone}`),
-        getStats: () => apiService.get<any>('/clients-api/stats'),
+        getAll: () => apiService.get<any[]>('/clients'),
+        getById: (id: string) => apiService.get<any>(`/clients/${id}`),
+        getByEmail: (email: string) => apiService.get<any>(`/clients/email/${email}`),
+        getByPhone: (phone: string) => apiService.get<any>(`/clients/phone/${phone}`),
+        getStats: () => apiService.get<any>('/clients/stats'),
     },
 
     // Loan management
     loans: {
-        getAll: () => apiService.get<any[]>('/loans-api'),
-        getById: (id: string) => apiService.get<any>(`/loans-api/${id}`),
-        getByClient: (clientId: string) => apiService.get<any[]>(`/loans-api/client/${clientId}`),
-        getByStatus: (status: string) => apiService.get<any[]>(`/loans-api/status/${status}`),
-        getActive: () => apiService.get<any[]>('/loans-api/active'),
-        getStats: () => apiService.get<any>('/loans-api/stats'),
-        getDashboard: () => apiService.get<any>('/loans-api/dashboard'),
+        getAll: () => apiService.get<any[]>('/loans'),
+        getById: (id: string) => apiService.get<any>(`/loans/${id}`),
+        getByClient: (clientId: string) => apiService.get<any[]>(`/loans/client/${clientId}`),
+        getByStatus: (status: string) => apiService.get<any[]>(`/loans/status/${status}`),
+        getActive: () => apiService.get<any[]>('/loans/active'),
+        getStats: () => apiService.get<any>('/loans/stats'),
+        getDashboard: () => apiService.get<any>('/loans/dashboard'),
         getAmortizationSchedule: (loanId: string) => 
             apiService.get<any[]>(`/loans/${loanId}/amortization-schedule`),
     },

@@ -21,9 +21,10 @@ import java.util.stream.Collectors;
  * Loan API Controller - REST API for loan operations
  */
 @RestController
-@RequestMapping("/api/v1/loans-api")
+@RequestMapping("/api/v1/loans")
 @Tag(name = "Loans API", description = "Loan management endpoints - Simple API")
 @SecurityRequirement(name = "Bearer Authentication")
+@org.springframework.transaction.annotation.Transactional(readOnly = true)
 public class LoanApiController {
     
     @Autowired
@@ -32,18 +33,6 @@ public class LoanApiController {
     @Autowired
     private UserRepository userRepository;
     
-    /**
-     * Listar todos los préstamos
-     */
-    @GetMapping
-    @Operation(summary = "List all loans", description = "Get all loans in the system")
-    public ResponseEntity<List<LoanResponse>> getAllLoans() {
-        List<Loan> loans = loanRepository.findAll();
-        List<LoanResponse> response = loans.stream()
-            .map(this::toLoanResponse)
-            .collect(Collectors.toList());
-        return ResponseEntity.ok(response);
-    }
     
     /**
      * Obtener préstamo por ID

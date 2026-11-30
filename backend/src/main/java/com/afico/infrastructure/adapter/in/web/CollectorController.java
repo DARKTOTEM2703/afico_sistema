@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/collectors")
+@RequestMapping("/api/v1/collectors")
 public class CollectorController {
     
     @Autowired

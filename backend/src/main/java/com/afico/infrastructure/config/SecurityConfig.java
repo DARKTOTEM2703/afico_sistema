@@ -87,8 +87,8 @@ public class SecurityConfig {
                 // Mercado Pago (crear preferencia/pagar): el rol lo decide @PreAuthorize en el controlador
                 .requestMatchers("/api/v1/payments/mercadopago/**").authenticated()
                 // Cartera: solo personal (CLIENT sin acceso hasta tener regla de propiedad)
-                .requestMatchers("/api/v1/loans/**", "/api/v1/loans-api/**", "/api/v1/clients/**",
-                    "/api/v1/clients-api/**", "/api/v1/payments/**").hasAnyRole("ADMIN", "GERENTE", "OPERADOR", "COBRADOR")
+                .requestMatchers("/api/v1/loans/**", "/api/v1/clients/**",
+                    "/api/v1/payments/**").hasAnyRole("ADMIN", "GERENTE", "OPERADOR", "COBRADOR")
                 // /me requires authentication
                 .requestMatchers("/api/v1/auth/me").authenticated()
                 // Admin endpoints require ADMIN role

@@ -41,7 +41,6 @@ import java.util.stream.Collectors;
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/loans")
-@CrossOrigin(origins = "*", maxAge = 3600)
 @RequiredArgsConstructor
 @Tag(name = "Préstamos", description = "Endpoints para creación, recuperación y procesamiento de pagos de préstamos")
 public class LoanController {
@@ -130,30 +129,6 @@ public class LoanController {
             .map(this::toSimpleLoanResponse)
             .collect(Collectors.toList());
         return ResponseEntity.ok(response);
-    }
-
-    @GetMapping("/{loanId}")
-    @Operation(
-        summary = "Get loan details",
-        description = "Retrieves detailed information for a specific loan"
-    )
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Loan found",
-            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoanResponse.class))),
-        @ApiResponse(responseCode = "404", description = "Loan not found"),
-        @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<LoanResponse> getLoan(@PathVariable String loanId) {
-        log.info("Fetching loan with ID: {}", loanId);
-        try {
-            UUID id = UUID.fromString(loanId);
-            return loadLoanUseCase.getLoanById(id)
-                    .map(this::mapLoanToResponse)
-                    .map(ResponseEntity::ok)
-                    .orElse(ResponseEntity.notFound().build());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
     }
 
     /**

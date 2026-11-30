@@ -16,26 +16,15 @@ import java.util.stream.Collectors;
  * Client API Controller - REST API for client operations
  */
 @RestController
-@RequestMapping("/api/v1/clients-api")
+@RequestMapping("/api/v1/clients")
 @Tag(name = "Clients API", description = "Client management endpoints - Simple API")
 @SecurityRequirement(name = "Bearer Authentication")
+@org.springframework.transaction.annotation.Transactional(readOnly = true)
 public class ClientApiController {
     
     @Autowired
     private ClientRepository clientRepository;
     
-    /**
-     * Listar todos los clientes
-     */
-    @GetMapping
-    @Operation(summary = "List all clients", description = "Get all clients in the system")
-    public ResponseEntity<List<ClientResponse>> getAllClients() {
-        List<Client> clients = clientRepository.findAll();
-        List<ClientResponse> response = clients.stream()
-            .map(this::toClientResponse)
-            .collect(Collectors.toList());
-        return ResponseEntity.ok(response);
-    }
     
     /**
      * Obtener cliente por ID

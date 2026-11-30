@@ -25,7 +25,7 @@ import java.util.Map;
  * - URLs pre-firmadas
  */
 @RestController
-@RequestMapping({"/api/files", "/api/v1/files"})
+@RequestMapping("/api/v1/files")
 @RequiredArgsConstructor
 @Slf4j
 public class FileStorageController {
