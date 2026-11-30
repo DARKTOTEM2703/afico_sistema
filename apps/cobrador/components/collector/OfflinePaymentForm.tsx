@@ -111,8 +111,8 @@ export function OfflinePaymentForm({
         setIsSubmitting(true);
 
         try {
-            // Generate temporary ID
-            const temporaryId = `offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            // Generate temporary ID (UUID requerido por el backend para idempotencia)
+            const temporaryId = crypto.randomUUID();
 
             // Create offline payment with real user data
             const offlinePayment: OfflinePayment = {
@@ -142,6 +142,7 @@ export function OfflinePaymentForm({
                 type: 'PAYMENT',
                 priority: 'NORMAL',
                 data: {
+                    temporaryId,
                     loanId: Number(data.loanId),
                     amount: data.amount,
                     paymentDate: offlinePayment.paymentDate,

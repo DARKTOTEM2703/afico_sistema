@@ -10,6 +10,7 @@ function ScanQRContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const temporaryIdRef = useRef<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validatingPayment, setValidatingPayment] = useState(false);
@@ -113,6 +114,9 @@ function ScanQRContent() {
 
       const clientLat = searchParams.get('clientLat');
       const clientLng = searchParams.get('clientLng');
+      if (!temporaryIdRef.current) {
+        temporaryIdRef.current = crypto.randomUUID();
+      }
       const requestBody = {
         loanId: loanIdNumber,
         amount: amountNumber,
@@ -123,9 +127,11 @@ function ScanQRContent() {
         clientLatitude: clientLat ? Number(clientLat) : undefined,
         clientLongitude: clientLng ? Number(clientLng) : undefined,
         notes: 'Pago registrado desde app móvil',
+        temporaryId: temporaryIdRef.current,
       };
 
       await apiService.post('/payments', requestBody);
+      temporaryIdRef.current = null;
       setPaymentSuccess(true);
       setTimeout(() => {
         router.push('/ruta');
