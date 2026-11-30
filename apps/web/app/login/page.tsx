@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { envConfig } from "@/lib/config/env.config";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
+import { AficoLogo } from "@/components/AficoLogo";
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -78,9 +79,7 @@ function LoginForm() {
           className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[#E6A65D]/15 blur-3xl"
         />
         <div className="relative flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E6A65D] text-sm font-bold text-[#090D16]">
-            A
-          </div>
+          <AficoLogo size={38} showText={false} />
           <span className="text-lg font-semibold tracking-tight">AFICO</span>
         </div>
 

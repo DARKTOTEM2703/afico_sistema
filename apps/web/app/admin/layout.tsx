@@ -13,6 +13,7 @@ import {
 import { useState } from "react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
+import { AficoLogo } from "@/components/AficoLogo";
 
 const NAV_ITEMS = [
   { href: "/admin/dashboard", label: "Resumen", icon: LayoutDashboard },
@@ -34,13 +35,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between border-r border-border bg-[#0B2B48] px-4 py-6 text-white dark:bg-[#0B111E]">
       <div className="space-y-8">
-        <Link href="/admin/dashboard" className="flex items-center gap-3 px-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E6A65D] text-sm font-bold text-[#090D16] shadow-sm">
-            A
-          </div>
-          <div>
-            <p className="text-sm font-semibold tracking-tight text-white">AFICO</p>
-            <p className="text-[11px] text-slate-400">Core Banking</p>
+        <Link href="/admin/dashboard" className="block px-2">
+          <div className="inline-flex items-center gap-3">
+            <AficoLogo size={36} showText={false} />
+            <div>
+              <p className="text-sm font-semibold tracking-tight text-white">AFICO</p>
+              <p className="text-[11px] text-slate-400">Core Banking</p>
+            </div>
           </div>
         </Link>
 

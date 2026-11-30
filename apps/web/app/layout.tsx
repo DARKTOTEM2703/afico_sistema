@@ -20,6 +20,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "AFICO — Plataforma Financiera",
   description: "Gestión integral de cartera, cobranza en campo y portal de clientes.",
+  icons: { icon: "/logo.svg" },
 };
 
 export default function RootLayout({

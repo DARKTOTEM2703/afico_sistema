@@ -8,6 +8,7 @@ import { paymentService, type ClientPaymentView } from "@/lib/services/payment.s
 import type { ClientResponse, LoanResponse } from "@/lib/types/api.types";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
+import { AficoLogo } from "@/components/AficoLogo";
 
 function PortalContent() {
   const searchParams = useSearchParams();
@@ -69,12 +70,7 @@ function PortalContent() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              A
-            </div>
-            <span className="text-sm font-semibold text-foreground">AFICO Clientes</span>
-          </div>
+          <AficoLogo size={28} subtitle="Clientes" />
           <div className="flex items-center gap-3">
             <span className="hidden text-sm font-medium text-muted-foreground sm:inline">
               {client.fullName}

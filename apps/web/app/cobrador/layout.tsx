@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Route, QrCode, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
+import { AficoLogo } from "@/components/AficoLogo";
 
 export default function CobradorLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -20,12 +21,7 @@ export default function CobradorLayout({ children }: { children: React.ReactNode
     <div className="min-h-screen bg-background pb-20 text-foreground">
       <div className="mx-auto max-w-md">
         <div className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-              A
-            </div>
-            <span className="text-sm font-semibold text-foreground">AFICO Cobrador</span>
-          </div>
+          <AficoLogo size={28} subtitle="Cobrador" />
           <AccessibilityToolbar />
         </div>
         <main id="main-content">{children}</main>
