@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Eye, EyeOff, Loader, AlertCircle, CheckCircle, Mail, Shield, AlertTriangle } from "lucide-react"
 import Link from "next/link"
+import envConfig from "@/lib/config/env.config"
 
 // Seguridad: Rate limiting en cliente
 const MAX_LOGIN_ATTEMPTS = 5
@@ -104,7 +105,7 @@ function LoginPageContent() {
         setMessage(null)
 
         try {
-            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8888/afico-core/api/v1"}/auth/login`, {
+            const response = await fetch(`${envConfig.apiUrl}/auth/login`, {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json",
@@ -139,7 +140,7 @@ function LoginPageContent() {
                 sessionStorage.removeItem('cobradorLockoutUntil')
 
                 // Guardar token y datos del usuario
-                localStorage.setItem("token", data.token)
+                localStorage.setItem("auth_token", data.token)
                 localStorage.setItem("user", JSON.stringify({
                     id: data.user.id,
                     email: data.user.email,

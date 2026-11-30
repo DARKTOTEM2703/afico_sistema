@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { AlertCircle, CheckCircle, Loader, Eye, EyeOff } from "lucide-react"
+import envConfig from "@/lib/config/env.config"
 
 export default function MagicLinkPage({ params }: { params: { token: string } }) {
     const router = useRouter()
@@ -24,7 +25,8 @@ export default function MagicLinkPage({ params }: { params: { token: string } })
             try {
                 // Llamar al backend para verificar el magic link
                 const response = await fetch(
-                    `${process.env.NEXT_PUBLIC_API_URL}/api/auth/verify-magic-link?token=${params.token}`
+                    `${envConfig.apiUrl}/auth/verify-magic-link?token=${encodeURIComponent(params.token)}`,
+                    { method: "POST" }
                 )
 
                 const data = await response.json()
@@ -38,7 +40,7 @@ export default function MagicLinkPage({ params }: { params: { token: string } })
                     } else {
                         setStatus("success")
                         // Guardar token en localStorage
-                        localStorage.setItem("token", data.token)
+                        localStorage.setItem("auth_token", data.token)
                         localStorage.setItem("user", JSON.stringify(data.user))
                         // Redirigir después de 2 segundos
                         setTimeout(() => {
@@ -75,7 +77,7 @@ export default function MagicLinkPage({ params }: { params: { token: string } })
             }
 
             // Enviar cambio de contraseña
-            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/auth/change-password`, {
+            const response = await fetch(`${envConfig.apiUrl}/auth/change-password`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

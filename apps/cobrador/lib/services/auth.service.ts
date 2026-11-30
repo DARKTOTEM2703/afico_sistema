@@ -54,7 +54,6 @@ class AuthService {
       apiService.setToken(null);
       if (typeof window !== 'undefined') {
         localStorage.removeItem('auth_token');
-        localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
         localStorage.removeItem('user');
         document.cookie = "token=; path=/; max-age=0";
@@ -71,8 +70,7 @@ class AuthService {
   // Helper: Get current token (SECURITY: null-safe)
   getToken(): string | null {
     if (typeof window !== 'undefined') {
-      // Try both 'token' (from login page) and 'auth_token' (legacy)
-      return localStorage.getItem('token') || localStorage.getItem('auth_token');
+      return localStorage.getItem('auth_token');
     }
     return null;
   }

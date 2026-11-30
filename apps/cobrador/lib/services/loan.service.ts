@@ -38,7 +38,7 @@ interface PaymentResponse {
 
 class LoanService {
   private readonly basePath = '/loans';
-  private readonly paymentsPath = '/api/v1/payments';
+  private readonly paymentsPath = '/payments';
 
   async createLoan(request: CreateLoanRequest): Promise<LoanResponse> {
     return apiService.post<LoanResponse>(this.basePath, request);

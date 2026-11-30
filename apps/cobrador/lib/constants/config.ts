@@ -3,6 +3,8 @@
  * Best Practice: Centralized configuration values
  */
 
+import envConfig from '@/lib/config/env.config';
+
 export const APP_CONFIG = {
   NAME: 'Afico Sistema',
   VERSION: '2.2.0',
@@ -10,7 +12,7 @@ export const APP_CONFIG = {
 } as const;
 
 export const API_CONFIG = {
-  BASE_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1',
+  BASE_URL: envConfig.apiUrl,
   TIMEOUT: 30000, // 30 seconds
   RETRY_ATTEMPTS: 3,
 } as const;

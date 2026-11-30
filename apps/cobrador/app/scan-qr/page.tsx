@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Html5Qrcode } from 'html5-qrcode';
 import { X, CheckCircle, AlertCircle, Navigation as NavigationIcon } from 'lucide-react';
+import apiService from '@/lib/services/api.service';
 
 function ScanQRContent() {
   const searchParams = useSearchParams();
@@ -104,49 +105,34 @@ function ScanQRContent() {
     setError(null);
 
     try {
-      const token = localStorage.getItem('jwt');
+      const loanIdNumber = Number(loanId);
+      const amountNumber = Number(amount);
+      if (!Number.isInteger(loanIdNumber) || !(amountNumber > 0)) {
+        throw new Error('Préstamo o monto inválido');
+      }
 
+      const clientLat = searchParams.get('clientLat');
+      const clientLng = searchParams.get('clientLng');
       const requestBody = {
-        loanId: loanId,
-        amount: parseFloat(amount || '0'),
-        clientQrCode: qrCode,
-        latitude: gpsCoordinates?.latitude,
-        longitude: gpsCoordinates?.longitude,
+        loanId: loanIdNumber,
+        amount: amountNumber,
+        qrCode,
         paymentMethod: 'EFECTIVO',
-        notes: 'Pago registrado desde app móvil'
+        collectorLatitude: gpsCoordinates?.latitude,
+        collectorLongitude: gpsCoordinates?.longitude,
+        clientLatitude: clientLat ? Number(clientLat) : undefined,
+        clientLongitude: clientLng ? Number(clientLng) : undefined,
+        notes: 'Pago registrado desde app móvil',
       };
 
-      console.log('Registrando pago:', requestBody);
-
-      const response = await fetch('http://localhost:8888/afico-core/api/collector/register-payment', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(requestBody)
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        setPaymentSuccess(true);
-        
-        // Redirigir después de 2 segundos
-        setTimeout(() => {
-          router.push('/ruta');
-        }, 2000);
-      } else {
-        setError(data.message || 'Error al registrar el pago');
-        // Reiniciar escáner después de 3 segundos
-        setTimeout(() => {
-          setError(null);
-          startScanner();
-        }, 3000);
-      }
+      await apiService.post('/payments', requestBody);
+      setPaymentSuccess(true);
+      setTimeout(() => {
+        router.push('/ruta');
+      }, 2000);
     } catch (err) {
       console.error('Error registering payment:', err);
-      setError('Error de conexión. Verifica tu internet.');
+      setError(err instanceof Error && err.message ? err.message : 'Error al registrar el pago');
       
       // Reiniciar escáner después de 3 segundos
       setTimeout(() => {

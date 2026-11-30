@@ -28,9 +28,9 @@ class ApiService {
 
   constructor(baseURL: string) {
     this.baseURL = baseURL;
-    // Load token from localStorage on init (try both 'auth_token' and 'token')
+    // Load token from localStorage on init
     if (typeof window !== 'undefined') {
-      this.token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+      this.token = localStorage.getItem('auth_token');
     }
   }
 

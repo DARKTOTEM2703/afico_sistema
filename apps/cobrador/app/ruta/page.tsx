@@ -2,30 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { MapPin, Navigation, DollarSign, Users, Calendar, ChevronRight } from 'lucide-react';
-
-interface ClientStop {
-  id: string;
-  loanId: string;
-  clientName: string;
-  address: string;
-  phone: string;
-  amountToCollect: number;
-  status: 'AL_CORRIENTE' | 'ATRASADO' | 'MUY_ATRASADO';
-  daysOverdue: number;
-  location: {
-    latitude: number;
-    longitude: number;
-  };
-  qrCode: string;
-}
-
-interface RouteData {
-  date: string;
-  totalToCollect: number;
-  totalClients: number;
-  overdueClients: number;
-  clients: ClientStop[];
-}
+import { fetchDailyRoute, type ClientStop, type RouteData } from '@/lib/services/route.service';
 
 export default function RutaPage() {
   const [routeData, setRouteData] = useState<RouteData | null>(null);
@@ -33,23 +10,12 @@ export default function RutaPage() {
   const [selectedClient, setSelectedClient] = useState<ClientStop | null>(null);
 
   useEffect(() => {
-    fetchDailyRoute();
+    loadRoute();
   }, []);
 
-  const fetchDailyRoute = async () => {
+  const loadRoute = async () => {
     try {
-      const token = localStorage.getItem('jwt');
-      const response = await fetch('http://localhost:8888/afico-core/api/collector/daily-route', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      const data = await response.json();
-      
-      if (data.success) {
-        setRouteData(data.data);
-      }
+      setRouteData(await fetchDailyRoute());
     } catch (error) {
       console.error('Error fetching route:', error);
     } finally {
@@ -58,6 +24,7 @@ export default function RutaPage() {
   };
 
   const openNavigation = (client: ClientStop) => {
+    if (!client.location) return;
     const { latitude, longitude } = client.location;
     
     // Detectar si está en iOS para usar Apple Maps, sino Google Maps/Waze
@@ -65,7 +32,7 @@ export default function RutaPage() {
     
     if (isIOS) {
       // Apple Maps
-      window.open(`maps://maps.google.com/maps?daddr=${latitude},${longitude}&amp;ll=`);
+      window.open(`maps://maps.google.com/maps?daddr=${latitude},${longitude}&ll=`);
     } else {
       // Intentar abrir Waze primero, si no Google Maps
       const wazeUrl = `https://waze.com/ul?ll=${latitude},${longitude}&navigate=yes`;
@@ -135,7 +102,7 @@ export default function RutaPage() {
       {/* Header */}
       <div className="bg-gradient-to-r from-blue-900 to-blue-700 text-white p-6">
         <div className="flex items-center justify-between mb-4">
-          <h1 className="text-2xl font-bold">Hola, {localStorage.getItem('userName') || 'Cobrador'}</h1>
+          <h1 className="text-2xl font-bold">Hola, {(() => { try { return JSON.parse(localStorage.getItem('user') || '{}').fullName; } catch { return null; } })() || 'Cobrador'}</h1>
           <button className="p-2 rounded-full bg-white/10">
             <span className="text-2xl"></span>
           </button>
@@ -216,14 +183,16 @@ export default function RutaPage() {
             </div>
 
             {/* Action Buttons */}
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={() => openNavigation(client)}
-                className="flex items-center justify-center px-4 py-3 bg-blue-900 text-white rounded-lg hover:bg-blue-800 transition-colors font-medium"
-              >
-                <Navigation className="w-4 h-4 mr-2" />
-                Ubicación
-              </button>
+            <div className="flex flex-col gap-3 sm:flex-row [&>button]:flex-1">
+              {client.location && (
+                <button
+                  onClick={() => openNavigation(client)}
+                  className="flex items-center justify-center px-4 py-3 bg-blue-900 text-white rounded-lg hover:bg-blue-800 transition-colors font-medium"
+                >
+                  <Navigation className="w-4 h-4 mr-2" />
+                  Ubicación
+                </button>
+              )}
               
               <button
                 onClick={() => setSelectedClient(client)}
@@ -253,7 +222,16 @@ export default function RutaPage() {
               <button
                 onClick={() => {
                   // Redirigir a página de escaneo QR
-                  window.location.href = `/scan-qr?clientId=${selectedClient.id}&loanId=${selectedClient.loanId}&amount=${selectedClient.amountToCollect}`;
+                  const query = new URLSearchParams({
+                    clientId: selectedClient.id,
+                    loanId: selectedClient.loanId,
+                    amount: String(selectedClient.amountToCollect),
+                  });
+                  if (selectedClient.location) {
+                    query.set('clientLat', String(selectedClient.location.latitude));
+                    query.set('clientLng', String(selectedClient.location.longitude));
+                  }
+                  window.location.href = `/scan-qr?${query.toString()}`;
                 }}
                 className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
               >

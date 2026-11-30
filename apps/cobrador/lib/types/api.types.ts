@@ -9,7 +9,7 @@
 // ============================================================================
 
 export interface CreateLoanRequest {
-  clientId: string; // UUID
+  clientId: string; // ID numérico (el backend lo serializa como cadena)
   principalAmount: number;
   interestRate: number;
   frequency: 'DAILY' | 'WEEKLY';
