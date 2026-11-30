@@ -269,7 +269,7 @@ function ScanQRContent() {
   );
 }
 
-export default function ScanQRPage() {
+function ScanQRPageContent() {
   return (
     <Suspense fallback={
       <div className="min-h-screen bg-gray-900 flex items-center justify-center">
@@ -279,4 +279,12 @@ export default function ScanQRPage() {
       <ScanQRContent />
     </Suspense>
   );
+}
+
+export default function ScanQRPage() {
+  return (
+    <Suspense fallback={null}>
+      <ScanQRPageContent />
+    </Suspense>
+  )
 }

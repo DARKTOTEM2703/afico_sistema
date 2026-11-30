@@ -1,5 +1,6 @@
 "use client"
 
+import { Suspense } from "react"
 import { useState, useEffect, useCallback } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Eye, EyeOff, Loader, AlertCircle, CheckCircle, Mail, Shield, AlertTriangle } from "lucide-react"
@@ -20,7 +21,7 @@ const sanitizeInput = (input: string): string => {
     return input.trim().replace(/[<>\"']/g, '')
 }
 
-export default function LoginPage() {
+function LoginPageContent() {
     const router = useRouter()
     const searchParams = useSearchParams()
     const redirectTo = searchParams.get('redirect') || '/'
@@ -385,4 +386,12 @@ export default function LoginPage() {
             </div>
         </div>
     )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginPageContent />
+    </Suspense>
+  )
 }
