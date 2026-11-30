@@ -22,9 +22,9 @@ echo "Starting admin on http://localhost:3002"
 echo "Starting cliente on http://localhost:3003"
 (cd "$ROOT_DIR/apps/cliente" && npm run dev > ../../logs/cliente.log 2>&1 &) 
 
-echo "Starting backend (Spring Boot) on http://localhost:8080"
-# Start backend (Spring Boot) on default port 8080
-echo "Starting backend (Spring Boot) on http://localhost:8080"
+echo "Starting backend (Spring Boot) on http://localhost:8888/afico-core"
+# Start backend (Spring Boot) on port 8888
+echo "Starting backend (Spring Boot) on http://localhost:8888/afico-core"
 if [ -f "$ROOT_DIR/backend/mvnw" ]; then
 	echo "Using project wrapper ./mvnw"
 	(cd "$ROOT_DIR/backend" && ./mvnw spring-boot:run > ../logs/backend.log 2>&1 &)
