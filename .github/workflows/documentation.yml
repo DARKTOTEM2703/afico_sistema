@@ -2,13 +2,13 @@ name: Documentation Pipeline
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
     paths:
       - 'backend/src/**'
       - 'docs/**'
       - 'pom.xml'
   pull_request:
-    branches: [main, dev]
+    branches: [main]
     paths:
       - 'backend/src/**'
       - 'docs/**'
