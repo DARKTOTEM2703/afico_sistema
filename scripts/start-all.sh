@@ -7,6 +7,9 @@ set -e
 
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
+# Los secretos viven en .env (ignorado por git); el backend ya no trae valores por defecto.
+if [ -f "$ROOT_DIR/.env" ]; then set -a; . "$ROOT_DIR/.env"; set +a; fi
+
 # Start cobrador (port 3001)
 echo "Starting cobrador on http://localhost:3001"
 (cd "$ROOT_DIR/apps/cobrador" && npm run dev > ../../logs/cobrador.log 2>&1 &) 
