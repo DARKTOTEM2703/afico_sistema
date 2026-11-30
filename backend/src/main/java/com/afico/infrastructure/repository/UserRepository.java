@@ -30,4 +30,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     
     @Query("SELECT COUNT(u) FROM User u WHERE u.role = :role AND u.status = 'ACTIVE'")
     long countActiveUsersByRole(UserRole role);
+    
+    @Query("SELECT COUNT(u) FROM User u WHERE u.role = :role")
+    long countByRole(UserRole role);
+    
+    long deleteByRole(UserRole role);
 }

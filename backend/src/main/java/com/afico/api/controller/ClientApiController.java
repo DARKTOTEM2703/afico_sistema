@@ -1,7 +1,7 @@
 package com.afico.api.controller;
 
-import com.afico.infrastructure.adapter.out.persistence.ClientRepository;
-import com.afico.infrastructure.adapter.out.persistence.entity.ClientJpaEntity;
+import com.afico.infrastructure.adapters.out.persistence.entity.Client;
+import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +30,7 @@ public class ClientApiController {
     @GetMapping
     @Operation(summary = "List all clients", description = "Get all clients in the system")
     public ResponseEntity<List<ClientResponse>> getAllClients() {
-        List<ClientJpaEntity> clients = clientRepository.findAll();
+        List<Client> clients = clientRepository.findAll();
         List<ClientResponse> response = clients.stream()
             .map(this::toClientResponse)
             .collect(Collectors.toList());
@@ -42,20 +42,8 @@ public class ClientApiController {
      */
     @GetMapping("/{id}")
     @Operation(summary = "Get client by ID", description = "Get specific client details")
-    public ResponseEntity<ClientResponse> getClientById(@PathVariable UUID id) {
+    public ResponseEntity<ClientResponse> getClientById(@PathVariable Long id) {
         return clientRepository.findById(id)
-            .map(client -> ResponseEntity.ok(toClientResponse(client)))
-            .orElse(ResponseEntity.notFound().build());
-    }
-    
-    /**
-     * Buscar cliente por email
-     */
-    @GetMapping("/email/{email}")
-    @Operation(summary = "Find client by email", description = "Search client by email address")
-    public ResponseEntity<ClientResponse> getClientByEmail(@PathVariable String email) {
-        // Buscar por fullName ya que no existe findByEmail
-        return clientRepository.findByFullName(email)
             .map(client -> ResponseEntity.ok(toClientResponse(client)))
             .orElse(ResponseEntity.notFound().build());
     }
@@ -72,34 +60,47 @@ public class ClientApiController {
     }
     
     /**
+     * Buscar cliente por código
+     */
+    @GetMapping("/code/{code}")
+    @Operation(summary = "Find client by code", description = "Search client by client code")
+    public ResponseEntity<ClientResponse> getClientByCode(@PathVariable String code) {
+        return clientRepository.findByClientCode(code)
+            .map(client -> ResponseEntity.ok(toClientResponse(client)))
+            .orElse(ResponseEntity.notFound().build());
+    }
+    
+    /**
      * Obtener estadísticas de clientes
      */
     @GetMapping("/stats")
     @Operation(summary = "Client statistics", description = "Get client statistics summary")
     public ResponseEntity<Map<String, Object>> getClientStats() {
-        List<ClientJpaEntity> allClients = clientRepository.findAll();
+        List<Client> allClients = clientRepository.findAll();
+        long activeCount = clientRepository.countByStatus("ACTIVE");
         
         Map<String, Object> stats = new HashMap<>();
         stats.put("totalClients", allClients.size());
-        stats.put("activeClients", allClients.size());
+        stats.put("activeClients", activeCount);
         stats.put("newThisMonth", 0);
         
         return ResponseEntity.ok(stats);
     }
     
     // Helper method
-    private ClientResponse toClientResponse(ClientJpaEntity client) {
+    private ClientResponse toClientResponse(Client client) {
         ClientResponse response = new ClientResponse();
         response.setId(client.getId().toString());
+        response.setClientCode(client.getClientCode());
         response.setFullName(client.getFullName());
-        response.setFirstName(""); // Not available in entity
-        response.setLastName(""); // Not available in entity
-        response.setEmail(""); // Not available in entity
+        response.setEmail(client.getEmail());
         response.setPhoneNumber(client.getPhone());
         response.setAddress(client.getAddress());
-        response.setRfc(""); // Not available in entity
-        response.setGeoLat(client.getGeoLat() != null ? client.getGeoLat().doubleValue() : null);
-        response.setGeoLng(client.getGeoLng() != null ? client.getGeoLng().doubleValue() : null);
+        response.setCity(client.getCity());
+        response.setState(client.getState());
+        response.setStatus(client.getStatus());
+        response.setGeoLat(client.getLatitude() != null ? client.getLatitude().doubleValue() : null);
+        response.setGeoLng(client.getLongitude() != null ? client.getLongitude().doubleValue() : null);
         response.setCreatedAt(client.getCreatedAt() != null ? 
             client.getCreatedAt().toString() : null);
         return response;
@@ -108,13 +109,14 @@ public class ClientApiController {
     // DTO
     public static class ClientResponse {
         private String id;
+        private String clientCode;
         private String fullName;
-        private String firstName;
-        private String lastName;
         private String email;
         private String phoneNumber;
         private String address;
-        private String rfc;
+        private String city;
+        private String state;
+        private String status;
         private Double geoLat;
         private Double geoLng;
         private String createdAt;
@@ -122,20 +124,22 @@ public class ClientApiController {
         // Getters and setters
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
+        public String getClientCode() { return clientCode; }
+        public void setClientCode(String clientCode) { this.clientCode = clientCode; }
         public String getFullName() { return fullName; }
         public void setFullName(String fullName) { this.fullName = fullName; }
-        public String getFirstName() { return firstName; }
-        public void setFirstName(String firstName) { this.firstName = firstName; }
-        public String getLastName() { return lastName; }
-        public void setLastName(String lastName) { this.lastName = lastName; }
         public String getEmail() { return email; }
         public void setEmail(String email) { this.email = email; }
         public String getPhoneNumber() { return phoneNumber; }
         public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
         public String getAddress() { return address; }
         public void setAddress(String address) { this.address = address; }
-        public String getRfc() { return rfc; }
-        public void setRfc(String rfc) { this.rfc = rfc; }
+        public String getCity() { return city; }
+        public void setCity(String city) { this.city = city; }
+        public String getState() { return state; }
+        public void setState(String state) { this.state = state; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
         public Double getGeoLat() { return geoLat; }
         public void setGeoLat(Double geoLat) { this.geoLat = geoLat; }
         public Double getGeoLng() { return geoLng; }

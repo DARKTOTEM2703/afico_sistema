@@ -222,33 +222,6 @@ public class Loan {
                 .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
     }
 
-    /**
-     * Calculates days overdue from endDate to now
-     * Returns null if loan is not past due
-     *
-     * @return Number of days overdue, or null if not overdue
-     */
-    public Integer getDaysOverdue() {
-        if (endDate == null || !"ACTIVE".equals(status)) {
-            return null;
-        }
-        LocalDate now = LocalDate.now();
-        if (now.isAfter(endDate)) {
-            return (int) java.time.temporal.ChronoUnit.DAYS.between(endDate, now);
-        }
-        return null;
-    }
-
-    /**
-     * Returns the outstanding balance (alias for getOutstandingBalance)
-     * Maintained for compatibility with service layer
-     *
-     * @return Current outstanding balance
-     */
-    public BigDecimal getBalance() {
-        return outstandingBalance != null ? outstandingBalance : BigDecimal.ZERO;
-    }
-
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

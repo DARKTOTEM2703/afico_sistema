@@ -25,12 +25,43 @@ import java.util.Map;
  * - URLs pre-firmadas
  */
 @RestController
-@RequestMapping("/api/files")
+@RequestMapping({"/api/files", "/api/v1/files"})
 @RequiredArgsConstructor
 @Slf4j
 public class FileStorageController {
 
     private final FileStorageService fileStorageService;
+    
+    /**
+     * Upload genérico de archivo (público para solicitudes)
+     * POST /api/v1/files/upload
+     */
+    @PostMapping("/upload")
+    public ResponseEntity<Map<String, String>> uploadFile(@RequestParam("file") MultipartFile file) {
+        try {
+            // Validar tamaño (max 10MB)
+            if (file.getSize() > 10 * 1024 * 1024) {
+                return ResponseEntity.badRequest()
+                        .body(Map.of("error", "Archivo demasiado grande. Máximo 10MB"));
+            }
+
+            String objectName = fileStorageService.uploadFile(file, "uploads");
+            String presignedUrl = fileStorageService.getPresignedUrl(objectName, 60 * 24 * 7); // 7 días
+
+            Map<String, String> response = new HashMap<>();
+            response.put("success", "true");
+            response.put("objectName", objectName);
+            response.put("url", presignedUrl);
+
+            log.info("File uploaded: {}", objectName);
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            log.error("Error uploading file: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("error", "Error al subir archivo: " + e.getMessage()));
+        }
+    }
 
     /**
      * Upload de imagen de perfil

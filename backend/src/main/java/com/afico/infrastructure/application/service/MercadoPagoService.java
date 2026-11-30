@@ -44,13 +44,13 @@ public class MercadoPagoService {
     private final SaveAmortizationSchedulePort saveAmortizationSchedulePort;
     private final EmailService emailService;
 
-    @Value("${mercadopago.access-token}")
+    @Value("${mercadopago.access-token:NOT_CONFIGURED}")
     private String accessToken;
 
-    @Value("${mercadopago.public-key}")
+    @Value("${mercadopago.public-key:NOT_CONFIGURED}")
     private String publicKey;
 
-    @Value("${app.frontend.url}")
+    @Value("${app.frontend.url:http://localhost:3003}")
     private String frontendUrl;
 
     @Value("${app.backend.url:http://localhost:8888}")
@@ -196,10 +196,22 @@ public class MercadoPagoService {
     private void processApprovedPayment(Long loanId, com.mercadopago.resources.payment.Payment payment) {
         try {
             BigDecimal paidAmount = new BigDecimal(payment.getTransactionAmount().toString());
-            UUID loanUuid = UUID.randomUUID(); // Temporal - en producción debe venir del external reference
+            
+            // Obtener UUID del préstamo desde external_reference
+            String externalRef = payment.getExternalReference();
+            UUID loanUuid;
+            if (externalRef != null && externalRef.startsWith("LOAN-UUID-")) {
+                loanUuid = UUID.fromString(externalRef.substring("LOAN-UUID-".length()));
+            } else if (externalRef != null && externalRef.startsWith("LOAN-")) {
+                // Compatibilidad con formato antiguo - buscar por external reference
+                loanUuid = findLoanByExternalId(loanId);
+            } else {
+                log.error("External reference inválido: {}", externalRef);
+                return;
+            }
 
             log.info("✅ Payment approved for loan {}: ${} - Payment ID: {}",
-                    loanId, paidAmount, payment.getId());
+                    loanUuid, paidAmount, payment.getId());
 
             // 1. Guardar el pago en la BD
             com.afico.domain.model.Payment domainPayment = new com.afico.domain.model.Payment();
@@ -392,8 +404,8 @@ public class MercadoPagoService {
                             .build()
                     )
                     .description("Pago de cuota préstamo AFICO #" + loanId)
-                    .externalReference("LOAN-" + loanId)
-                    .statementDescriptor("AFICO - Cuota #" + loanId)
+                    .externalReference("LOAN-UUID-" + loanId)
+                    .statementDescriptor("AFICO - Cuota #" + loanId.toString().substring(0, 8))
                     .build();
 
             // Procesar pago
@@ -419,5 +431,15 @@ public class MercadoPagoService {
             log.error("❌ Error processing payment with token for loan {}: {}", loanId, e.getMessage(), e);
             throw e;
         }
+    }
+    
+    /**
+     * Busca el UUID de un préstamo por su ID externo (para compatibilidad)
+     */
+    private UUID findLoanByExternalId(Long externalId) {
+        // Por ahora, si no hay UUID, generar uno nuevo
+        // En producción, esto debería buscar en la BD por un campo external_id
+        log.warn("findLoanByExternalId: No UUID mapping found for external ID {}, this should not happen in production", externalId);
+        return UUID.randomUUID();
     }
 }

@@ -70,10 +70,16 @@ public class SecurityConfig {
                     "/health",
                     "/health/**"
                 ).permitAll()
-                // Public authentication endpoints
+                // Public authentication endpoints (except /me which requires auth)
                 .requestMatchers(
-                    "/api/v1/auth/**"
+                    "/api/v1/auth/login",
+                    "/api/v1/auth/refresh",
+                    "/api/v1/auth/verify-magic-link",
+                    "/api/v1/auth/change-password",
+                    "/api/v1/seed/**" // Allow seeder endpoints for development
                 ).permitAll()
+                // /me requires authentication
+                .requestMatchers("/api/v1/auth/me").authenticated()
                 // Admin endpoints require ADMIN role
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 // Collector endpoints require COLLECTOR role
@@ -83,10 +89,10 @@ public class SecurityConfig {
                 // All other requests require authentication
                 .anyRequest().authenticated()
             )
-            // Add rate limiting filter first
-            .addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class)
-            // Add JWT filter before UsernamePasswordAuthenticationFilter
-            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+            // Add JWT filter FIRST to authenticate the user
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+            // Add rate limiting filter after JWT filter
+            .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

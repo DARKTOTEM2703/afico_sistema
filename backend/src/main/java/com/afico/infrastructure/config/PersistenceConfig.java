@@ -22,10 +22,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
  * - Configuration: ehcache.xml
  */
 @Configuration
-@EnableJpaRepositories(basePackages = {
-    "com.afico.infrastructure.adapter.out.persistence",
-    "com.afico.infrastructure.repository"
-})
+@EnableJpaRepositories(basePackages = "com.afico")
 @EnableTransactionManagement
 public class PersistenceConfig {
     // All configuration is in application.properties and ehcache.xml

@@ -1,9 +1,9 @@
 package com.afico.api.controller;
 
-import com.afico.domain.model.Loan;
-import com.afico.domain.service.LoanService;
-import com.afico.infrastructure.adapter.out.persistence.LoanRepository;
-import com.afico.infrastructure.adapter.out.persistence.entity.LoanJpaEntity;
+import com.afico.domain.model.User;
+import com.afico.infrastructure.adapters.out.persistence.entity.Loan;
+import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.repository.UserRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +30,7 @@ public class LoanApiController {
     private LoanRepository loanRepository;
     
     @Autowired
-    private LoanService loanService;
+    private UserRepository userRepository;
     
     /**
      * Listar todos los préstamos
@@ -38,7 +38,7 @@ public class LoanApiController {
     @GetMapping
     @Operation(summary = "List all loans", description = "Get all loans in the system")
     public ResponseEntity<List<LoanResponse>> getAllLoans() {
-        List<LoanJpaEntity> loans = loanRepository.findAll();
+        List<Loan> loans = loanRepository.findAll();
         List<LoanResponse> response = loans.stream()
             .map(this::toLoanResponse)
             .collect(Collectors.toList());
@@ -50,32 +50,19 @@ public class LoanApiController {
      */
     @GetMapping("/{id}")
     @Operation(summary = "Get loan by ID", description = "Get specific loan details")
-    public ResponseEntity<LoanResponse> getLoanById(@PathVariable UUID id) {
+    public ResponseEntity<LoanResponse> getLoanById(@PathVariable Long id) {
         return loanRepository.findById(id)
             .map(loan -> ResponseEntity.ok(toLoanResponse(loan)))
             .orElse(ResponseEntity.notFound().build());
     }
     
     /**
-     * Listar préstamos por cliente
-     */
-    @GetMapping("/client/{clientId}")
-    @Operation(summary = "List loans by client", description = "Get all loans for a specific client")
-    public ResponseEntity<List<LoanResponse>> getLoansByClient(@PathVariable UUID clientId) {
-        List<LoanJpaEntity> loans = loanRepository.findByClientId(clientId);
-        List<LoanResponse> response = loans.stream()
-            .map(this::toLoanResponse)
-            .collect(Collectors.toList());
-        return ResponseEntity.ok(response);
-    }
-    
-    /**
-     * Listar préstamos por estado
+     * Buscar préstamos por estado
      */
     @GetMapping("/status/{status}")
-    @Operation(summary = "List loans by status", description = "Get all loans with specific status")
+    @Operation(summary = "Find loans by status", description = "Filter loans by status")
     public ResponseEntity<List<LoanResponse>> getLoansByStatus(@PathVariable String status) {
-        List<LoanJpaEntity> loans = loanRepository.findByStatus(status.toUpperCase());
+        List<Loan> loans = loanRepository.findByStatus(status.toUpperCase());
         List<LoanResponse> response = loans.stream()
             .map(this::toLoanResponse)
             .collect(Collectors.toList());
@@ -83,12 +70,12 @@ public class LoanApiController {
     }
     
     /**
-     * Obtener préstamos activos
+     * Préstamos activos
      */
     @GetMapping("/active")
-    @Operation(summary = "List active loans", description = "Get all active loans")
+    @Operation(summary = "Get active loans", description = "List all active loans")
     public ResponseEntity<List<LoanResponse>> getActiveLoans() {
-        List<LoanJpaEntity> loans = loanRepository.findByStatus("ACTIVE");
+        List<Loan> loans = loanRepository.findByStatus("ACTIVE");
         List<LoanResponse> response = loans.stream()
             .map(this::toLoanResponse)
             .collect(Collectors.toList());
@@ -96,134 +83,180 @@ public class LoanApiController {
     }
     
     /**
-     * Obtener estadísticas de préstamos
+     * Préstamos vencidos
+     */
+    @GetMapping("/overdue")
+    @Operation(summary = "Get overdue loans", description = "List loans with overdue payments")
+    public ResponseEntity<List<LoanResponse>> getOverdueLoans() {
+        List<Loan> loans = loanRepository.findOverdueLoans(LocalDate.now());
+        List<LoanResponse> response = loans.stream()
+            .map(this::toLoanResponse)
+            .collect(Collectors.toList());
+        return ResponseEntity.ok(response);
+    }
+    
+    /**
+     * Estadísticas de préstamos
      */
     @GetMapping("/stats")
-    @Operation(summary = "Loan statistics", description = "Get loan statistics summary")
+    @Operation(summary = "Loan statistics", description = "Get loan statistics")
     public ResponseEntity<Map<String, Object>> getLoanStats() {
-        List<LoanJpaEntity> allLoans = loanRepository.findAll();
-        List<LoanJpaEntity> activeLoans = loanRepository.findByStatus("ACTIVE");
+        List<Loan> allLoans = loanRepository.findAll();
+        List<Loan> activeLoans = loanRepository.findByStatus("ACTIVE");
+        long overdueCount = loanRepository.countOverdueLoans();
         
-        BigDecimal totalActive = activeLoans.stream()
-            .map(LoanJpaEntity::getPrincipalAmount)
+        BigDecimal totalAmount = allLoans.stream()
+            .map(Loan::getTotalAmount)
+            .filter(Objects::nonNull)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        
+            
         BigDecimal totalBalance = activeLoans.stream()
-            .map(LoanJpaEntity::getTotalPayableAmount)
+            .map(Loan::getBalance)
+            .filter(Objects::nonNull)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        
-        // Calculate overdue loans (loans past their end date)
-        LocalDate today = LocalDate.now();
-        long overdueCount = activeLoans.stream()
-            .filter(loanEntity -> loanEntity.getEndDate() != null && loanEntity.getEndDate().isBefore(today))
-            .count();
         
         Map<String, Object> stats = new HashMap<>();
         stats.put("totalLoans", allLoans.size());
         stats.put("activeLoans", activeLoans.size());
-        stats.put("totalActiveAmount", totalActive);
-        stats.put("totalBalance", totalBalance);
-        stats.put("overdueLoans", (int) overdueCount);
-        stats.put("completedLoans", loanRepository.findByStatus("PAID").size());
+        stats.put("overdueLoans", overdueCount);
+        stats.put("totalAmountLent", totalAmount);
+        stats.put("totalOutstandingBalance", totalBalance);
         
         return ResponseEntity.ok(stats);
     }
     
     /**
-     * Dashboard summary
+     * Dashboard - Estadísticas consolidadas para el dashboard principal
      */
     @GetMapping("/dashboard")
-    @Operation(summary = "Dashboard data", description = "Get dashboard summary data")
-    public ResponseEntity<Map<String, Object>> getDashboardData() {
-        List<LoanJpaEntity> activeLoans = loanRepository.findByStatus("ACTIVE");
+    @Operation(summary = "Dashboard stats", description = "Get consolidated dashboard statistics")
+    public ResponseEntity<Map<String, Object>> getDashboardStats() {
+        List<Loan> allLoans = loanRepository.findAll();
+        List<Loan> activeLoans = loanRepository.findByStatus("ACTIVE");
+        long overdueCount = loanRepository.countOverdueLoans();
         
+        // Capital colocado (suma de montos de préstamos activos)
         BigDecimal capitalColocado = activeLoans.stream()
-            .map(LoanJpaEntity::getPrincipalAmount)
+            .map(Loan::getAmount)
+            .filter(Objects::nonNull)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
-        
+            
+        // Saldo pendiente total
         BigDecimal saldoPendiente = activeLoans.stream()
-            .map(LoanJpaEntity::getTotalPayableAmount)
+            .map(Loan::getBalance)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            
+        // Monto recuperado (pagos realizados)
+        BigDecimal montoRecuperado = activeLoans.stream()
+            .map(Loan::getPaidAmount)
+            .filter(Objects::nonNull)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
         
-        // Calculate overdue clients (moroso after 7 days past end date)
-        LocalDate morososThreshold = LocalDate.now().minusDays(7);
-        long morosityCount = activeLoans.stream()
-            .filter(loanEntity -> loanEntity.getEndDate() != null && loanEntity.getEndDate().isBefore(morososThreshold))
-            .count();
+        // Tasa de recuperación
+        BigDecimal tasaRecuperacion = BigDecimal.ZERO;
+        BigDecimal totalAmount = activeLoans.stream()
+            .map(Loan::getTotalAmount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (totalAmount.compareTo(BigDecimal.ZERO) > 0) {
+            tasaRecuperacion = montoRecuperado.multiply(new BigDecimal("100"))
+                .divide(totalAmount, 2, java.math.RoundingMode.HALF_UP);
+        }
+        
+        // Obtener cobradores activos
+        long cobradoresActivos = userRepository.countActiveUsersByRole(User.UserRole.COBRADOR);
         
         Map<String, Object> dashboard = new HashMap<>();
         dashboard.put("capitalColocado", capitalColocado);
         dashboard.put("prestamosActivos", activeLoans.size());
         dashboard.put("saldoPendiente", saldoPendiente);
-        dashboard.put("morosos", (int) morosityCount);
-        dashboard.put("tasaRecuperacion", 95.5);
+        dashboard.put("morosos", overdueCount);
+        dashboard.put("tasaRecuperacion", tasaRecuperacion);
+        dashboard.put("cobradoresActivos", cobradoresActivos);
+        dashboard.put("pagosHoy", 0); // Se puede obtener de PaymentRepository
+        dashboard.put("montoRecuperadoHoy", BigDecimal.ZERO);
         
         return ResponseEntity.ok(dashboard);
     }
     
     // Helper method
-    private LoanResponse toLoanResponse(LoanJpaEntity loan) {
+    private LoanResponse toLoanResponse(Loan loan) {
         LoanResponse response = new LoanResponse();
         response.setId(loan.getId().toString());
-        response.setClientId(loan.getClientId().toString());
-        response.setRequestedAmount(loan.getPrincipalAmount());
-        response.setApprovedAmount(loan.getPrincipalAmount());
+        response.setLoanCode(loan.getLoanCode());
+        response.setClientId(loan.getClient() != null ? loan.getClient().getId().toString() : null);
+        response.setClientName(loan.getClient() != null ? loan.getClient().getFullName() : null);
+        response.setAmount(loan.getAmount());
+        response.setTotalAmount(loan.getTotalAmount());
+        response.setBalance(loan.getBalance());
+        response.setPaidAmount(loan.getPaidAmount());
         response.setInterestRate(loan.getInterestRate());
-        response.setTerm(loan.getNumberOfInstallments());
+        response.setPaymentFrequency(loan.getPaymentFrequency());
+        response.setPaymentAmount(loan.getPaymentAmount());
+        response.setStartDate(loan.getStartDate() != null ? loan.getStartDate().toString() : null);
+        response.setDueDate(loan.getDueDate() != null ? loan.getDueDate().toString() : null);
+        response.setNextPaymentDate(loan.getNextPaymentDate() != null ? loan.getNextPaymentDate().toString() : null);
         response.setStatus(loan.getStatus());
-        response.setDisbursementDate(loan.getStartDate() != null ? 
-            loan.getStartDate().toString() : null);
-        response.setDueDate(loan.getEndDate() != null ? 
-            loan.getEndDate().toString() : null);
-        response.setBalance(loan.getTotalPayableAmount());
-        
-        // Calculate days overdue from end date
-        if (loan.getEndDate() != null && loan.getEndDate().isBefore(LocalDate.now())) {
-            long daysOverdue = ChronoUnit.DAYS.between(loan.getEndDate(), LocalDate.now());
-            response.setDaysOverdue((int) daysOverdue);
-        } else {
-            response.setDaysOverdue(0);
-        }
-        
+        response.setPaymentStatus(loan.getPaymentStatus());
+        response.setDaysOverdue(loan.getDaysOverdue() != null ? loan.getDaysOverdue() : 0);
         return response;
     }
     
     // DTO
     public static class LoanResponse {
         private String id;
+        private String loanCode;
         private String clientId;
-        private BigDecimal requestedAmount;
-        private BigDecimal approvedAmount;
-        private BigDecimal interestRate;
-        private Integer term;
-        private String status;
-        private String disbursementDate;
-        private String dueDate;
+        private String clientName;
+        private BigDecimal amount;
+        private BigDecimal totalAmount;
         private BigDecimal balance;
-        private Integer daysOverdue;
+        private BigDecimal paidAmount;
+        private BigDecimal interestRate;
+        private String paymentFrequency;
+        private BigDecimal paymentAmount;
+        private String startDate;
+        private String dueDate;
+        private String nextPaymentDate;
+        private String status;
+        private String paymentStatus;
+        private int daysOverdue;
         
         // Getters and setters
         public String getId() { return id; }
         public void setId(String id) { this.id = id; }
+        public String getLoanCode() { return loanCode; }
+        public void setLoanCode(String loanCode) { this.loanCode = loanCode; }
         public String getClientId() { return clientId; }
         public void setClientId(String clientId) { this.clientId = clientId; }
-        public BigDecimal getRequestedAmount() { return requestedAmount; }
-        public void setRequestedAmount(BigDecimal requestedAmount) { this.requestedAmount = requestedAmount; }
-        public BigDecimal getApprovedAmount() { return approvedAmount; }
-        public void setApprovedAmount(BigDecimal approvedAmount) { this.approvedAmount = approvedAmount; }
-        public BigDecimal getInterestRate() { return interestRate; }
-        public void setInterestRate(BigDecimal interestRate) { this.interestRate = interestRate; }
-        public Integer getTerm() { return term; }
-        public void setTerm(Integer term) { this.term = term; }
-        public String getStatus() { return status; }
-        public void setStatus(String status) { this.status = status; }
-        public String getDisbursementDate() { return disbursementDate; }
-        public void setDisbursementDate(String disbursementDate) { this.disbursementDate = disbursementDate; }
-        public String getDueDate() { return dueDate; }
-        public void setDueDate(String dueDate) { this.dueDate = dueDate; }
+        public String getClientName() { return clientName; }
+        public void setClientName(String clientName) { this.clientName = clientName; }
+        public BigDecimal getAmount() { return amount; }
+        public void setAmount(BigDecimal amount) { this.amount = amount; }
+        public BigDecimal getTotalAmount() { return totalAmount; }
+        public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
         public BigDecimal getBalance() { return balance; }
         public void setBalance(BigDecimal balance) { this.balance = balance; }
-        public Integer getDaysOverdue() { return daysOverdue; }
-        public void setDaysOverdue(Integer daysOverdue) { this.daysOverdue = daysOverdue; }
+        public BigDecimal getPaidAmount() { return paidAmount; }
+        public void setPaidAmount(BigDecimal paidAmount) { this.paidAmount = paidAmount; }
+        public BigDecimal getInterestRate() { return interestRate; }
+        public void setInterestRate(BigDecimal interestRate) { this.interestRate = interestRate; }
+        public String getPaymentFrequency() { return paymentFrequency; }
+        public void setPaymentFrequency(String paymentFrequency) { this.paymentFrequency = paymentFrequency; }
+        public BigDecimal getPaymentAmount() { return paymentAmount; }
+        public void setPaymentAmount(BigDecimal paymentAmount) { this.paymentAmount = paymentAmount; }
+        public String getStartDate() { return startDate; }
+        public void setStartDate(String startDate) { this.startDate = startDate; }
+        public String getDueDate() { return dueDate; }
+        public void setDueDate(String dueDate) { this.dueDate = dueDate; }
+        public String getNextPaymentDate() { return nextPaymentDate; }
+        public void setNextPaymentDate(String nextPaymentDate) { this.nextPaymentDate = nextPaymentDate; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
+        public String getPaymentStatus() { return paymentStatus; }
+        public void setPaymentStatus(String paymentStatus) { this.paymentStatus = paymentStatus; }
+        public int getDaysOverdue() { return daysOverdue; }
+        public void setDaysOverdue(int daysOverdue) { this.daysOverdue = daysOverdue; }
     }
 }

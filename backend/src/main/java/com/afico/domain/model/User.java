@@ -1,5 +1,7 @@
 package com.afico.domain.model;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -9,6 +11,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "users")
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class User {
     
     @Id
@@ -36,12 +39,15 @@ public class User {
     @Column(nullable = false)
     private UserStatus status;
     
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
     
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
     
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Column(name = "last_login")
     private LocalDateTime lastLogin;
     
@@ -49,8 +55,10 @@ public class User {
     @Column(name = "magic_link_token", unique = true, length = 36)
     private String magicLinkToken;
     
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     @Column(name = "magic_link_expires_at")
     private LocalDateTime magicLinkExpiresAt;
+
     
     // Flag para obligar cambio de contraseña en primer login
     @Column(name = "requires_password_change")

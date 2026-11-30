@@ -2,6 +2,7 @@ package com.afico.infrastructure.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -21,6 +22,7 @@ import java.util.stream.Collectors;
  * - Claims include user roles
  * - Secret key loaded from environment
  */
+@Slf4j
 @Component
 public class JwtTokenProvider {
 
@@ -38,9 +40,10 @@ public class JwtTokenProvider {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
 
-        // Extract roles from authentication
+        // Extract roles from authentication and remove ROLE_ prefix
         String roles = authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
+                .map(authority -> authority.startsWith("ROLE_") ? authority.substring(5) : authority)
                 .collect(Collectors.joining(","));
 
         return Jwts.builder()
@@ -106,19 +109,19 @@ public class JwtTokenProvider {
                     .parseSignedClaims(token);
             return true;
         } catch (MalformedJwtException ex) {
-            // Invalid JWT token
+            log.error("Invalid JWT token: {}", ex.getMessage());
             return false;
         } catch (ExpiredJwtException ex) {
-            // Expired JWT token
+            log.error("Expired JWT token: {}", ex.getMessage());
             return false;
         } catch (UnsupportedJwtException ex) {
-            // Unsupported JWT token
+            log.error("Unsupported JWT token: {}", ex.getMessage());
             return false;
         } catch (IllegalArgumentException ex) {
-            // JWT claims string is empty
+            log.error("JWT claims string is empty: {}", ex.getMessage());
             return false;
         } catch (io.jsonwebtoken.security.SignatureException ex) {
-            // Invalid JWT signature
+            log.error("Invalid JWT signature: {}", ex.getMessage());
             return false;
         }
     }

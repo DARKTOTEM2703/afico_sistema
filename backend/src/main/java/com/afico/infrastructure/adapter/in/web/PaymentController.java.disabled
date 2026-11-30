@@ -1,0 +1,177 @@
+package com.afico.infrastructure.adapter.in.web;
+
+import com.afico.infrastructure.adapter.out.persistence.entity.LoanJpaEntity;
+import com.afico.infrastructure.adapter.out.persistence.entity.PaymentJpaEntity;
+import com.afico.infrastructure.adapter.out.persistence.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.PaymentRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/v1/payments")
+@Tag(name = "Payments", description = "Endpoints para registro de pagos")
+public class PaymentController {
+
+    @Autowired
+    private PaymentRepository paymentRepository;
+
+    @Autowired
+    private LoanRepository loanRepository;
+
+    /**
+     * Registrar pago en efectivo (desde app cobrador)
+     * POST /api/v1/payments/cash
+     */
+    @PostMapping("/cash")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COBRADOR')")
+    @Transactional
+    @Operation(summary = "Registrar pago en efectivo con GPS")
+    public ResponseEntity<PaymentResponse> registerCashPayment(
+            @Valid @RequestBody CashPaymentRequest request) {
+        
+        log.info("💰 Registrando pago en efectivo: loanId={}, monto={}, cobrador={}", 
+            request.getLoanId(), request.getAmount(), request.getCollectorId());
+        
+        try {
+            // 1. Validar préstamo existe
+            UUID loanId = UUID.fromString(request.getLoanId());
+            LoanJpaEntity loan = loanRepository.findById(loanId)
+                .orElseThrow(() -> new RuntimeException("Préstamo no encontrado: " + request.getLoanId()));
+            
+            // 2. Validar monto
+            if (request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                return ResponseEntity.badRequest()
+                    .body(new PaymentResponse(false, "Monto debe ser mayor a 0", null));
+            }
+            
+            // 3. Crear pago
+            PaymentJpaEntity payment = new PaymentJpaEntity();
+            payment.setId(UUID.randomUUID());
+            payment.setLoanId(loanId);
+            payment.setAmount(request.getAmount());
+            payment.setPaymentDate(LocalDateTime.now());
+            payment.setPaymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : "CASH");
+            payment.setCollectorId(request.getCollectorId() != null ? UUID.fromString(request.getCollectorId()) : null);
+            payment.setCollectorLatitude(request.getCollectorLatitude() != null ? BigDecimal.valueOf(request.getCollectorLatitude()) : null);
+            payment.setCollectorLongitude(request.getCollectorLongitude() != null ? BigDecimal.valueOf(request.getCollectorLongitude()) : null);
+            payment.setNotes(request.getNotes());
+            payment.setStatus("COMPLETED");
+            payment.setIsSynced(true);
+            
+            // Generar número de recibo
+            String receiptNumber = "REC-" + System.currentTimeMillis();
+            payment.setExternalReferenceId(receiptNumber);
+            
+            // 4. Guardar pago
+            PaymentJpaEntity savedPayment = paymentRepository.save(payment);
+            log.info("✅ Pago guardado: id={}, recibo={}", savedPayment.getId(), receiptNumber);
+            
+            // 5. Actualizar saldo del préstamo
+            BigDecimal currentBalance = loan.getTotalPayableAmount();
+            BigDecimal newBalance = currentBalance.subtract(request.getAmount());
+            
+            if (newBalance.compareTo(BigDecimal.ZERO) <= 0) {
+                loan.setStatus("PAID");
+                loan.setTotalPayableAmount(BigDecimal.ZERO);
+                log.info("🎉 Préstamo completamente pagado: {}", loanId);
+            } else {
+                loan.setTotalPayableAmount(newBalance);
+            }
+            
+            loanRepository.save(loan);
+            
+            // 6. Respuesta exitosa
+            PaymentResponse.PaymentData data = new PaymentResponse.PaymentData();
+            data.setId(savedPayment.getId().toString());
+            data.setAmount(savedPayment.getAmount());
+            data.setReceiptNumber(receiptNumber);
+            data.setPaymentDate(savedPayment.getPaymentDate().toString());
+            data.setStatus("COMPLETED");
+            data.setRemainingBalance(newBalance.max(BigDecimal.ZERO));
+            
+            return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new PaymentResponse(true, "Pago registrado exitosamente", data));
+            
+        } catch (Exception e) {
+            log.error("❌ Error registrando pago: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new PaymentResponse(false, "Error: " + e.getMessage(), null));
+        }
+    }
+
+    /**
+     * Obtener historial de pagos de un préstamo
+     * GET /api/v1/payments/loan/{loanId}
+     */
+    @GetMapping("/loan/{loanId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'COBRADOR', 'CLIENTE')")
+    @Operation(summary = "Obtener historial de pagos de un préstamo")
+    public ResponseEntity<?> getPaymentsByLoan(@PathVariable UUID loanId) {
+        return ResponseEntity.ok(paymentRepository.findByLoanIdOrderByPaymentDateDesc(loanId));
+    }
+
+    // ==================== DTOs ====================
+    
+    @Data
+    public static class CashPaymentRequest {
+        @NotNull(message = "loanId es requerido")
+        private String loanId;
+        
+        private String installmentId;
+        
+        @NotNull(message = "amount es requerido")
+        @Positive(message = "amount debe ser positivo")
+        private BigDecimal amount;
+        
+        private String paymentMethod = "CASH";
+        
+        private String collectorId;
+        
+        private Double collectorLatitude;
+        
+        private Double collectorLongitude;
+        
+        private String notes;
+        
+        private String clientSignature;
+    }
+    
+    @Data
+    public static class PaymentResponse {
+        private boolean success;
+        private String message;
+        private PaymentData data;
+        
+        public PaymentResponse(boolean success, String message, PaymentData data) {
+            this.success = success;
+            this.message = message;
+            this.data = data;
+        }
+        
+        @Data
+        public static class PaymentData {
+            private String id;
+            private BigDecimal amount;
+            private String receiptNumber;
+            private String paymentDate;
+            private String status;
+            private BigDecimal remainingBalance;
+        }
+    }
+}

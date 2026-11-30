@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,7 +25,7 @@ import java.time.LocalDateTime;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/auth")
+@RequestMapping("/api/v1/auth")
 public class AuthController {
 
     @Autowired
@@ -195,15 +196,60 @@ public class AuthController {
     }
 
     /**
+     * Obtener información del usuario autenticado
+     * GET /api/v1/auth/me
+     */
+    @GetMapping("/me")
+    public ResponseEntity<?> getCurrentUser(org.springframework.security.core.Authentication authentication) {
+        try {
+            if (authentication == null || !authentication.isAuthenticated()) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(new MessageResponse(false, "No autenticado"));
+            }
+
+            String email = authentication.getName();
+            User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+
+            AuthResponse.UserData userData = new AuthResponse.UserData(
+                user.getId().toString(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getRole().name(),
+                user.getRequiresPasswordChange()
+            );
+
+            return ResponseEntity.ok(userData);
+
+        } catch (Exception e) {
+            log.error("Error getting current user: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new MessageResponse(false, "Error al obtener usuario: " + e.getMessage()));
+        }
+    }
+
+    /**
      * Logout - revoca el refresh token
      * POST /api/auth/logout
+     * Puede recibir un body con refreshToken o solo obtiene datos del JWT autenticado
      */
     @PostMapping("/logout")
-    public ResponseEntity<MessageResponse> logout(@Valid @RequestBody RefreshTokenRequest request) {
+    public ResponseEntity<MessageResponse> logout(
+            @Valid @RequestBody(required = false) RefreshTokenRequest request,
+            Authentication authentication) {
         try {
-            refreshTokenService.revokeToken(request.getRefreshToken());
+            // Si viene un refresh token en el body, revocarlo
+            if (request != null && request.getRefreshToken() != null) {
+                refreshTokenService.revokeToken(request.getRefreshToken());
+            } else if (authentication != null) {
+                // Si no viene body, obtener el email del JWT autenticado y revocar todos
+                String email = authentication.getName();
+                User user = userRepository.findByEmail(email)
+                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+                refreshTokenService.revokeAllUserTokens(user);
+            }
+            
             log.info("User logged out successfully");
-
             return ResponseEntity.ok(new MessageResponse(true, "Sesión cerrada exitosamente"));
 
         } catch (Exception e) {

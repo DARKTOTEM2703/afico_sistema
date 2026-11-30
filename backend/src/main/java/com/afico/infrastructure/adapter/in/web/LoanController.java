@@ -9,6 +9,7 @@ import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.port.in.RefinanceLoanUseCase;
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.domain.model.Loan;
+import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,7 +24,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.UUID;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * LoanController - REST Adapter (Input)
@@ -49,6 +51,7 @@ public class LoanController {
     private final ProcessPaymentUseCase processPaymentUseCase;
     private final RefinanceLoanUseCase refinanceLoanUseCase;
     private final LoadClientPort loadClientPort;
+    private final LoanRepository loanRepository;
 
     /**
      * Creates a new loan via REST API
@@ -119,21 +122,14 @@ public class LoanController {
      * @return ResponseEntity with status 200 (OK) if found, 404 (Not Found) otherwise
      */
     @GetMapping
-    @Operation(summary = "Listar préstamos", description = "Obtiene préstamos con filtros opcionales (clientId)")
-    public ResponseEntity<?> listLoans(@RequestParam(required = false) String clientId) {
-        if (clientId != null && !clientId.isBlank()) {
-            try {
-                UUID id = UUID.fromString(clientId);
-                return ResponseEntity.ok(loadLoanUseCase.getLoansByClientId(id).stream()
-                        .map(this::mapLoanToResponse)
-                        .toList());
-            } catch (IllegalArgumentException e) {
-                return ResponseEntity.badRequest().build();
-            }
-        }
-        return ResponseEntity.ok(loadLoanUseCase.getAllActiveLoans().stream()
-                .map(this::mapLoanToResponse)
-                .toList());
+    @Operation(summary = "Listar préstamos", description = "Obtiene préstamos activos")
+    public ResponseEntity<List<SimpleLoanResponse>> listLoans() {
+        log.debug("Fetching all active loans");
+        List<com.afico.infrastructure.adapters.out.persistence.entity.Loan> loans = loanRepository.findByStatus("ACTIVE");
+        List<SimpleLoanResponse> response = loans.stream()
+            .map(this::toSimpleLoanResponse)
+            .collect(Collectors.toList());
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{loanId}")
@@ -266,44 +262,44 @@ public class LoanController {
                 .build();
     }
 
-    /**
-     * Obtiene el calendario completo de pagos (amortization schedule)
-     * 
-     * Endpoint: GET /api/v1/loans/{loanId}/amortization-schedule
-     * 
-     * @param loanId ID del préstamo
-     * @return Lista con todos los pagos programados (verde si pagó, rojo si debe, gris si domingo)
-     */
-    @GetMapping("/{loanId}/amortization-schedule")
-    @Operation(
-        summary = "Obtener calendario de pagos",
-        description = "Devuelve el cronograma completo de amortización con estado de cada cuota"
-    )
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Schedule obtenido"),
-        @ApiResponse(responseCode = "404", description = "Préstamo no encontrado"),
-        @ApiResponse(responseCode = "500", description = "Error interno del servidor")
-    })
-    public ResponseEntity<?> getAmortizationSchedule(
-            @PathVariable String loanId) {
-        try {
-            log.info("Getting amortization schedule for loan: {}", loanId);
-
-            // TODO: Implementar llamada a AmortizationScheduleApplicationService
-            // para obtener el schedule completo del loanId
-            
-            return ResponseEntity.ok(new java.util.HashMap<String, Object>(){{
-                put("message", "Amortization schedule endpoint ready");
-                put("loanId", loanId);
-            }});
-
-        } catch (Exception e) {
-            log.error("Error getting amortization schedule: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(new java.util.HashMap<String, String>(){{
-                        put("error", e.getMessage());
-                    }});
-        }
+    private SimpleLoanResponse toSimpleLoanResponse(com.afico.infrastructure.adapters.out.persistence.entity.Loan l) {
+        SimpleLoanResponse response = new SimpleLoanResponse();
+        response.setId(l.getId().toString());
+        response.setLoanCode(l.getLoanCode());
+        response.setClientId(l.getClient() != null ? l.getClient().getId().toString() : null);
+        response.setAmount(l.getAmount() != null ? l.getAmount().doubleValue() : 0);
+        response.setInterestRate(l.getInterestRate() != null ? l.getInterestRate().doubleValue() : 0);
+        response.setTotalAmount(l.getTotalAmount() != null ? l.getTotalAmount().doubleValue() : 0);
+        response.setPaidAmount(l.getPaidAmount() != null ? l.getPaidAmount().doubleValue() : 0);
+        response.setBalance(l.getBalance() != null ? l.getBalance().doubleValue() : 0);
+        response.setPaymentFrequency(l.getPaymentFrequency());
+        response.setPaymentAmount(l.getPaymentAmount() != null ? l.getPaymentAmount().doubleValue() : 0);
+        response.setStartDate(l.getStartDate());
+        response.setDueDate(l.getDueDate());
+        response.setStatus(l.getStatus());
+        response.setPaymentStatus(l.getPaymentStatus());
+        response.setCreatedAt(l.getCreatedAt() != null ? l.getCreatedAt().toString() : null);
+        return response;
     }
 
 }
+
+@lombok.Data
+@lombok.NoArgsConstructor
+@lombok.AllArgsConstructor
+class SimpleLoanResponse {
+    private String id;
+    private String loanCode;
+    private String clientId;
+    private Double amount;
+    private Double interestRate;
+    private Double totalAmount;
+    private Double paidAmount;
+    private Double balance;
+    private String paymentFrequency;
+    private Double paymentAmount;
+    private LocalDate startDate;
+    private LocalDate dueDate;
+    private String status;
+    private String paymentStatus;
+    private String createdAt;}
