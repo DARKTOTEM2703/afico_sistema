@@ -107,7 +107,7 @@ public class FileStorageController {
      * POST /api/files/loan-document
      */
     @PostMapping("/loan-document")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<Map<String, String>> uploadLoanDocument(@RequestParam("file") MultipartFile file) {
         try {
             // Validar tipo de archivo (PDF, imagen, Word)
@@ -148,7 +148,7 @@ public class FileStorageController {
      * POST /api/files/payment-receipt
      */
     @PostMapping("/payment-receipt")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA', 'COBRADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR', 'COBRADOR')")
     public ResponseEntity<Map<String, String>> uploadPaymentReceipt(@RequestParam("file") MultipartFile file) {
         try {
             // Solo imágenes (fotos de comprobantes)
@@ -248,7 +248,7 @@ public class FileStorageController {
      * DELETE /api/files/{folder}/{filename}
      */
     @DeleteMapping("/{folder}/{filename}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<Map<String, String>> deleteFile(
             @PathVariable String folder,
             @PathVariable String filename) {

@@ -48,7 +48,7 @@ public class MercadoPagoController {
      * POST /api/v1/payments/mercadopago/create-preference
      */
     @PostMapping("/create-preference")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA', 'CLIENTE')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR', 'CLIENT')")
     public ResponseEntity<MercadoPagoPreferenceResponse> createPreference(
             @Valid @RequestBody MercadoPagoPreferenceRequest request) {
         try {
@@ -105,7 +105,7 @@ public class MercadoPagoController {
      * }
      */
     @PostMapping("/process-payment")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA', 'CLIENTE')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR', 'CLIENT')")
     public ResponseEntity<ProcessPaymentResponse> processPaymentWithToken(
             @Valid @RequestBody ProcessPaymentRequest request) {
         try {

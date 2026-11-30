@@ -5,6 +5,7 @@ import com.afico.infrastructure.security.RateLimitingFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -25,6 +26,7 @@ import java.util.List;
  */
 @Configuration
 @EnableWebSecurity
+@org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 public class SecurityConfig {
 
     @Value("${spring.web.cors.allowed-origins}")
@@ -66,7 +68,7 @@ public class SecurityConfig {
                 // Public access to health and actuator endpoints
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                 // Resto de actuator (env, metrics, caches...) solo ADMIN
-                .requestMatchers("/actuator/**").hasAuthority("ADMIN")
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
                 // Public authentication endpoints (except /me which requires auth)
                 .requestMatchers(
                     "/api/v1/auth/login",
@@ -74,12 +76,25 @@ public class SecurityConfig {
                     "/api/v1/auth/verify-magic-link",
                     "/api/v1/auth/change-password"
                 ).permitAll()
+                // Webhook de Mercado Pago: sin JWT; la firma se valida en el controlador
+                .requestMatchers(HttpMethod.POST, "/api/v1/payments/mercadopago/webhook").permitAll()
+                // Herramientas de desarrollo (además solo existen con perfil dev)
+                .requestMatchers("/api/v1/seed/**", "/api/v1/data-generator/**").hasRole("ADMIN")
+                // Usuarios: cambio de rol/estado/contraseña y listados solo ADMIN
+                .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
+                // Solicitudes de préstamo: clientes y personal
+                .requestMatchers("/api/v1/loans/applications/**").hasAnyRole("ADMIN", "GERENTE", "OPERADOR", "CLIENT")
+                // Mercado Pago (crear preferencia/pagar): el rol lo decide @PreAuthorize en el controlador
+                .requestMatchers("/api/v1/payments/mercadopago/**").authenticated()
+                // Cartera: solo personal (CLIENT sin acceso hasta tener regla de propiedad)
+                .requestMatchers("/api/v1/loans/**", "/api/v1/loans-api/**", "/api/v1/clients/**",
+                    "/api/v1/clients-api/**", "/api/v1/payments/**").hasAnyRole("ADMIN", "GERENTE", "OPERADOR", "COBRADOR")
                 // /me requires authentication
                 .requestMatchers("/api/v1/auth/me").authenticated()
                 // Admin endpoints require ADMIN role
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 // Collector endpoints require COLLECTOR role
-                .requestMatchers("/api/v1/collector/**").hasRole("COLLECTOR")
+                .requestMatchers("/api/v1/collector/**").hasRole("COBRADOR")
                 // Client endpoints require CLIENT role
                 .requestMatchers("/api/v1/client/**").hasRole("CLIENT")
                 // All other requests require authentication

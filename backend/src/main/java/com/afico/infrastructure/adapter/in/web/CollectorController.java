@@ -39,7 +39,7 @@ public class CollectorController {
      * POST /api/collectors
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<CollectorResponse> createCollector(
             @Valid @RequestBody CreateCollectorRequest request) {
         
@@ -114,7 +114,7 @@ public class CollectorController {
      * GET /api/collectors
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<List<CollectorResponse>> getAllCollectors() {
         List<User> collectors = userRepository.findByRole(User.UserRole.COBRADOR);
         List<CollectorResponse> responses = collectors.stream()
@@ -128,7 +128,7 @@ public class CollectorController {
      * GET /api/collectors/active
      */
     @GetMapping("/active")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<List<CollectorResponse>> getActiveCollectors() {
         List<User> collectors = userRepository.findActiveCollectors();
         List<CollectorResponse> responses = collectors.stream()
@@ -142,7 +142,7 @@ public class CollectorController {
      * GET /api/collectors/zone/{zone}
      */
     @GetMapping("/zone/{zone}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<List<CollectorResponse>> getCollectorsByZone(@PathVariable String zone) {
         List<User> collectors = userRepository.findCollectorsByZone(zone);
         List<CollectorResponse> responses = collectors.stream()
@@ -156,7 +156,7 @@ public class CollectorController {
      * GET /api/collectors/{id}
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<CollectorResponse> getCollectorById(@PathVariable UUID id) {
         return userRepository.findById(id)
             .map(user -> ResponseEntity.ok(CollectorResponse.fromUser(user)))
@@ -168,7 +168,7 @@ public class CollectorController {
      * POST /api/collectors/{id}/reset-password
      */
     @PostMapping("/{id}/reset-password")
-    @PreAuthorize("hasAnyRole('ADMIN', 'SECRETARIA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<MessageResponse> requestPasswordReset(@PathVariable UUID id) {
         try {
             User user = userRepository.findById(id)
