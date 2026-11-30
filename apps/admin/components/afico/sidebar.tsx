@@ -1,6 +1,7 @@
 "use client"
 
 import { LayoutGrid, Users, Wallet, MapPin, FileBarChart, LogOut, Eye } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { useAdminRole } from "@/lib/contexts/AdminRoleContext"
 import { useAuth } from "@/lib/hooks/useAuth"
 import type { UserRole } from "@/lib/types/auth.types"
@@ -26,6 +27,7 @@ const navItems: Array<{
   ]
 
 export function AficoSidebar({ activeNav, setActiveNav }: SidebarProps) {
+  const router = useRouter()
   const { role, isDemo, setDemoRole } = useAdminRole()
   const { state, logout } = useAuth()
   const user = state.user
@@ -41,41 +43,55 @@ export function AficoSidebar({ activeNav, setActiveNav }: SidebarProps) {
     .slice(0, 2)
     .toUpperCase()
 
+  const handleLogout = async () => {
+    try {
+      await logout()
+      router.push("/login")
+      router.refresh()
+    } catch (error) {
+      console.error("Logout failed:", error)
+      // Redirigir de todas formas en caso de error
+      router.push("/login")
+    }
+  }
+
   return (
-    <aside className="w-64 bg-[#0B2B48] text-white flex flex-col">
+    <aside className="w-full sm:w-64 bg-[#0B2B48] text-white flex flex-col h-auto sm:h-screen">
       {/* Logo */}
-      <div className="p-6 border-b border-white/10">
+      <div className="p-4 sm:p-6 border-b border-white/10">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-[#E6A65D] rounded-lg flex items-center justify-center">
-            <span className="text-[#0B2B48] font-bold text-xl">A</span>
+          <div className="w-8 sm:w-10 h-8 sm:h-10 bg-[#E6A65D] rounded-lg flex items-center justify-center flex-shrink-0">
+            <span className="text-[#0B2B48] font-bold text-lg sm:text-xl">A</span>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-[#E6A65D]">Afico</h1>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg sm:text-xl font-bold text-[#E6A65D]">Afico</h1>
             <p className="text-xs text-white/50">Sistema de Créditos</p>
           </div>
         </div>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 p-4 space-y-1">
-        {filteredNavItems.map((item) => (
-          <button
-            key={item.value}
-            onClick={() => setActiveNav(item.value)}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 ${activeNav === item.value
-              ? "bg-[#E6A65D] text-[#0B2B48] font-semibold shadow-lg"
-              : "text-white/80 hover:bg-white/10 hover:text-white"
-              }`}
-          >
-            <item.icon className="w-5 h-5" />
-            <span className="text-sm">{item.label}</span>
-          </button>
-        ))}
+      {/* Navigation - Horizontal on mobile, vertical on desktop */}
+      <nav className="flex-1 p-3 sm:p-4 space-y-1 overflow-x-auto sm:overflow-x-visible">
+        <div className="flex sm:flex-col gap-1 sm:space-y-1 min-w-min sm:min-w-0">
+          {filteredNavItems.map((item) => (
+            <button
+              key={item.value}
+              onClick={() => setActiveNav(item.value)}
+              className={`flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 sm:py-3 rounded-lg transition-all duration-200 whitespace-nowrap flex-shrink-0 sm:flex-shrink ${activeNav === item.value
+                ? "bg-[#E6A65D] text-[#0B2B48] font-semibold shadow-lg"
+                : "text-white/80 hover:bg-white/10 hover:text-white"
+                }`}
+            >
+              <item.icon className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
+              <span className="text-xs sm:text-sm">{item.label}</span>
+            </button>
+          ))}
+        </div>
       </nav>
 
       {/* Demo role switcher - solo cuando no hay auth */}
       {isDemo && (
-        <div className="px-4 py-2 border-t border-white/10">
+        <div className="px-3 sm:px-4 py-2 border-t border-white/10">
           <p className="text-xs text-white/50 mb-2">Modo demo</p>
           <div className="flex gap-1">
             <button
@@ -96,10 +112,10 @@ export function AficoSidebar({ activeNav, setActiveNav }: SidebarProps) {
         </div>
       )}
 
-      {/* User Section */}
-      <div className="p-4 border-t border-white/10">
+      {/* User Section - Hidden on very small screens */}
+      <div className="p-3 sm:p-4 border-t border-white/10 hidden sm:block">
         <div className="flex items-center gap-3 px-4 py-3">
-          <div className="w-9 h-9 bg-[#E6A65D]/20 rounded-full flex items-center justify-center">
+          <div className="w-9 h-9 bg-[#E6A65D]/20 rounded-full flex items-center justify-center flex-shrink-0">
             <span className="text-[#E6A65D] font-semibold text-sm">{initials}</span>
           </div>
           <div className="flex-1 min-w-0">
@@ -109,7 +125,7 @@ export function AficoSidebar({ activeNav, setActiveNav }: SidebarProps) {
         </div>
         <button
           type="button"
-          onClick={() => logout()}
+          onClick={handleLogout}
           className="w-full flex items-center gap-3 px-4 py-2 mt-2 rounded-lg text-white/60 hover:bg-white/5 hover:text-white/80 transition-colors"
         >
           <LogOut className="w-4 h-4" />
@@ -117,8 +133,20 @@ export function AficoSidebar({ activeNav, setActiveNav }: SidebarProps) {
         </button>
       </div>
 
+      {/* Mobile logout button */}
+      <div className="sm:hidden p-3 border-t border-white/10">
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-white/60 hover:bg-white/5 hover:text-white/80 transition-colors text-sm"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Cerrar Sesión</span>
+        </button>
+      </div>
+
       {/* Version */}
-      <div className="px-6 py-3 border-t border-white/10">
+      <div className="px-4 sm:px-6 py-2 sm:py-3 border-t border-white/10 hidden sm:block">
         <p className="text-xs text-white/30">v2.2.0 - {role === "SECRETARIA" ? "Secretaria" : "Enterprise"}</p>
       </div>
     </aside>

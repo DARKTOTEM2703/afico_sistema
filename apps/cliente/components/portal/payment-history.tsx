@@ -1,95 +1,27 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import type { LoanResponse } from "@/lib/types/api.types"
-import { loanService } from "@/lib/services/loan.service"
-
-interface AmortizationItem {
-  installmentNumber: number
-  dueDate: string
-  status: string
-  amountPaid: number
-  installmentAmount: number
-}
 
 export default function PaymentHistory({ loan }: { loan?: LoanResponse | null }) {
-  const [payments, setPayments] = useState<AmortizationItem[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    const fetchAmortization = async () => {
-      if (!loan?.id) {
-        setLoading(false)
-        return
-      }
-
-      try {
-        const amortization = await loanService.getAmortizationSchedule(Number(loan.id))
-        if (amortization && Array.isArray(amortization)) {
-          setPayments(amortization.slice(0, 12)) // First 12 payments
-        } else if (amortization?.installments) {
-          setPayments(amortization.installments.slice(0, 12) as any)
-        }
-      } catch (error) {
-        console.error("Error fetching amortization:", error)
-        // Fallback to calculated payments based on loan data
-        if (loan) {
-          const fallbackPayments = Array.from({ length: Math.min(12, loan.numberOfInstallments || 12) }).map((_, i) => ({
-            installmentNumber: i + 1,
-            dueDate: "",
-            status: i < (loan.paidInstallments || 0) ? "PAID" : "PENDING",
-            amountPaid: 0,
-            installmentAmount: 0
-          }))
-          setPayments(fallbackPayments)
-        }
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchAmortization()
-  }, [loan?.id])
+  // Payment grid data - 12 months
+  const months = 12
+  const payments = Array.from({ length: months }).map((_, i) => {
+    const status = i < 8 ? "paid" : i === 8 ? "missed" : "future"
+    return { id: i + 1, status, month: i + 1 }
+  })
 
   const getStatusColor = (status: string) => {
-    switch (status?.toUpperCase()) {
-      case "PAID":
+    switch (status) {
+      case "paid":
         return "bg-emerald-500"
-      case "PARTIALLY_PAID":
-        return "bg-amber-500"
-      case "OVERDUE":
+      case "missed":
         return "bg-rose-500"
-      case "PENDING":
+      case "future":
+        return "bg-neutral-200"
       default:
         return "bg-neutral-200"
     }
-  }
-
-  const getStatusFromData = (item: AmortizationItem) => {
-    if (item.status) return item.status
-    if (item.amountPaid >= item.installmentAmount) return "PAID"
-    if (item.amountPaid > 0) return "PARTIALLY_PAID"
-    const dueDate = new Date(item.dueDate)
-    if (dueDate < new Date()) return "OVERDUE"
-    return "PENDING"
-  }
-
-  if (loading) {
-    return (
-      <Card className="border border-border bg-card">
-        <CardHeader>
-          <CardTitle className="text-lg">Your Payment Calendar</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-6 gap-3 md:gap-4">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="aspect-square rounded-md bg-neutral-100 animate-pulse" />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    )
   }
 
   return (
@@ -100,16 +32,13 @@ export default function PaymentHistory({ loan }: { loan?: LoanResponse | null })
       <CardContent className="space-y-6">
         {/* Payment Grid */}
         <div className="grid grid-cols-6 gap-3 md:gap-4">
-          {payments.map((payment, index) => {
-            const status = getStatusFromData(payment)
-            return (
-              <div
-                key={payment.installmentNumber || index}
-                className={`aspect-square rounded-md ${getStatusColor(status)} transition-all hover:shadow-md cursor-pointer`}
-                title={`Cuota ${payment.installmentNumber} - ${status}${payment.dueDate ? ` - Vence: ${new Date(payment.dueDate).toLocaleDateString('es-MX')}` : ''}`}
-              />
-            )
-          })}
+          {payments.map((payment) => (
+            <div
+              key={payment.id}
+              className={`aspect-square rounded-md ${getStatusColor(payment.status)} transition-all hover:shadow-md`}
+              title={`Month ${payment.month} - ${payment.status}`}
+            />
+          ))}
         </div>
 
         {/* Legend */}
@@ -119,16 +48,12 @@ export default function PaymentHistory({ loan }: { loan?: LoanResponse | null })
             <span className="text-sm text-muted-foreground">Paid</span>
           </div>
           <div className="flex items-center gap-3">
-            <div className="h-4 w-4 rounded-sm bg-amber-500" />
-            <span className="text-sm text-muted-foreground">Partially Paid</span>
-          </div>
-          <div className="flex items-center gap-3">
             <div className="h-4 w-4 rounded-sm bg-rose-500" />
-            <span className="text-sm text-muted-foreground">Overdue</span>
+            <span className="text-sm text-muted-foreground">Missed</span>
           </div>
           <div className="flex items-center gap-3">
             <div className="h-4 w-4 rounded-sm bg-neutral-200" />
-            <span className="text-sm text-muted-foreground">Pending</span>
+            <span className="text-sm text-muted-foreground">Future</span>
           </div>
         </div>
       </CardContent>

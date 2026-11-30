@@ -9,9 +9,13 @@ export interface Client {
   name: string
   address: string
   phone?: string
-  status: "atrasado" | "al_corriente"
+  status: "atrasado" | "al_corriente" | "pagado"
   amountDue: number
   nextPaymentDate?: string
+  geoLat?: number | null
+  geoLng?: number | null
+  installmentNumber?: number
+  totalInstallments?: number
 }
 
 interface ClientCardProps {
