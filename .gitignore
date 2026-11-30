@@ -67,3 +67,4 @@ coverage/
 *.db
 *.sqlite
 .env.production
+.neon
