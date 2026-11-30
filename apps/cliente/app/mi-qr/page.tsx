@@ -121,7 +121,7 @@ export default function MiQRPage() {
         return (
             <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white flex items-center justify-center p-4">
                 <div className="bg-white rounded-lg shadow-lg p-6 max-w-md text-center">
-                    <div className="text-red-500 text-5xl mb-4">⚠️</div>
+                    <div className="text-red-500 text-5xl mb-4"></div>
                     <h2 className="text-xl font-bold text-gray-900 mb-2">Error</h2>
                     <p className="text-gray-600 mb-4">{error}</p>
                     <button
@@ -199,7 +199,7 @@ export default function MiQRPage() {
 
                 {/* Instructions */}
                 <div className="bg-blue-50 rounded-xl p-6">
-                    <h3 className="font-semibold text-blue-900 mb-3">📋 Instrucciones:</h3>
+                    <h3 className="font-semibold text-blue-900 mb-3">Instrucciones:</h3>
                     <ol className="space-y-2 text-sm text-blue-800">
                         <li className="flex">
                             <span className="font-bold mr-2">1.</span>
@@ -223,7 +223,7 @@ export default function MiQRPage() {
                 {/* Security Notice */}
                 <div className="mt-6 bg-orange-50 border border-orange-200 rounded-lg p-4">
                     <div className="flex items-start">
-                        <span className="text-2xl mr-3">🔒</span>
+                        <span className="text-2xl mr-3"></span>
                         <div>
                             <p className="font-semibold text-orange-900 mb-1">Aviso de Seguridad</p>
                             <p className="text-sm text-orange-800">

@@ -51,7 +51,7 @@ public class AmortizationScheduleApplicationService {
         //     amortizationSchedulePersistencePort.save(item);
         // }
 
-        log.info("✅ Schedule generado con {} cuotas para préstamo {}", schedule.size(), loan.getId());
+        log.info("Schedule generado con {} cuotas para préstamo {}", schedule.size(), loan.getId());
         return schedule;
     }
 
@@ -77,7 +77,7 @@ public class AmortizationScheduleApplicationService {
                 item.setStatus("PAID");
                 item.setPaymentDate(paymentDate);
                 item.setPaidAmount(amount);
-                log.info("✅ Cuota #{} marcada como pagada", item.getInstallmentNumber());
+                log.info("Cuota #{} marcada como pagada", item.getInstallmentNumber());
                 return;
             }
         }
@@ -89,7 +89,7 @@ public class AmortizationScheduleApplicationService {
                 item.setStatus("PAID");
                 item.setPaymentDate(paymentDate);
                 item.setPaidAmount(amount);
-                log.info("✅ Cuota #{} marcada como pagada (fecha aproximada)", item.getInstallmentNumber());
+                log.info("Cuota #{} marcada como pagada (fecha aproximada)", item.getInstallmentNumber());
                 return;
             }
         }

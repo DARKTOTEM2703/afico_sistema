@@ -55,10 +55,10 @@ export function MapView({
                     geolocationService
                         .sendLocationToBackend("collector-1", position)
                         .then(() => {
-                            console.log("✅ Ubicación enviada al backend:", { lat: position.latitude, lng: position.longitude })
+                            console.log("Ubicación enviada al backend:", { lat: position.latitude, lng: position.longitude })
                         })
                         .catch((err) => {
-                            console.error("❌ Error enviando ubicación:", err)
+                            console.error("Error enviando ubicación:", err)
                         })
                 }
             },

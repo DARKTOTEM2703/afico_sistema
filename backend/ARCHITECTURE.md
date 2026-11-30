@@ -2,7 +2,7 @@
 
 ## Project Summary
 
-✅ **Scaffolding Complete** - 33 Java classes + configuration files
+**Scaffolding Complete** - 33 Java classes + configuration files
 
 ```
 Afico Core Banking System

@@ -31,7 +31,7 @@ public class SeederController {
         try {
             // Limpiar cobradores existentes
             userRepository.deleteByRole(UserRole.COBRADOR);
-            log.info("🧹 Cobradores eliminados");
+            log.info("Cobradores eliminados");
 
             // Crear cobradores de prueba
             String[] cobradores = {
@@ -53,13 +53,13 @@ public class SeederController {
                 cobrador.setZone("Zona " + (char)('A' + i));
                 
                 userRepository.save(cobrador);
-                log.info("✅ Cobrador creado: {} ({})", cobradores[i], cobrador.getEmail());
+                log.info("Cobrador creado: {} ({})", cobradores[i], cobrador.getEmail());
             }
 
             return ResponseEntity.ok(new SeederResponse(true, "Datos de prueba creados exitosamente: " + cobradores.length + " cobradores"));
 
         } catch (Exception e) {
-            log.error("❌ Error al crear datos de prueba: {}", e.getMessage(), e);
+            log.error("Error al crear datos de prueba: {}", e.getMessage(), e);
             return ResponseEntity.status(500).body(new SeederResponse(false, "Error"));
         }
     }

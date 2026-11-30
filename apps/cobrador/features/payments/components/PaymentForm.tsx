@@ -55,14 +55,14 @@ interface PaymentFormProps {
  * Sistema de pago diario con link mágico para cliente
  * 
  * Features:
- * ✅ Amount input (number) - monto exacto del pago en EFECTIVO
- * ✅ Notes textarea (optional) - observaciones del cobrador
- * ✅ "Obtener Ubicación" button with GPS spinner
- * ✅ GPS capture mandatory (RF-06: Auditoría de ubicación)
- * ✅ Disabled submit button until GPS captured
- * ✅ Toast notifications for success/error
- * ✅ Full TypeScript + Zod validation
- * ✅ Server Action integration
+ * Amount input (number) - monto exacto del pago en EFECTIVO
+ * Notes textarea (optional) - observaciones del cobrador
+ * "Obtener Ubicación" button with GPS spinner
+ * GPS capture mandatory (RF-06: Auditoría de ubicación)
+ * Disabled submit button until GPS captured
+ * Toast notifications for success/error
+ * Full TypeScript + Zod validation
+ * Server Action integration
  * 
  * Security Features (RF-06 Audit):
  * - GPS coordinates captured at EXACT payment moment
@@ -152,11 +152,11 @@ export function PaymentForm({
           form.setValue('gpsLongitude', longitude);
 
           console.log(
-            `✅ GPS Captured: Lat ${latitude.toFixed(6)}, Lng ${longitude.toFixed(6)}, Accuracy: ${accuracy.toFixed(0)}m`
+            `GPS Captured: Lat ${latitude.toFixed(6)}, Lng ${longitude.toFixed(6)}, Accuracy: ${accuracy.toFixed(0)}m`
           );
 
           toast({
-            title: '✓ Ubicación Capturada',
+            title: 'Ubicación Capturada',
             description: `Precisión: ${accuracy.toFixed(0)}m - Lista para registrar pago`,
           });
 
@@ -175,7 +175,7 @@ export function PaymentForm({
           }
 
           setGpsError(errorMessage);
-          console.error('❌ GPS Error:', errorMessage);
+          console.error('GPS Error:', errorMessage);
 
           toast({
             variant: 'destructive',
@@ -231,16 +231,16 @@ export function PaymentForm({
         temporaryId: data.temporaryId,
       };
 
-      console.log('📤 Submitting payment with GPS audit trail:', paymentRequest);
+      console.log('Submitting payment with GPS audit trail:', paymentRequest);
 
       // Call payment service (Server Action)
       const result = await paymentService.processPayment(paymentRequest);
 
       if (result) {
-        console.log('✅ Payment registered successfully with GPS');
+        console.log('Payment registered successfully with GPS');
 
         toast({
-          title: '✓ Pago Registrado',
+          title: 'Pago Registrado',
           description: `$${data.amount.toFixed(2)} registrado exitosamente con auditoría GPS.`,
         });
 
@@ -254,7 +254,7 @@ export function PaymentForm({
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Error procesando pago';
-      console.error('❌ Payment Error:', errorMessage);
+      console.error('Payment Error:', errorMessage);
 
       toast({
         variant: 'destructive',
@@ -319,7 +319,7 @@ export function PaymentForm({
           {/* Payment Method Select */}
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
             <p className="text-sm text-amber-900 font-semibold flex items-center gap-2">
-              💰 <span>Método: Efectivo (CASH)</span>
+              <span>Método: Efectivo (CASH)</span>
             </p>
             <p className="text-xs text-amber-700 mt-1">
               Todos los pagos del cobrador se registran como efectivo recibido en campo.
@@ -361,14 +361,14 @@ export function PaymentForm({
               <Alert className="bg-green-50 border-green-300 border-2">
                 <CheckCircle2 className="h-5 w-5 text-green-600" />
                 <AlertTitle className="text-green-900 font-bold">
-                  ✓ Ubicación Capturada
+                  Ubicación Capturada
                 </AlertTitle>
                 <AlertDescription className="text-green-700 mt-2">
                   <div className="text-sm font-mono bg-white/50 p-2 rounded mt-1">
-                    📍 Lat: {gpsLocation.lat.toFixed(6)} | Lng: {gpsLocation.lng.toFixed(6)}
+                    Lat: {gpsLocation.lat.toFixed(6)} | Lng: {gpsLocation.lng.toFixed(6)}
                   </div>
                   <p className="text-xs mt-2">
-                    ✓ GPS disponible para auditoría de cumplimiento (RF-06)
+                    GPS disponible para auditoría de cumplimiento (RF-06)
                   </p>
                 </AlertDescription>
               </Alert>
@@ -425,7 +425,7 @@ export function PaymentForm({
             ) : gpsLocation ? (
               <>
                 <CheckCircle2 className="w-5 h-5 mr-2 text-green-600" />
-                Ubicación Capturada ✓ (Click para recapturar)
+                Ubicación Capturada (Click para recapturar)
               </>
             ) : (
               <>
@@ -458,7 +458,7 @@ export function PaymentForm({
           {/* Info Section */}
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-2">
             <p className="text-sm font-semibold text-amber-900 flex items-center gap-2">
-              💡 <span>Flujo de Pagos en Afico</span>
+              <span>Flujo de Pagos en Afico</span>
             </p>
             <ul className="text-sm text-amber-800 space-y-1 ml-4 list-disc">
               <li><strong>Tú (Cobrador):</strong> Registras pago en EFECTIVO + GPS en esta app</li>

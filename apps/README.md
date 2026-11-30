@@ -1,19 +1,19 @@
-# 📱 Apps - Afico Sistema
+# Apps - Afico Sistema
 
 Este directorio contiene las 3 aplicaciones frontend del sistema Afico.
 
-## 🗂️ Estructura
+## Estructura
 
 ```
 apps/
-├── cliente/          # 🔐 Magic Link - Cliente Web
-├── admin/            # 💻 Dashboard - Panel Administrativo
-└── cobrador/         # 📱 PWA - Aplicación Cobrador
+├── cliente/          # Magic Link - Cliente Web
+├── admin/            # Dashboard - Panel Administrativo
+└── cobrador/         # PWA - Aplicación Cobrador
 ```
 
 ---
 
-## 1️⃣ CLIENTE
+## 1⃣ CLIENTE
 
 **Tipo:** Web Responsiva (Magic Link)  
 **Stack:** Next.js 14 + TypeScript + Shadcn/ui  
@@ -21,12 +21,12 @@ apps/
 **Acceso:** `https://cliente.example.com`
 
 ### Características
-- ✅ Login con email (Magic Link)
-- ✅ Vista de préstamos activos
-- ✅ Historial de pagos
-- ✅ Solicitud de nuevo préstamo
-- ✅ Responsive (mobile + desktop)
-- ❌ No requiere PWA ni offline
+- Login con email (Magic Link)
+- Vista de préstamos activos
+- Historial de pagos
+- Solicitud de nuevo préstamo
+- Responsive (mobile + desktop)
+- No requiere PWA ni offline
 
 ### Comandos
 ```bash
@@ -39,7 +39,7 @@ npm run start
 
 ---
 
-## 2️⃣ ADMIN
+## 2⃣ ADMIN
 
 **Tipo:** Dashboard Web/Mobile Responsivo  
 **Stack:** Next.js 14 + TypeScript + Shadcn/ui  
@@ -47,13 +47,13 @@ npm run start
 **Acceso:** `https://admin.example.com`
 
 ### Características
-- ✅ Login con usuario/contraseña
-- ✅ Gestión de expedientes
-- ✅ Reportes y estadísticas
-- ✅ Configuración del sistema
-- ✅ CRUD clientes, préstamos, pagos
-- ✅ Responsive (optimizado para desktop pero funciona en mobile)
-- ❌ No requiere PWA ni offline
+- Login con usuario/contraseña
+- Gestión de expedientes
+- Reportes y estadísticas
+- Configuración del sistema
+- CRUD clientes, préstamos, pagos
+- Responsive (optimizado para desktop pero funciona en mobile)
+- No requiere PWA ni offline
 
 ### Comandos
 ```bash
@@ -66,7 +66,7 @@ npm run start
 
 ---
 
-## 3️⃣ COBRADOR
+## 3⃣ COBRADOR
 
 **Tipo:** PWA (Progressive Web App)  
 **Stack:** Next.js 14 + TypeScript + Shadcn/ui + PWA  
@@ -74,13 +74,13 @@ npm run start
 **Acceso:** `https://cobrador.example.com`
 
 ### Características
-- ✅ Login con Magic Link
-- ✅ PWA (installable)
-- ✅ Offline-first (IndexedDB + Service Worker)
-- ✅ Captura GPS en pagos (RF-06)
-- ✅ Sincronización automática
-- ✅ Rutas de cobro
-- ✅ Optimizado para mobile
+- Login con Magic Link
+- PWA (installable)
+- Offline-first (IndexedDB + Service Worker)
+- Captura GPS en pagos (RF-06)
+- Sincronización automática
+- Rutas de cobro
+- Optimizado para mobile
 
 ### Comandos
 ```bash
@@ -93,7 +93,7 @@ npm run start
 
 ---
 
-## 🔧 Desarrollo
+## Desarrollo
 
 ### Instalar todas las apps
 ```bash
@@ -122,7 +122,7 @@ cd cobrador && npm run dev
 
 ---
 
-## 📦 Dependencias Compartidas
+## Dependencias Compartidas
 
 Todas las apps usan:
 - **Next.js 14** (App Router)
@@ -133,7 +133,7 @@ Todas las apps usan:
 
 ---
 
-## 🚀 Deployment
+## Deployment
 
 ### Cliente
 ```bash
@@ -162,7 +162,7 @@ npm run start
 
 ---
 
-## 📋 TODO
+## TODO
 
 - [ ] Implementar Magic Link en cliente y cobrador (RF-07)
 - [ ] Configurar Service Worker en cobrador (CE-02)

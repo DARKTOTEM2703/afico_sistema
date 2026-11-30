@@ -164,7 +164,7 @@ class AES256GCMEncryptorTest {
     @DisplayName("Should encrypt unicode characters correctly")
     void testUnicodeEncryption() throws Exception {
         // ARRANGE
-        String unicodeText = "¡Hola! 你好 مرحبا 🔐🔒";
+        String unicodeText = "¡Hola! 你好 مرحبا ";
 
         // ACT
         String encrypted = encryptor.encrypt(unicodeText);

@@ -63,21 +63,21 @@ public class DataSeeder {
     public CommandLineRunner seedDatabase() {
         return args -> {
             if (!seedEnabled) {
-                log.info("🔒 DataSeeder deshabilitado. No se crearán usuarios iniciales.");
+                log.info("DataSeeder deshabilitado. No se crearán usuarios iniciales.");
                 return;
             }
 
-            log.info("🌱 Verificando si es necesario inicializar datos...");
+            log.info("Verificando si es necesario inicializar datos...");
 
             // Solo crear admin si NO hay ningún usuario en el sistema
             long userCount = userRepository.count();
             
             if (userCount == 0) {
-                log.warn("⚠️  No se encontraron usuarios en el sistema. Creando usuario ADMIN inicial...");
+                log.warn(" No se encontraron usuarios en el sistema. Creando usuario ADMIN inicial...");
                 createInitialAdmin();
                 createTestCobradores();
             } else {
-                log.info("✅ Sistema ya tiene {} usuario(s). No se requiere inicialización.", userCount);
+                log.info("Sistema ya tiene {} usuario(s). No se requiere inicialización.", userCount);
             }
         };
     }
@@ -104,19 +104,19 @@ public class DataSeeder {
 
             // Log con instrucciones para el desarrollador
             log.warn("═══════════════════════════════════════════════════════════");
-            log.warn("✅ Usuario ADMIN creado exitosamente");
+            log.warn("Usuario ADMIN creado exitosamente");
             log.warn("═══════════════════════════════════════════════════════════");
             log.warn("");
-            log.warn("📧 Email:    {}", initialAdminEmail);
-            log.warn("🔑 Password: *** CREDENCIALES NO LOGEADAS POR SEGURIDAD ***");
+            log.warn("Email:    {}", initialAdminEmail);
+            log.warn("Password: *** CREDENCIALES NO LOGEADAS POR SEGURIDAD ***");
             log.warn("");
-            log.warn("⚠️  IMPORTANTE - PASOS SIGUIENTES:");
+            log.warn(" IMPORTANTE - PASOS SIGUIENTES:");
             log.warn("1. Revisa el archivo .env o variables de entorno para obtener la contraseña");
             log.warn("2. El dueño DEBE cambiar su contraseña inmediatamente al primer login");
             log.warn("3. El dueño puede crear cuentas de empleados desde /admin");
             log.warn("4. Los clientes se autoregistran desde la app cliente");
             log.warn("");
-            log.warn("🔒 SEGURIDAD:");
+            log.warn("SEGURIDAD:");
             log.warn("- Elimina las credenciales de application.properties");
             log.warn("- Este script solo se ejecuta si no hay usuarios");
             log.warn("- Cambia afico.seed.enabled=false después del primer deploy");
@@ -124,7 +124,7 @@ public class DataSeeder {
             log.warn("═══════════════════════════════════════════════════════════");
 
         } catch (Exception e) {
-            log.error("❌ Error al crear usuario ADMIN inicial: {}", e.getMessage(), e);
+            log.error("Error al crear usuario ADMIN inicial: {}", e.getMessage(), e);
             throw new RuntimeException("Fallo al inicializar datos del sistema", e);
         }
     }
@@ -159,15 +159,15 @@ public class DataSeeder {
                 user.setZone(cobrador[2]);
                 
                 userRepository.save(user);
-                log.info("✅ Cobrador creado: {} ({}) - {}", cobrador[0], cobrador[1], cobrador[2]);
+                log.info("Cobrador creado: {} ({}) - {}", cobrador[0], cobrador[1], cobrador[2]);
             }
             
             log.info("═══════════════════════════════════════════════════════════");
-            log.info("✅ {} cobradores creados exitosamente", cobradores.length);
+            log.info("{} cobradores creados exitosamente", cobradores.length);
             log.info("═══════════════════════════════════════════════════════════");
 
         } catch (Exception e) {
-            log.error("❌ Error al crear cobradores de prueba: {}", e.getMessage(), e);
+            log.error("Error al crear cobradores de prueba: {}", e.getMessage(), e);
         }
     }
 
@@ -177,7 +177,7 @@ public class DataSeeder {
      * Este método se mantiene para referencia futura cuando integres las entities JPA
      */
     private void createTestClientes() {
-        log.info("ℹ️  Los clientes de prueba se pueden crear mediante:");
+        log.info("ℹ Los clientes de prueba se pueden crear mediante:");
         log.info("   1. POST /api/v1/auth/register - Auto-registro desde app cliente");
         log.info("   2. Admin Dashboard - Creación manual por administrador");
         log.info("   3. API REST con datos realistas (futuro)");
@@ -189,7 +189,7 @@ public class DataSeeder {
      * Actualmente solo se puede crear cobradores sin dependencias de mapeo
      */
     private void createTestClientesWithLoans() {
-        log.info("ℹ️  Creación de clientes con préstamos realistas - Próximamente");
+        log.info("ℹ Creación de clientes con préstamos realistas - Próximamente");
         log.info("   Esto requiere integrar las entities JPA con el modelo de dominio");
     }
 

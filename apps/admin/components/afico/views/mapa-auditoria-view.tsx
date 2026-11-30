@@ -202,7 +202,7 @@ export function MapaAuditoriaView() {
                     <div className="space-y-1 max-h-40 overflow-y-auto">
                       {collector.collectionsToday.map((collection) => (
                         <div key={collection.id} className="flex justify-between items-center text-xs bg-white rounded px-2 py-1.5">
-                          <span className="text-slate-600">{collection.paymentMethod === "cash" ? "💵 Efectivo" : "💳 Stripe"}</span>
+                          <span className="text-slate-600">{collection.paymentMethod === "cash" ? "Efectivo" : "Stripe"}</span>
                           <span className="font-semibold text-slate-900">
                             ${collection.amount.toLocaleString("es-MX")}
                           </span>

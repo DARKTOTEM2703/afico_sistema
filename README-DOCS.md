@@ -2,7 +2,7 @@
 
 Este proyecto usa [Mintlify](https://mintlify.com) para documentación interactiva y Swagger/OpenAPI para documentación de la API.
 
-## 🚀 Quick Start
+## Quick Start
 
 ### 1. Instalar Mintlify
 
@@ -24,7 +24,7 @@ El backend expone Swagger UI en:
 - **Swagger UI:** http://localhost:8888/afico-core/swagger-ui/index.html
 - **OpenAPI Spec:** http://localhost:8888/afico-core/v3/api-docs
 
-## 📁 Estructura de Documentación
+## Estructura de Documentación
 
 ```
 .
@@ -53,7 +53,7 @@ El backend expone Swagger UI en:
 └── README-DOCS.md           # Este archivo
 ```
 
-## 📝 Agregar Nueva Página
+## Agregar Nueva Página
 
 1. Crea un archivo `.mdx` en la carpeta correspondiente:
 
@@ -90,7 +90,7 @@ Tu contenido aquí...
 }
 ```
 
-## 🎨 Componentes Disponibles
+## Componentes Disponibles
 
 ### Cards
 
@@ -175,7 +175,7 @@ comando
 </Tip>
 ```
 
-## 🔧 Configuración de Swagger
+## Configuración de Swagger
 
 El backend ya tiene Swagger configurado en:
 
@@ -194,7 +194,7 @@ public OpenAPI customOpenAPI() {
 }
 ```
 
-## 🌐 Integración OpenAPI con Mintlify
+## Integración OpenAPI con Mintlify
 
 Mintlify puede generar documentación automáticamente desde OpenAPI:
 
@@ -205,7 +205,7 @@ Mintlify puede generar documentación automáticamente desde OpenAPI:
 }
 ```
 
-## 📦 Build para Producción
+## Build para Producción
 
 ```bash
 # Build estático
@@ -215,7 +215,7 @@ mintlify build
 mintlify preview
 ```
 
-## 🚀 Deploy
+## Deploy
 
 ### Opción 1: Mintlify Cloud (Recomendado)
 
@@ -232,18 +232,18 @@ mintlify build
 cp -r .mintlify/build/* /var/www/docs/
 ```
 
-## 📚 Recursos
+## Recursos
 
 - [Mintlify Docs](https://mintlify.com/docs)
 - [MDX Syntax](https://mdxjs.com/)
 - [OpenAPI Spec](https://swagger.io/specification/)
 - [Swagger UI](https://swagger.io/tools/swagger-ui/)
 
-## 🔍 Búsqueda
+## Búsqueda
 
 Mintlify incluye búsqueda integrada. No requiere configuración adicional.
 
-## 🎨 Personalización
+## Personalización
 
 Edita `mint.json` para personalizar:
 
@@ -254,7 +254,7 @@ Edita `mint.json` para personalizar:
 - Enlaces externos
 - Redes sociales
 
-## 📊 Analytics
+## Analytics
 
 Agrega analytics en `mint.json`:
 
@@ -268,7 +268,7 @@ Agrega analytics en `mint.json`:
 }
 ```
 
-## 🤝 Contribuir
+## Contribuir
 
 1. Fork el repositorio
 2. Crea una rama (`git checkout -b feature/docs-improvement`)
@@ -276,6 +276,6 @@ Agrega analytics en `mint.json`:
 4. Push a la rama (`git push origin feature/docs-improvement`)
 5. Abre un Pull Request
 
-## 📄 Licencia
+## Licencia
 
 Apache 2.0

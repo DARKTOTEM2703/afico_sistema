@@ -291,7 +291,7 @@ export default function SolicitarPrestamo() {
                                     <MapPin className="h-12 w-12 mx-auto mb-4 text-blue-600" />
                                     {formData.geoLat ? (
                                         <>
-                                            <p className="font-medium text-green-700 mb-2">✓ Ubicación capturada</p>
+                                            <p className="font-medium text-green-700 mb-2">Ubicación capturada</p>
                                             <p className="text-sm text-gray-600">
                                                 Lat: {formData.geoLat.toFixed(6)}, Lng: {formData.geoLng?.toFixed(6)}
                                             </p>
@@ -330,7 +330,7 @@ export default function SolicitarPrestamo() {
                                         onChange={handleFileChange("ineFrontFile")}
                                     />
                                     {formData.ineFrontFile && (
-                                        <p className="text-sm text-green-600">✓ {formData.ineFrontFile.name}</p>
+                                        <p className="text-sm text-green-600">{formData.ineFrontFile.name}</p>
                                     )}
                                 </div>
                                 <div className="space-y-2">
@@ -342,7 +342,7 @@ export default function SolicitarPrestamo() {
                                         onChange={handleFileChange("ineBackFile")}
                                     />
                                     {formData.ineBackFile && (
-                                        <p className="text-sm text-green-600">✓ {formData.ineBackFile.name}</p>
+                                        <p className="text-sm text-green-600">{formData.ineBackFile.name}</p>
                                     )}
                                 </div>
                                 <div className="space-y-2">
@@ -354,7 +354,7 @@ export default function SolicitarPrestamo() {
                                         onChange={handleFileChange("shopPhotoFile")}
                                     />
                                     {formData.shopPhotoFile && (
-                                        <p className="text-sm text-green-600">✓ {formData.shopPhotoFile.name}</p>
+                                        <p className="text-sm text-green-600">{formData.shopPhotoFile.name}</p>
                                     )}
                                 </div>
                                 <div className="space-y-2">
@@ -366,7 +366,7 @@ export default function SolicitarPrestamo() {
                                         onChange={handleFileChange("proofOfAddressFile")}
                                     />
                                     {formData.proofOfAddressFile && (
-                                        <p className="text-sm text-green-600">✓ {formData.proofOfAddressFile.name}</p>
+                                        <p className="text-sm text-green-600">{formData.proofOfAddressFile.name}</p>
                                     )}
                                 </div>
                             </>

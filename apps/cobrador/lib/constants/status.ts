@@ -6,37 +6,37 @@
 export const STATUS_COLORS = {
   PAID: {
     color: 'GREEN',
-    emoji: '🟢',
+    emoji: '',
     label: 'Pagado',
     className: 'bg-green-100 text-green-800 border-green-200',
   },
   OVERDUE: {
     color: 'RED',
-    emoji: '🔴',
+    emoji: '',
     label: 'Mora',
     className: 'bg-red-100 text-red-800 border-red-200',
   },
   CURRENT: {
     color: 'BLUE',
-    emoji: '🔵',
+    emoji: '',
     label: 'Día Actual',
     className: 'bg-blue-100 text-blue-800 border-blue-200',
   },
   PARTIAL: {
     color: 'YELLOW',
-    emoji: '🟡',
+    emoji: '',
     label: 'Pago Parcial',
     className: 'bg-yellow-100 text-yellow-800 border-yellow-200',
   },
   PENDING: {
     color: 'WHITE',
-    emoji: '⚪',
+    emoji: '',
     label: 'Pendiente',
     className: 'bg-gray-50 text-gray-600 border-gray-200',
   },
   HOLIDAY: {
     color: 'STRIKETHROUGH',
-    emoji: '❌',
+    emoji: '',
     label: 'Inhábil',
     className: 'bg-gray-100 text-gray-400 line-through border-gray-200',
   },

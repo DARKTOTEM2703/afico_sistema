@@ -29,8 +29,8 @@ public class EmailService {
                                          String temporaryPassword, String magicLinkToken) {
         try {
             if (mailSender == null) {
-                log.warn("⚠️ EmailService no configurado. Saltando envío.");
-                log.info("📧 [SIMULADO] Email a: {}", email);
+                log.warn("EmailService no configurado. Saltando envío.");
+                log.info("[SIMULADO] Email a: {}", email);
                 log.info("   - Nombre: {}", fullName);
                 log.debug("   - Contraseña temporal generada");
                 log.debug("   - Magic Link token generado");
@@ -51,10 +51,10 @@ public class EmailService {
             helper.setText(htmlContent, true); // true para HTML
             
             mailSender.send(message);
-            log.info("✅ Email de bienvenida enviado a: {}", email);
+            log.info("Email de bienvenida enviado a: {}", email);
             
         } catch (Exception e) {
-            log.error("❌ Error enviando email de bienvenida: {}", e.getMessage(), e);
+            log.error("Error enviando email de bienvenida: {}", e.getMessage(), e);
         }
     }
     
@@ -64,8 +64,8 @@ public class EmailService {
     public void sendPasswordResetEmail(String email, String fullName, String magicLinkToken) {
         try {
             if (mailSender == null) {
-                log.warn("⚠️ EmailService no configurado. Saltando envío.");
-                log.info("📧 [SIMULADO] Email de recuperación a: {}", email);
+                log.warn("EmailService no configurado. Saltando envío.");
+                log.info("[SIMULADO] Email de recuperación a: {}", email);
                 log.debug("   - Magic Link token generado");
                 // NO loguear credenciales por seguridad
                 return;
@@ -83,10 +83,10 @@ public class EmailService {
             helper.setText(htmlContent, true);
             
             mailSender.send(message);
-            log.info("✅ Email de recuperación enviado a: {}", email);
+            log.info("Email de recuperación enviado a: {}", email);
             
         } catch (Exception e) {
-            log.error("❌ Error enviando email de recuperación: {}", e.getMessage(), e);
+            log.error("Error enviando email de recuperación: {}", e.getMessage(), e);
         }
     }
     
@@ -121,19 +121,19 @@ public class EmailService {
                         <p>Tu cuenta de cobrador ha sido creada en el sistema Afico. Aquí están tus datos de acceso:</p>
                         
                         <div class="alert">
-                            <p><strong>📧 Email:</strong> <code>%s</code></p>
-                            <p><strong>🔐 Contraseña temporal:</strong> <code>%s</code></p>
+                            <p><strong>Email:</strong> <code>%s</code></p>
+                            <p><strong>Contraseña temporal:</strong> <code>%s</code></p>
                         </div>
                         
-                        <p><strong style="color: #d32f2f;">⚠️ Importante por seguridad:</strong></p>
+                        <p><strong style="color: #d32f2f;">Importante por seguridad:</strong></p>
                         <ul>
-                            <li>✓ Guarda tu contraseña en un lugar seguro</li>
-                            <li>✓ NO la compartas por WhatsApp, email o mensajes</li>
-                            <li>✓ Cambia tu contraseña en el primer login</li>
-                            <li>✓ El magic link expira en 24 horas</li>
+                            <li>Guarda tu contraseña en un lugar seguro</li>
+                            <li>NO la compartas por WhatsApp, email o mensajes</li>
+                            <li>Cambia tu contraseña en el primer login</li>
+                            <li>El magic link expira en 24 horas</li>
                         </ul>
                         
-                        <p style="margin-top: 30px;"><strong>🔗 Acceso rápido (Magic Link):</strong></p>
+                        <p style="margin-top: 30px;"><strong>Acceso rápido (Magic Link):</strong></p>
                         <p>Haz clic en el botón de abajo para acceder sin ingresar contraseña:</p>
                         
                         <center>
@@ -211,8 +211,8 @@ public class EmailService {
                                        double amount, double balance, String paymentCode) {
         try {
             if (mailSender == null) {
-                log.warn("⚠️ EmailService no configurado. Saltando envío.");
-                log.info("📧 [SIMULADO] Email de pago a: {}", email);
+                log.warn("EmailService no configurado. Saltando envío.");
+                log.info("[SIMULADO] Email de pago a: {}", email);
                 log.info("   - Monto: ${}", amount);
                 log.info("   - Saldo: ${}", balance);
                 log.info("   - Código: {}", paymentCode);
@@ -226,14 +226,14 @@ public class EmailService {
             
             helper.setFrom(fromEmail);
             helper.setTo(email);
-            helper.setSubject("✅ Pago Registrado - Afico");
+            helper.setSubject("Pago Registrado - Afico");
             helper.setText(htmlContent, true);
             
             mailSender.send(message);
-            log.info("✅ Email de confirmación enviado a: {}", email);
+            log.info("Email de confirmación enviado a: {}", email);
             
         } catch (Exception e) {
-            log.error("❌ Error enviando email de confirmación: {}", e.getMessage(), e);
+            log.error("Error enviando email de confirmación: {}", e.getMessage(), e);
         }
     }
     
@@ -263,7 +263,7 @@ public class EmailService {
             <body>
                 <div class="container">
                     <div class="header">
-                        <div class="check-icon">✅</div>
+                        <div class="check-icon"></div>
                         <h1>¡Pago Registrado!</h1>
                         <p>Tu pago ha sido procesado correctamente</p>
                     </div>
@@ -274,17 +274,17 @@ public class EmailService {
                         <p>Confirmamos que hemos recibido tu pago. Aquí están los detalles:</p>
                         
                         <div class="payment-box">
-                            <p><strong>💰 Monto Pagado:</strong></p>
+                            <p><strong>Monto Pagado:</strong></p>
                             <div class="amount">$%.2f</div>
                             
-                            <p><strong>📊 Saldo Restante:</strong></p>
+                            <p><strong>Saldo Restante:</strong></p>
                             <div class="balance">$%.2f</div>
                             
-                            <p><strong>🔖 Código de Pago:</strong></p>
+                            <p><strong>Código de Pago:</strong></p>
                             <div class="code">%s</div>
                             
                             <p style="color: #64748b; font-size: 14px; margin-top: 15px;">
-                                📅 Fecha: %s
+                                Fecha: %s
                             </p>
                         </div>
                         

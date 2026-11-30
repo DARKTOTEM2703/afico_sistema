@@ -5,7 +5,7 @@ set -e
 # Script para actualizar credenciales débiles con valores seguros
 # =============================================================================
 
-echo "🔐 AFICO - Actualización de Credenciales de Seguridad"
+echo "AFICO - Actualización de Credenciales de Seguridad"
 echo "======================================================"
 echo ""
 
@@ -22,7 +22,7 @@ if [ ! -f "docker-compose.yml" ]; then
 fi
 
 # Generar credenciales seguras
-echo "📝 Generando credenciales seguras..."
+echo "Generando credenciales seguras..."
 JWT_SECRET=$(openssl rand -base64 48)
 ADMIN_PASSWORD=$(openssl rand -base64 32)
 DB_PASSWORD=$(openssl rand -base64 24)
@@ -31,16 +31,16 @@ MINIO_ACCESS_KEY=$(openssl rand -hex 16)
 MINIO_SECRET_KEY=$(openssl rand -hex 32)
 PGADMIN_PASSWORD=$(openssl rand -base64 16)
 
-echo -e "${GREEN}✅ Credenciales generadas${NC}"
+echo -e "${GREEN}Credenciales generadas${NC}"
 echo ""
 
 # ============================================================================
 # Actualizar .env principal (Docker Compose)
 # ============================================================================
-echo "📄 Actualizando .env principal (Docker Compose)..."
+echo "Actualizando .env principal (Docker Compose)..."
 
 if [ ! -f ".env" ]; then
-    echo -e "${YELLOW}⚠️  Archivo .env no existe, creando desde .env.example...${NC}"
+    echo -e "${YELLOW} Archivo .env no existe, creando desde .env.example...${NC}"
     cp .env.example .env
 fi
 
@@ -54,15 +54,15 @@ sed -i "s|^MINIO_ROOT_PASSWORD=.*|MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY}|" .env
 # Actualizar pgAdmin password
 sed -i "s|^PGADMIN_DEFAULT_PASSWORD=.*|PGADMIN_DEFAULT_PASSWORD=${PGADMIN_PASSWORD}|" .env
 
-echo -e "${GREEN}✅ .env actualizado${NC}"
+echo -e "${GREEN}.env actualizado${NC}"
 
 # ============================================================================
 # Actualizar backend/.env (Spring Boot)
 # ============================================================================
-echo "📄 Actualizando backend/.env (Spring Boot)..."
+echo "Actualizando backend/.env (Spring Boot)..."
 
 if [ ! -f "backend/.env" ]; then
-    echo -e "${YELLOW}⚠️  Archivo backend/.env no existe, creando desde backend/.env.example...${NC}"
+    echo -e "${YELLOW} Archivo backend/.env no existe, creando desde backend/.env.example...${NC}"
     cp backend/.env.example backend/.env
 fi
 
@@ -82,7 +82,7 @@ sed -i "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=${REDIS_PASSWORD}|" backend/.env
 sed -i "s|^MINIO_ACCESS_KEY=.*|MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}|" backend/.env
 sed -i "s|^MINIO_SECRET_KEY=.*|MINIO_SECRET_KEY=${MINIO_SECRET_KEY}|" backend/.env
 
-echo -e "${GREEN}✅ backend/.env actualizado${NC}"
+echo -e "${GREEN}backend/.env actualizado${NC}"
 echo ""
 
 # ============================================================================
@@ -95,9 +95,9 @@ cat > "$CREDENTIALS_FILE" << EOF
 ║                                                                        ║
 ║               AFICO - CREDENCIALES SEGURAS GENERADAS                  ║
 ║                                                                        ║
-║  ⚠️  IMPORTANTE: Guarda este archivo en un lugar seguro               ║
-║  ⚠️  NO lo subas a Git o lo compartas públicamente                    ║
-║  ⚠️  Elimínalo después de guardar las credenciales                    ║
+║   IMPORTANTE: Guarda este archivo en un lugar seguro               ║
+║   NO lo subas a Git o lo compartas públicamente                    ║
+║   Elimínalo después de guardar las credenciales                    ║
 ║                                                                        ║
 ╚════════════════════════════════════════════════════════════════════════╝
 
@@ -143,7 +143,7 @@ pgAdmin:
 Email: admin@example.com
 Contraseña temporal: ${ADMIN_PASSWORD}
 
-⚠️  IMPORTANTE: El administrador DEBE cambiar su contraseña después del
+ IMPORTANTE: El administrador DEBE cambiar su contraseña después del
    primer login por seguridad.
 
 ══════════════════════════════════════════════════════════════════════════
@@ -173,25 +173,25 @@ EOF
 
 chmod 600 "$CREDENTIALS_FILE"
 
-echo -e "${GREEN}✅ Credenciales guardadas en: ${CREDENTIALS_FILE}${NC}"
+echo -e "${GREEN}Credenciales guardadas en: ${CREDENTIALS_FILE}${NC}"
 echo ""
 echo "╔════════════════════════════════════════════════════════════════════════╗"
 echo "║                                                                        ║"
-echo "║                    ✅ ACTUALIZACIÓN COMPLETADA                        ║"
+echo "║                    ACTUALIZACIÓN COMPLETADA                        ║"
 echo "║                                                                        ║"
 echo "╚════════════════════════════════════════════════════════════════════════╝"
 echo ""
-echo "📋 Próximos pasos:"
+echo "Próximos pasos:"
 echo ""
-echo "1️⃣  Revisa las credenciales en: ${CREDENTIALS_FILE}"
-echo "2️⃣  Reinicia los servicios Docker:"
+echo "1⃣  Revisa las credenciales en: ${CREDENTIALS_FILE}"
+echo "2⃣  Reinicia los servicios Docker:"
 echo "    ${YELLOW}docker-compose down && docker-compose up -d${NC}"
-echo "3️⃣  Reinicia el backend:"
+echo "3⃣  Reinicia el backend:"
 echo "    ${YELLOW}cd backend && ./start-backend.sh${NC}"
-echo "4️⃣  Guarda las credenciales en un lugar seguro"
-echo "5️⃣  Elimina el archivo de credenciales:"
+echo "4⃣  Guarda las credenciales en un lugar seguro"
+echo "5⃣  Elimina el archivo de credenciales:"
 echo "    ${YELLOW}rm ${CREDENTIALS_FILE}${NC}"
 echo ""
-echo -e "${YELLOW}⚠️  IMPORTANTE:${NC} El primer administrador DEBE cambiar su contraseña"
+echo -e "${YELLOW} IMPORTANTE:${NC} El primer administrador DEBE cambiar su contraseña"
 echo "   después del primer login."
 echo ""

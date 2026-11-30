@@ -37,7 +37,7 @@ public class DataGeneratorController {
         try {
             // Limpiar cobradores anteriores
             userRepository.deleteByRole(UserRole.COBRADOR);
-            log.info("✅ Cobradores anteriores eliminados");
+            log.info("Cobradores anteriores eliminados");
 
             // Crear nuevos cobradores realistas
             String[][] cobradores = {
@@ -64,7 +64,7 @@ public class DataGeneratorController {
 
                 userRepository.save(user);
                 createdCount++;
-                log.info("✅ Cobrador creado: {} ({}) - {}", cobrador[0], cobrador[1], cobrador[2]);
+                log.info("Cobrador creado: {} ({}) - {}", cobrador[0], cobrador[1], cobrador[2]);
             }
 
             Map<String, Object> response = new HashMap<>();
@@ -74,13 +74,13 @@ public class DataGeneratorController {
             response.put("totalCobradores", userRepository.countActiveUsersByRole(UserRole.COBRADOR));
 
             log.info("═══════════════════════════════════════════════════════════");
-            log.info("✅ {} cobradores realistas creados", createdCount);
+            log.info("{} cobradores realistas creados", createdCount);
             log.info("═══════════════════════════════════════════════════════════");
 
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            log.error("❌ Error creando cobradores realistas: {}", e.getMessage(), e);
+            log.error("Error creando cobradores realistas: {}", e.getMessage(), e);
             Map<String, Object> error = new HashMap<>();
             error.put("success", false);
             error.put("message", "Error");
@@ -123,7 +123,7 @@ public class DataGeneratorController {
             response.put("message", "Todos los cobradores han sido eliminados");
             response.put("cobradoresEliminados", deletedCount);
 
-            log.warn("⚠️  Se eliminaron {} cobradores", deletedCount);
+            log.warn(" Se eliminaron {} cobradores", deletedCount);
 
             return ResponseEntity.ok(response);
 

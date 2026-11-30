@@ -284,7 +284,7 @@ export function OfflinePaymentForm({
 
                     {/* Payment Method - CASH ONLY (RF-08: Online payments via Magic Link) */}
                     <div className="space-y-2 bg-blue-50 border border-blue-200 rounded-lg p-3">
-                        <Label className="text-blue-900 font-semibold">💵 Método de Pago</Label>
+                        <Label className="text-blue-900 font-semibold">Método de Pago</Label>
                         <div className="flex items-center gap-2 py-2">
                             <input
                                 type="radio"
@@ -299,7 +299,7 @@ export function OfflinePaymentForm({
                             </label>
                         </div>
                         <p className="text-xs text-blue-700">
-                            ℹ️ Los clientes pueden pagar online (Mercado Pago, Stripe, OXXO) mediante el Magic Link enviado por WhatsApp
+                            ℹLos clientes pueden pagar online (Mercado Pago, Stripe, OXXO) mediante el Magic Link enviado por WhatsApp
                         </p>
                     </div>
 

@@ -210,7 +210,7 @@ public class MercadoPagoService {
                 return;
             }
 
-            log.info("✅ Payment approved for loan {}: ${} - Payment ID: {}",
+            log.info("Payment approved for loan {}: ${} - Payment ID: {}",
                     loanUuid, paidAmount, payment.getId());
 
             // 1. Guardar el pago en la BD
@@ -281,7 +281,7 @@ public class MercadoPagoService {
      */
     @Transactional
     private void processRejectedPayment(Long loanId, com.mercadopago.resources.payment.Payment payment) {
-        log.warn("❌ Payment rejected for loan {}: Reason: {}",
+        log.warn("Payment rejected for loan {}: Reason: {}",
                 loanId, payment.getStatusDetail());
 
         try {
@@ -342,7 +342,7 @@ public class MercadoPagoService {
      * Procesa un reembolso
      */
     private void processRefundedPayment(Long loanId, com.mercadopago.resources.payment.Payment payment) {
-        log.info("💰 Payment refunded for loan {}: Amount: ${}",
+        log.info("Payment refunded for loan {}: Amount: ${}",
                 loanId, payment.getTransactionAmount());
 
         // TODO: Revertir el pago en el sistema
@@ -412,7 +412,7 @@ public class MercadoPagoService {
             PaymentClient client = new PaymentClient();
             Payment payment = client.create(paymentRequest);
 
-            log.info("✅ Payment processed: Status={}, PaymentID={}, Loan={}, Amount=${}",
+            log.info("Payment processed: Status={}, PaymentID={}, Loan={}, Amount=${}",
                     payment.getStatus(), payment.getId(), loanId, amount);
             log.debug("Cardholder name (de-identified): {}", cardholderName != null ? cardholderName.substring(0, 1) + "***" : "N/A");
 
@@ -428,7 +428,7 @@ public class MercadoPagoService {
             return payment;
 
         } catch (MPException | MPApiException e) {
-            log.error("❌ Error processing payment with token for loan {}: {}", loanId, e.getMessage(), e);
+            log.error("Error processing payment with token for loan {}: {}", loanId, e.getMessage(), e);
             throw e;
         }
     }

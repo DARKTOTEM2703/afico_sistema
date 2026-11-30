@@ -49,7 +49,7 @@ export const envConfig: EnvConfig = {
 
 // Debug logging in development
 if (envConfig.isDevelopment) {
-    console.log('🔍 [DEBUG] Environment Configuration', {
+    console.log('[DEBUG] Environment Configuration', {
         apiUrl: envConfig.apiUrl,
         wsUrl: envConfig.wsUrl,
         env: process.env.NODE_ENV,

@@ -73,7 +73,7 @@ public class CollectorController {
             
             User savedCollector = userRepository.save(collector);
             
-            log.info("✅ Cobrador creado: {} ({})", savedCollector.getFullName(), savedCollector.getEmail());
+            log.info("Cobrador creado: {} ({})", savedCollector.getFullName(), savedCollector.getEmail());
             
             // 5. Enviar email con credenciales y magic link
             try {
@@ -83,9 +83,9 @@ public class CollectorController {
                     temporaryPassword,
                     magicLinkToken
                 );
-                log.info("📧 Email enviado a {}", savedCollector.getEmail());
+                log.info("Email enviado a {}", savedCollector.getEmail());
             } catch (Exception e) {
-                log.error("❌ Error enviando email: {}", e.getMessage());
+                log.error("Error enviando email: {}", e.getMessage());
                 // No fallar la creación si el email falla
             }
             
@@ -105,7 +105,7 @@ public class CollectorController {
                     )));
             
         } catch (Exception e) {
-            log.error("❌ Error creando cobrador: {}", e.getMessage(), e);
+            log.error("Error creando cobrador: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new CollectorResponse(false, "Error al crear cobrador", null));
         }
@@ -187,9 +187,9 @@ public class CollectorController {
             // Enviar email con nuevo link
             try {
                 emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), magicLinkToken);
-                log.info("✅ Email de recuperación enviado a {}", user.getEmail());
+                log.info("Email de recuperación enviado a {}", user.getEmail());
             } catch (Exception e) {
-                log.error("❌ Error enviando email de recuperación: {}", e.getMessage());
+                log.error("Error enviando email de recuperación: {}", e.getMessage());
             }
             
             return ResponseEntity.ok(new MessageResponse(true, 
@@ -198,7 +198,7 @@ public class CollectorController {
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
-            log.error("❌ Error en recuperación: {}", e.getMessage());
+            log.error("Error en recuperación: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new MessageResponse(false, "No se pudo procesar la recuperación"));
         }

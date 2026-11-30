@@ -242,22 +242,18 @@ export default function PaymentsPage() {
                                                 {payment.qrValidated ? (
                                                     <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                                                         <CheckCircle className="w-3 h-3 mr-1" />
-                                                        QR ✓
-                                                    </span>
+                                                        QR                                                     </span>
                                                 ) : (
                                                     <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                                        QR ✗
-                                                    </span>
+                                                        QR                                                     </span>
                                                 )}
                                                 {payment.gpsValidated ? (
                                                     <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
                                                         <MapPin className="w-3 h-3 mr-1" />
-                                                        GPS ✓
-                                                    </span>
+                                                        GPS                                                     </span>
                                                 ) : (
                                                     <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                                        GPS ✗
-                                                    </span>
+                                                        GPS                                                     </span>
                                                 )}
                                             </div>
                                             {payment.gpsValidated && (

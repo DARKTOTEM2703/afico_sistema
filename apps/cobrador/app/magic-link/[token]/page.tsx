@@ -88,18 +88,18 @@ export default function MagicLinkPage({ params }: { params: { token: string } })
             const data = await response.json()
 
             if (response.ok) {
-                setMessage({ type: "success", text: "✅ Contraseña cambiada exitosamente" })
+                setMessage({ type: "success", text: "Contraseña cambiada exitosamente" })
                 // Redirigir al login después de 2 segundos
                 setTimeout(() => {
                     router.push("/login")
                 }, 2000)
             } else {
-                setMessage({ type: "error", text: `❌ ${data.message || "Error al cambiar contraseña"}` })
+                setMessage({ type: "error", text: `${data.message || "Error al cambiar contraseña"}` })
             }
         } catch (err) {
             setMessage({
                 type: "error",
-                text: `❌ ${err instanceof Error ? err.message : "Error desconocido"}`,
+                text: `${err instanceof Error ? err.message : "Error desconocido"}`,
             })
         } finally {
             setLoading(false)
@@ -213,7 +213,7 @@ export default function MagicLinkPage({ params }: { params: { token: string } })
 
                         <div className="bg-blue-50 border border-blue-200 rounded p-3">
                             <p className="text-xs text-blue-700">
-                                <strong>💡 Requisitos:</strong> Mínimo 8 caracteres, incluye mayúsculas, minúsculas y números para mayor seguridad
+                                <strong>Requisitos:</strong> Mínimo 8 caracteres, incluye mayúsculas, minúsculas y números para mayor seguridad
                             </p>
                         </div>
 
@@ -248,9 +248,9 @@ export default function MagicLinkPage({ params }: { params: { token: string } })
                         <strong>Posibles causas:</strong>
                     </p>
                     <ul className="text-sm text-gray-600 space-y-1">
-                        <li>✗ El enlace ha expirado (válido por 24 horas)</li>
-                        <li>✗ El enlace ya fue utilizado</li>
-                        <li>✗ Hubo un error al generar el enlace</li>
+                        <li>El enlace ha expirado (válido por 24 horas)</li>
+                        <li>El enlace ya fue utilizado</li>
+                        <li>Hubo un error al generar el enlace</li>
                     </ul>
                 </div>
 

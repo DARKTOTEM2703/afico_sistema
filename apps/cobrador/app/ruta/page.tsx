@@ -137,7 +137,7 @@ export default function RutaPage() {
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold">Hola, {localStorage.getItem('userName') || 'Cobrador'}</h1>
           <button className="p-2 rounded-full bg-white/10">
-            <span className="text-2xl">🔔</span>
+            <span className="text-2xl"></span>
           </button>
         </div>
         
@@ -190,7 +190,7 @@ export default function RutaPage() {
                   <span>{client.address}</span>
                 </div>
                 <div className="flex items-center text-sm text-gray-600">
-                  <span className="mr-1">📞</span>
+                  <span className="mr-1"></span>
                   <a href={`tel:${client.phone}`} className="text-blue-600 hover:underline">
                     {client.phone}
                   </a>
@@ -257,7 +257,7 @@ export default function RutaPage() {
                 }}
                 className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
               >
-                📷 Escanear QR del Cliente
+                Escanear QR del Cliente
               </button>
               
               <button
@@ -269,7 +269,7 @@ export default function RutaPage() {
             </div>
             
             <div className="mt-4 p-3 bg-blue-50 rounded-lg text-xs text-blue-800">
-              💡 <strong>Instrucciones:</strong><br/>
+              <strong>Instrucciones:</strong><br/>
               1. Pide al cliente que muestre su código QR<br/>
               2. Escanea el código con la cámara<br/>
               3. El sistema validará tu ubicación automáticamente

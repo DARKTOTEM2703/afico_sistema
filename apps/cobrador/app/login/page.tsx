@@ -158,7 +158,7 @@ function LoginPageContent() {
                 
                 document.cookie = cookieOptions
 
-                setMessage({ type: "success", text: "✅ Login exitoso. Redirigiendo..." })
+                setMessage({ type: "success", text: "Login exitoso. Redirigiendo..." })
 
                 // Redirigir de forma segura
                 setTimeout(() => {
@@ -175,13 +175,13 @@ function LoginPageContent() {
                     const lockout = Date.now() + LOCKOUT_DURATION_MS
                     setLockoutUntil(lockout)
                     sessionStorage.setItem('cobradorLockoutUntil', lockout.toString())
-                    setMessage({ type: "error", text: `❌ Cuenta bloqueada por ${LOCKOUT_DURATION_MS / 60000} minutos` })
+                    setMessage({ type: "error", text: `Cuenta bloqueada por ${LOCKOUT_DURATION_MS / 60000} minutos` })
                 } else {
-                    setMessage({ type: "error", text: `❌ ${data.message || "Credenciales inválidas"}` })
+                    setMessage({ type: "error", text: `${data.message || "Credenciales inválidas"}` })
                 }
             }
         } catch (error: any) {
-            setMessage({ type: "error", text: error.message || "❌ Error de conexión. Intenta nuevamente." })
+            setMessage({ type: "error", text: error.message || "Error de conexión. Intenta nuevamente." })
             console.error(error)
         } finally {
             setLoading(false)
@@ -198,7 +198,7 @@ function LoginPageContent() {
             // Para desarrollo, mostramos un mensaje de instrucciones
             setMessage({
                 type: "success",
-                text: "📧 Revisa tu email. Se envió un enlace para acceder (válido 24 horas)",
+                text: "Revisa tu email. Se envió un enlace para acceder (válido 24 horas)",
             })
 
             setFormData({ ...formData, magicLinkEmail: "" })
@@ -210,7 +210,7 @@ function LoginPageContent() {
             //   body: JSON.stringify({ email: formData.magicLinkEmail }),
             // })
         } catch (error) {
-            setMessage({ type: "error", text: "❌ Error al enviar el enlace" })
+            setMessage({ type: "error", text: "Error al enviar el enlace" })
             console.error(error)
         } finally {
             setLoading(false)
@@ -343,7 +343,7 @@ function LoginPageContent() {
 
                                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                                     <p className="text-xs text-blue-700">
-                                        <strong>💡 Tip:</strong> El enlace es válido por 24 horas. No lo compartas con nadie.
+                                        <strong>Tip:</strong> El enlace es válido por 24 horas. No lo compartas con nadie.
                                     </p>
                                 </div>
 

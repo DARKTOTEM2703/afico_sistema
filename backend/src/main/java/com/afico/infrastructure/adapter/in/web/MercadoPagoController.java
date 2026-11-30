@@ -114,12 +114,12 @@ public class MercadoPagoController {
                 .getPaymentByIdempotencyKey(request.getIdempotencyKey());
             
             if (cachedResponse != null) {
-                log.info("🔄 Idempotent request detected - Returning cached response for key: {}",
+                log.info("Idempotent request detected - Returning cached response for key: {}",
                         request.getIdempotencyKey());
                 return ResponseEntity.ok(cachedResponse);
             }
 
-            log.info("💳 Processing new payment - Idempotency key: {}, Loan: {}, Amount: ${}",
+            log.info("Processing new payment - Idempotency key: {}, Loan: {}, Amount: ${}",
                     request.getIdempotencyKey(), request.getLoanId(), request.getAmount());
 
             // PASO 2: Procesar pago con token
@@ -142,7 +142,7 @@ public class MercadoPagoController {
                         payment.getStatus(),
                         null
                 );
-                log.info("✅ Payment approved: ID={}, Loan={}, Amount={}",
+                log.info("Payment approved: ID={}, Loan={}, Amount={}",
                         payment.getId(), request.getLoanId(), request.getAmount());
             } else if ("pending".equals(payment.getStatus())) {
                 response = new ProcessPaymentResponse(
@@ -162,7 +162,7 @@ public class MercadoPagoController {
                         payment.getStatus(),
                         payment.getStatusDetail()
                 );
-                log.warn("❌ Payment rejected: ID={}, Loan={}, Reason={}",
+                log.warn("Payment rejected: ID={}, Loan={}, Reason={}",
                         payment.getId(), request.getLoanId(), payment.getStatusDetail());
             }
 
@@ -179,7 +179,7 @@ public class MercadoPagoController {
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            log.error("❌ Error processing payment - Idempotency key: {}, Loan: {}: {}",
+            log.error("Error processing payment - Idempotency key: {}, Loan: {}: {}",
                     request.getIdempotencyKey(), request.getLoanId(), e.getMessage(), e);
 
             String errorMessage = "Error al procesar el pago: ";
@@ -228,16 +228,16 @@ public class MercadoPagoController {
             @RequestParam(required = false) String id,
             @RequestBody(required = false) String bodyPayload) {
         try {
-            log.info("🔔 Mercado Pago webhook received - Topic: {}, ID: {}", topic, id);
+            log.info("Mercado Pago webhook received - Topic: {}, ID: {}", topic, id);
 
             // PASO 1: Validar firma del webhook
             if (!webhookValidator.validateWebhookSignature(xSignature, bodyPayload, requestId)) {
-                log.error("🚨 Invalid webhook signature. Rejecting.");
+                log.error("Invalid webhook signature. Rejecting.");
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                         .body(new MessageResponse(false, "Invalid signature"));
             }
 
-            log.info("✅ Webhook signature validated. Processing payment notification.");
+            log.info("Webhook signature validated. Processing payment notification.");
 
             // PASO 2: Procesar notificación
             if (topic != null && id != null) {
@@ -249,7 +249,7 @@ public class MercadoPagoController {
             return ResponseEntity.ok(new MessageResponse(true, "Webhook procesado"));
 
         } catch (Exception e) {
-            log.error("⚠️ Error processing webhook: {}", e.getMessage(), e);
+            log.error("Error processing webhook: {}", e.getMessage(), e);
             // Retornar 200 para que Mercado Pago no reintente infinitamente
             return ResponseEntity.ok(new MessageResponse(false, "Error procesando webhook"));
         }
