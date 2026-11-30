@@ -31,5 +31,5 @@ ALTER TABLE clients ADD COLUMN IF NOT EXISTS ine_photo_url VARCHAR(255);
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS photo_url VARCHAR(255);
 CREATE INDEX IF NOT EXISTS idx_clients_magic_link_token ON clients(magic_link_token);
 
--- Pagos: el dominio actual no conoce al cobrador (decisión de negocio pendiente)
+-- Pagos automaticos (pasarela) no tienen cobrador; V13 exige collector_id solo para pagos de cobrador
 ALTER TABLE payments ALTER COLUMN collector_id DROP NOT NULL;

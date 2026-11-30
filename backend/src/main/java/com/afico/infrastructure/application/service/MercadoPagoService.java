@@ -223,6 +223,9 @@ public class MercadoPagoService {
             domainPayment.setAmount(paidAmount);
             domainPayment.setPaymentDate(LocalDateTime.now());
             domainPayment.setPaymentMethod("MERCADOPAGO");
+            domainPayment.setSource(com.afico.domain.model.Payment.SOURCE_AUTOMATIC);
+            domainPayment.setExternalReferenceId(String.valueOf(payment.getId()));
+            domainPayment.setMetadata(mpMetadata(payment));
             domainPayment.setStatus("COMPLETED");
             domainPayment.setDescription("Pago Mercado Pago - ID: " + payment.getId());
             domainPayment.setCreatedAt(LocalDateTime.now());
@@ -294,6 +297,9 @@ public class MercadoPagoService {
             domainPayment.setAmount(new BigDecimal(payment.getTransactionAmount().toString()));
             domainPayment.setPaymentDate(LocalDateTime.now());
             domainPayment.setPaymentMethod("MERCADOPAGO");
+            domainPayment.setSource(com.afico.domain.model.Payment.SOURCE_AUTOMATIC);
+            domainPayment.setExternalReferenceId(String.valueOf(payment.getId()));
+            domainPayment.setMetadata(mpMetadata(payment));
             domainPayment.setStatus("FAILED");
             domainPayment.setDescription("Pago rechazado - MP ID: " + payment.getId() + " - Razón: " + payment.getStatusDetail());
             domainPayment.setCreatedAt(LocalDateTime.now());
@@ -322,6 +328,9 @@ public class MercadoPagoService {
             domainPayment.setAmount(new BigDecimal(payment.getTransactionAmount().toString()));
             domainPayment.setPaymentDate(LocalDateTime.now());
             domainPayment.setPaymentMethod("MERCADOPAGO");
+            domainPayment.setSource(com.afico.domain.model.Payment.SOURCE_AUTOMATIC);
+            domainPayment.setExternalReferenceId(String.valueOf(payment.getId()));
+            domainPayment.setMetadata(mpMetadata(payment));
             domainPayment.setStatus("PENDING");
             domainPayment.setDescription("Pago pendiente - MP ID: " + payment.getId());
             domainPayment.setCreatedAt(LocalDateTime.now());
@@ -430,4 +439,16 @@ public class MercadoPagoService {
         }
     }
     
+
+    private static String mpMetadata(com.mercadopago.resources.payment.Payment payment) {
+        java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("provider", "MERCADOPAGO");
+        m.put("status", payment.getStatus());
+        m.put("status_detail", payment.getStatusDetail());
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(m);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return "{\"provider\":\"MERCADOPAGO\"}";
+        }
+    }
 }

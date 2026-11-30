@@ -23,7 +23,10 @@ public class ProcessPaymentUseCaseImpl implements com.afico.application.port.in.
     private final SaveLoanPort saveLoanPort;
 
     @Override
-    public Payment processPayment(Long loanId, ProcessPaymentRequest request) {
+    public Payment processPayment(Long loanId, ProcessPaymentRequest request, java.util.UUID collectorId) {
+        if (collectorId == null) {
+            throw new IllegalArgumentException("collectorId is required to register a collector payment");
+        }
         Loan loan = saveLoanPort.findById(loanId)
                 .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + loanId));
 
@@ -47,6 +50,12 @@ public class ProcessPaymentUseCaseImpl implements com.afico.application.port.in.
         Payment payment = new Payment(loanId, amount, paymentDate, paymentMethod, gpsLat, gpsLng);
         payment.setStatus("COMPLETED");
         payment.setDescription(request.getNotes());
+        payment.setSource(Payment.SOURCE_COLLECTOR);
+        payment.setCollectorId(collectorId);
+        // Cobros offline: la app envia su UUID para que un reenvio no duplique el pago
+        if (request.getTemporaryId() != null && !request.getTemporaryId().isBlank()) {
+            payment.setAppTransactionId(java.util.UUID.fromString(request.getTemporaryId()));
+        }
 
         Payment savedPayment = savePaymentPort.savePayment(payment);
 

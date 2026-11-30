@@ -27,6 +27,18 @@ public class Payment {
     private LocalDateTime createdAt;
     private String createdBy;
 
+    // Trazabilidad: quien origino el pago
+    public static final String SOURCE_COLLECTOR = "COLLECTOR";
+    public static final String SOURCE_AUTOMATIC = "AUTOMATIC";
+    private String source = SOURCE_COLLECTOR;
+    private java.util.UUID collectorId; // obligatorio si source = COLLECTOR
+
+    // Sincronizacion y conciliacion
+    private java.util.UUID appTransactionId = java.util.UUID.randomUUID();
+    private Boolean synced = Boolean.TRUE;
+    private String externalReferenceId;
+    private String metadata; // JSON
+
     // Constructors
     public Payment() {
     }
@@ -131,6 +143,25 @@ public class Payment {
     public void setCreatedBy(String createdBy) {
         this.createdBy = createdBy;
     }
+
+    public String getSource() { return source; }
+    public void setSource(String source) { this.source = source; }
+
+    public java.util.UUID getCollectorId() { return collectorId; }
+    public void setCollectorId(java.util.UUID collectorId) { this.collectorId = collectorId; }
+
+    public java.util.UUID getAppTransactionId() { return appTransactionId; }
+    public void setAppTransactionId(java.util.UUID appTransactionId) { this.appTransactionId = appTransactionId; }
+
+    public Boolean getSynced() { return synced; }
+    public void setSynced(Boolean synced) { this.synced = synced; }
+
+    public String getExternalReferenceId() { return externalReferenceId; }
+    public void setExternalReferenceId(String externalReferenceId) { this.externalReferenceId = externalReferenceId; }
+
+    public String getMetadata() { return metadata; }
+    public void setMetadata(String metadata) { this.metadata = metadata; }
+
 
     @Override
     public boolean equals(Object o) {

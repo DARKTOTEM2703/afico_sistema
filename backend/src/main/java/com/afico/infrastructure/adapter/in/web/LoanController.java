@@ -51,6 +51,7 @@ public class LoanController {
     private final RefinanceLoanUseCase refinanceLoanUseCase;
     private final LoadClientPort loadClientPort;
     private final LoanRepository loanRepository;
+    private final com.afico.infrastructure.repository.UserRepository userRepository;
 
     /**
      * Creates a new loan via REST API
@@ -151,11 +152,15 @@ public class LoanController {
         @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<Object> processPayment(@PathVariable String loanId,
-                                                 @RequestBody @Valid ProcessPaymentRequest request) {
+                                                 @RequestBody @Valid ProcessPaymentRequest request,
+                                                 org.springframework.security.core.Authentication authentication) {
         log.info("Processing payment for loanId: {}, amount: {}", loanId, request.getAmount());
         try {
             Long id = Long.parseLong(loanId);
-            processPaymentUseCase.processPayment(id, request);
+            java.util.UUID collectorId = userRepository.findByEmail(authentication.getName())
+                    .orElseThrow(() -> new IllegalArgumentException("Authenticated user not found"))
+                    .getId();
+            processPaymentUseCase.processPayment(id, request, collectorId);
             return ResponseEntity.status(HttpStatus.CREATED).build();
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();

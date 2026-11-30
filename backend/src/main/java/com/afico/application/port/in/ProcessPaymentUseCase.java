@@ -11,5 +11,8 @@ import com.afico.domain.model.Payment;
  */
 public interface ProcessPaymentUseCase {
 
-    Payment processPayment(Long loanId, ProcessPaymentRequest request);
+    /**
+     * @param collectorId id del cobrador autenticado que registra el pago (trazabilidad)
+     */
+    Payment processPayment(Long loanId, ProcessPaymentRequest request, java.util.UUID collectorId);
 }

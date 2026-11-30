@@ -21,8 +21,8 @@ import java.time.LocalDate;
 public class CreateLoanRequest {
 
     @NotNull(message = "Client ID is required")
-    @NotBlank(message = "Client ID (UUID) is required")
-    @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", message = "Invalid client ID format (UUID required)")
+    @NotBlank(message = "Client ID is required")
+    @Pattern(regexp = "^[0-9]{1,18}$", message = "Invalid client ID format (numeric ID required)")
     private String clientId;
 
     @NotNull(message = "Principal amount is required")
