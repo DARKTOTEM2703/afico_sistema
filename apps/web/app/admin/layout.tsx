@@ -6,6 +6,10 @@ import {
   LayoutDashboard,
   CreditCard,
   MapPin,
+  Users,
+  Wallet,
+  UserCog,
+  UserCircle,
   LogOut,
   Menu,
   X,
@@ -17,8 +21,12 @@ import { AficoLogo } from "@/components/AficoLogo";
 
 const NAV_ITEMS = [
   { href: "/admin/dashboard", label: "Resumen", icon: LayoutDashboard },
+  { href: "/admin/clientes", label: "Clientes", icon: Users },
+  { href: "/admin/prestamos", label: "Préstamos", icon: Wallet },
   { href: "/admin/pagos", label: "Pagos", icon: CreditCard },
+  { href: "/admin/usuarios", label: "Usuarios", icon: UserCog },
   { href: "/admin/rastreo", label: "Rastreo GPS", icon: MapPin },
+  { href: "/admin/perfil", label: "Mi perfil", icon: UserCircle },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

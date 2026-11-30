@@ -12,9 +12,11 @@ function ScanQRContent() {
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const temporaryIdRef = useRef<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [cameraError, setCameraError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [manualQr, setManualQr] = useState("");
   const [gps, setGps] = useState<{ latitude: number; longitude: number } | null>(null);
 
   const loanId = searchParams.get("loanId");
@@ -24,7 +26,7 @@ function ScanQRContent() {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => setGps({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
-        () => setError("Activa los permisos de ubicación para registrar el cobro.")
+        () => {}
       );
     }
     startScanner();
@@ -48,7 +50,8 @@ function ScanQRContent() {
       );
       setScanning(true);
     } catch {
-      setError("No se pudo acceder a la cámara.");
+      setCameraError(true);
+      setError("No se pudo acceder a la cámara. Puedes ingresar el código manualmente.");
     }
   };
 
@@ -68,7 +71,7 @@ function ScanQRContent() {
       const loanIdNumber = Number(loanId);
       const amountNumber = Number(amount);
       if (!Number.isInteger(loanIdNumber) || !(amountNumber > 0)) {
-        throw new Error("Préstamo o monto inválido.");
+        throw new Error("Selecciona primero un cliente desde la ruta del día.");
       }
       if (!temporaryIdRef.current) {
         temporaryIdRef.current = crypto.randomUUID();
@@ -101,12 +104,12 @@ function ScanQRContent() {
 
   if (success) {
     return (
-      <div className="flex min-h-[70vh] items-center justify-center p-6">
-        <div className="w-full rounded-xl border border-slate-200 bg-white p-8 text-center space-y-3">
-          <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
-          <h2 className="text-lg font-semibold text-slate-900">Pago registrado</h2>
-          <p className="text-sm text-slate-500">
-            Monto: <span className="font-semibold text-slate-900">${amount}</span>
+      <div className="mx-auto flex min-h-[60vh] max-w-md items-center justify-center p-6">
+        <div className="w-full space-y-3 rounded-xl border border-border bg-card p-8 text-center shadow-xs">
+          <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
+          <h2 className="text-lg font-semibold text-foreground">Pago registrado</h2>
+          <p className="text-sm text-muted-foreground">
+            Monto: <span className="font-semibold text-foreground tabular-nums">${amount}</span>
           </p>
         </div>
       </div>
@@ -114,34 +117,68 @@ function ScanQRContent() {
   }
 
   return (
-    <div className="p-4 space-y-4">
+    <div className="mx-auto max-w-lg space-y-4">
       <div className="flex items-center justify-between">
         <button
           type="button"
           onClick={() => router.push("/cobrador/ruta")}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-accent"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Volver a ruta</span>
         </button>
         {amount && (
-          <span className="rounded-md bg-[#0B2B48] px-2.5 py-1 text-xs font-semibold text-white tabular-nums">
+          <span className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground tabular-nums">
             Cobro: ${amount}
           </span>
         )}
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+        >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white p-4">
-        <div id="qr-reader" className="w-full" />
-        {submitting && (
-          <p className="mt-3 text-center text-sm text-slate-500">Procesando cobro...</p>
+      <div className="overflow-hidden rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
+        <div id="qr-reader" className={cameraError ? "hidden" : "w-full"} />
+
+        {cameraError && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (manualQr.trim()) registerPayment(manualQr.trim());
+            }}
+            className="space-y-3"
+          >
+            <label htmlFor="manual-qr" className="block text-sm font-medium text-foreground">
+              Código QR o referencia de cobro
+            </label>
+            <input
+              id="manual-qr"
+              type="text"
+              required
+              value={manualQr}
+              onChange={(e) => setManualQr(e.target.value)}
+              placeholder="Ej. QR-CLI-001"
+              className="w-full rounded-lg border border-input bg-background px-3.5 py-2 text-sm text-foreground"
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              {submitting ? "Registrando..." : "Registrar cobro"}
+            </button>
+          </form>
+        )}
+
+        {submitting && !cameraError && (
+          <p className="text-center text-sm text-muted-foreground">Procesando cobro...</p>
         )}
       </div>
     </div>
@@ -150,7 +187,7 @@ function ScanQRContent() {
 
 export default function CobradorScanQRPage() {
   return (
-    <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Cargando...</div>}>
+    <Suspense fallback={<div className="p-6 text-center text-sm text-muted-foreground">Cargando...</div>}>
       <ScanQRContent />
     </Suspense>
   );

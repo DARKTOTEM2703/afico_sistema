@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Route, QrCode, LogOut } from "lucide-react";
+import { Route, QrCode, UserCircle, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
@@ -51,6 +51,18 @@ export default function CobradorLayout({ children }: { children: React.ReactNode
                 <QrCode className="h-4 w-4" />
                 <span>Cobrar QR</span>
               </Link>
+              <Link
+                href="/cobrador/perfil"
+                aria-current={pathname.startsWith("/cobrador/perfil") ? "page" : undefined}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  pathname.startsWith("/cobrador/perfil")
+                    ? "bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <UserCircle className="h-4 w-4" />
+                <span>Mi perfil</span>
+              </Link>
             </nav>
           </div>
 
@@ -77,7 +89,7 @@ export default function CobradorLayout({ children }: { children: React.ReactNode
         aria-label="Navegación cobrador móvil"
         className="fixed right-0 bottom-0 left-0 z-40 border-t border-border bg-card md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3 text-xs font-medium">
+        <div className="mx-auto grid max-w-md grid-cols-4 text-xs font-medium">
           <Link
             href="/cobrador/ruta"
             aria-current={pathname.startsWith("/cobrador/ruta") ? "page" : undefined}
@@ -97,6 +109,16 @@ export default function CobradorLayout({ children }: { children: React.ReactNode
           >
             <QrCode className="h-5 w-5" />
             <span>Cobrar QR</span>
+          </Link>
+          <Link
+            href="/cobrador/perfil"
+            aria-current={pathname.startsWith("/cobrador/perfil") ? "page" : undefined}
+            className={`flex flex-col items-center gap-1 py-3 ${
+              pathname.startsWith("/cobrador/perfil") ? "text-accent" : "text-muted-foreground"
+            }`}
+          >
+            <UserCircle className="h-5 w-5" />
+            <span>Perfil</span>
           </Link>
           <button
             type="button"
