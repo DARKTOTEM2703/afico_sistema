@@ -9,6 +9,7 @@ import { logger } from '@/lib/services/logger.service';
 interface EnvConfig {
     apiUrl: string;
     wsUrl: string;
+    gpsWsUrl: string;
     isDevelopment: boolean;
     isProduction: boolean;
     isTest: boolean;
@@ -48,6 +49,10 @@ export const envConfig: EnvConfig = {
         getRequiredEnv('NEXT_PUBLIC_WS_URL', 'ws://localhost:8888/afico-core/ws'),
         'WebSocket URL'
     ),
+    gpsWsUrl: validateUrl(
+        getRequiredEnv('NEXT_PUBLIC_GPS_WS_URL', 'ws://localhost:8888/afico-core/ws-gps'),
+        'GPS WebSocket URL'
+    ),
     isDevelopment: process.env.NODE_ENV === 'development',
     isProduction: process.env.NODE_ENV === 'production',
     isTest: process.env.NODE_ENV === 'test',
@@ -58,6 +63,7 @@ if (envConfig.isDevelopment) {
     logger.debug('Environment Configuration', {
         apiUrl: envConfig.apiUrl,
         wsUrl: envConfig.wsUrl,
+        gpsWsUrl: envConfig.gpsWsUrl,
         env: process.env.NODE_ENV,
     });
 }

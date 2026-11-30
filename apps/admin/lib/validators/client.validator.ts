@@ -130,7 +130,7 @@ export const clientFiltersSchema = z.object({
 
 // KYC validation schema
 export const kycValidationSchema = z.object({
-    clientId: z.string().uuid('Invalid client ID'),
+    clientId: z.coerce.number().int().positive('Invalid client ID'),
 
     documentVerified: z.boolean(),
 

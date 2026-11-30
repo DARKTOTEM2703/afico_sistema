@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 
 const LiveMapWrapper = dynamic(
-  () => import("@/src/components/afico/maps/live-map").then((m) => m.default),
+  () => import("@/components/afico/maps/live-map").then((m) => m.default),
   { ssr: false, loading: () => <div className="h-full flex items-center justify-center bg-muted/30"><p className="text-muted-foreground">Cargando mapa...</p></div> }
 )
 

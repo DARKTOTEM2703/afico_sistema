@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import apiService from '@/lib/services/api.service';
 import { DollarSign, CheckCircle, MapPin, Calendar, User, FileText, Image } from 'lucide-react';
 
 interface Payment {
@@ -20,40 +21,54 @@ interface Payment {
     status: string;
 }
 
+interface PaymentApi {
+    id: number;
+    loanId: number;
+    amount: number;
+    paymentDate: string;
+    paymentMethod: string;
+    status: string;
+    gpsLatitude: number | null;
+    gpsLongitude: number | null;
+    notes: string | null;
+    collectorName: string | null;
+}
+
+function toPayment(p: PaymentApi): Payment {
+    const hasGps = p.gpsLatitude != null && p.gpsLongitude != null;
+    return {
+        id: p.id,
+        paymentCode: `PAY-${p.id}`,
+        amount: p.amount,
+        paymentMethod: p.paymentMethod,
+        paymentDate: p.paymentDate,
+        clientName: '-',
+        loanCode: `LOAN-${p.loanId}`,
+        collectorName: p.collectorName ?? '-',
+        qrValidated: hasGps,
+        gpsValidated: hasGps,
+        distanceMeters: 0,
+        receiptImageUrl: null,
+        notes: p.notes,
+        status: p.status,
+    };
+}
+
 export default function PaymentsPage() {
     const [payments, setPayments] = useState<Payment[]>([]);
     const [loading, setLoading] = useState(true);
-    const [filter, setFilter] = useState('all'); // all, today, validated
     const [searchTerm, setSearchTerm] = useState('');
 
     useEffect(() => {
         fetchPayments();
-    }, [filter]);
+    }, []);
 
+    // Backend: GET /payments/today devuelve los pagos del día del usuario autenticado
     const fetchPayments = async () => {
         try {
             setLoading(true);
-            const token = localStorage.getItem('jwt');
-
-            let url = 'http://localhost:8888/afico-core/api/payments';
-
-            if (filter === 'today') {
-                url += '?filter=today';
-            } else if (filter === 'validated') {
-                url += '?filter=validated';
-            }
-
-            const response = await fetch(url, {
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-
-            const data = await response.json();
-
-            if (data.success) {
-                setPayments(data.data || []);
-            }
+            const data = await apiService.get<PaymentApi[]>('/payments/today');
+            setPayments((data || []).map(toPayment));
         } catch (error) {
             console.error('Error fetching payments:', error);
         } finally {
@@ -137,33 +152,7 @@ export default function PaymentsPage() {
             <div className="bg-white rounded-lg shadow p-4 mb-6">
                 <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
                     <div className="flex gap-2">
-                        <button
-                            onClick={() => setFilter('all')}
-                            className={`px-4 py-2 rounded-lg font-medium transition-colors ${filter === 'all'
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                                }`}
-                        >
-                            Todos
-                        </button>
-                        <button
-                            onClick={() => setFilter('today')}
-                            className={`px-4 py-2 rounded-lg font-medium transition-colors ${filter === 'today'
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                                }`}
-                        >
-                            Hoy
-                        </button>
-                        <button
-                            onClick={() => setFilter('validated')}
-                            className={`px-4 py-2 rounded-lg font-medium transition-colors ${filter === 'validated'
-                                    ? 'bg-blue-600 text-white'
-                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                                }`}
-                        >
-                            Validados
-                        </button>
+                        <span className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white">Hoy</span>
                     </div>
 
                     <input

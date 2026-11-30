@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
 import { Client } from "@stomp/stompjs";
 import L from "leaflet";
+import { envConfig } from "@/lib/config/env.config";
 import "leaflet/dist/leaflet.css";
 
 const iconMoto = L.divIcon({
@@ -26,7 +27,7 @@ export default function LiveMap() {
 
   useEffect(() => {
     const client = new Client({
-      brokerURL: "ws://localhost:8888/afico-core/ws-gps",
+      brokerURL: envConfig.gpsWsUrl,
       onConnect: () => {
         console.log("Connected to WebSocket");
         client.subscribe("/topic/live-tracking", (message) => {

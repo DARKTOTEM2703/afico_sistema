@@ -53,7 +53,6 @@ class AuthService {
       // Always clear token even if API call fails
       apiService.setToken(null);
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('auth_token');
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
         localStorage.removeItem('user');
@@ -71,8 +70,8 @@ class AuthService {
   // Helper: Get token from localStorage
   getToken(): string | null {
     if (typeof window === 'undefined') return null;
-    // Try both 'token' (from login page) and 'auth_token' (legacy)
-    return localStorage.getItem('token') || localStorage.getItem('auth_token');
+    // Clave única 'token' (la misma que escribe el login)
+    return localStorage.getItem('token');
   }
 
   // Helper: Check if token is expired

@@ -28,9 +28,9 @@ class ApiService {
 
   constructor(baseURL: string) {
     this.baseURL = baseURL;
-    // Load token from localStorage on init (try both 'auth_token' and 'token')
+    // Load token from localStorage on init (clave única 'token', la misma del login)
     if (typeof window !== 'undefined') {
-      this.token = localStorage.getItem('auth_token') || localStorage.getItem('token');
+      this.token = localStorage.getItem('token');
     }
   }
 
@@ -38,9 +38,9 @@ class ApiService {
     this.token = token;
     if (typeof window !== 'undefined') {
       if (token) {
-        localStorage.setItem('auth_token', token);
+        localStorage.setItem('token', token);
       } else {
-        localStorage.removeItem('auth_token');
+        localStorage.removeItem('token');
       }
     }
   }

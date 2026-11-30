@@ -1,10 +1,11 @@
 /**
  * WebSocket Service - Real-time GPS tracking
  * SRS v2.2: RF-03 (Real-time GPS audit trail)
- * Backend: ws://localhost:8888/afico-core/ws-gps
+ * Backend: NEXT_PUBLIC_GPS_WS_URL
  */
 
 import type { GPSCoordinates } from './gps.service';
+import { envConfig } from '@/lib/config/env.config';
 
 export interface WebSocketMessage {
     type: 'GPS_UPDATE' | 'PAYMENT_UPDATE' | 'LOAN_UPDATE' | 'PING' | 'PONG';
@@ -37,7 +38,7 @@ class WebSocketService {
     /**
      * Connect to WebSocket server
      */
-    connect(url: string = 'ws://localhost:8888/afico-core/ws-gps', token?: string): void {
+    connect(url: string = envConfig.gpsWsUrl, token?: string): void {
         if (this.ws?.readyState === WebSocket.OPEN) {
             console.warn('WebSocket already connected');
             return;

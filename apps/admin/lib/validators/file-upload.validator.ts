@@ -38,9 +38,9 @@ export const fileUploadSchema = z.object({
 
     documentType: documentTypeSchema,
 
-    loanId: z.string().uuid('Invalid loan ID').optional(),
+    loanId: z.coerce.number().int().positive('Invalid loan ID').optional(),
 
-    clientId: z.string().uuid('Invalid client ID').optional(),
+    clientId: z.coerce.number().int().positive('Invalid client ID').optional(),
 
     description: z
         .string()
@@ -74,14 +74,14 @@ export const multipleFilesUploadSchema = z.object({
 
     documentType: documentTypeSchema,
 
-    entityId: z.string().uuid('Invalid entity ID'),
+    entityId: z.coerce.number().int().positive('Invalid entity ID'),
 
     entityType: z.enum(['LOAN', 'CLIENT', 'PAYMENT']),
 });
 
 // File metadata schema
 export const fileMetadataSchema = z.object({
-    fileId: z.string().uuid('Invalid file ID'),
+    fileId: z.coerce.number().int().positive('Invalid file ID'),
 
     fileName: z.string().min(1, 'File name is required'),
 
@@ -97,7 +97,7 @@ export const fileMetadataSchema = z.object({
 
     entityType: z.enum(['LOAN', 'CLIENT', 'PAYMENT']),
 
-    entityId: z.string().uuid('Invalid entity ID'),
+    entityId: z.coerce.number().int().positive('Invalid entity ID'),
 
     uploadedBy: z.string().uuid('Invalid user ID'),
 

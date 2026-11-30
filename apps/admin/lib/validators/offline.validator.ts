@@ -73,14 +73,14 @@ export const offlinePaymentSchema = z.object({
 
     syncedAt: z.string().datetime().optional(),
 
-    serverId: z.string().uuid('Invalid server ID').optional(),
+    serverId: z.coerce.number().int().positive('Invalid server ID').optional(),
 });
 
 // Cached loan schema (for offline browsing)
 export const cachedLoanSchema = z.object({
-    id: z.string().uuid('Invalid loan ID'),
+    id: z.coerce.number().int().positive('Invalid loan ID'),
 
-    clientId: z.string().uuid('Invalid client ID'),
+    clientId: z.coerce.number().int().positive('Invalid client ID'),
 
     clientName: z.string().min(2, 'Client name is required'),
 
@@ -105,7 +105,7 @@ export const cachedLoanSchema = z.object({
 
 // Cached client schema
 export const cachedClientSchema = z.object({
-    id: z.string().uuid('Invalid client ID'),
+    id: z.coerce.number().int().positive('Invalid client ID'),
 
     name: z.string().min(2, 'Name is required'),
 

@@ -8,9 +8,10 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { envConfig } from "@/lib/config/env.config"
 import { Loader2, Shield, Lock, Eye, EyeOff, AlertTriangle } from "lucide-react"
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8888/afico-core/api/v1"
+const API_URL = envConfig.apiUrl
 
 // Seguridad: Rate limiting en cliente
 const MAX_LOGIN_ATTEMPTS = 5

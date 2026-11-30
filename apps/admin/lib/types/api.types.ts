@@ -9,7 +9,7 @@
 // ============================================================================
 
 export interface CreateLoanRequest {
-  clientId: string; // UUID
+  clientId: number;
   principalAmount: number;
   interestRate: number;
   frequency: 'DAILY' | 'WEEKLY';

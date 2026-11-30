@@ -1,7 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import apiService from '@/lib/services/api.service';
+import { cookies } from 'next/headers';
+import { envConfig } from '@/lib/config/env.config';
 import { createLoanSchema } from '@/lib/validators/loan.validator';
 import type { CreateLoanRequest, LoanResponse } from '@/lib/types/api.types';
 
@@ -9,7 +10,7 @@ import type { CreateLoanRequest, LoanResponse } from '@/lib/types/api.types';
  * Server Action: Create Loan
  * 
  * Communicates with Java Spring Boot Backend
- * Endpoint: POST http://localhost:8080/api/v1/loans
+ * Endpoint: POST {NEXT_PUBLIC_API_URL}/loans
  * 
  * Business Rules:
  * - RN-01: Sunday exclusion applied by backend
@@ -29,7 +30,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
 
     // 2. Prepare API request
     const payload: CreateLoanRequest = {
-      clientId: String(validatedData.clientId),
+      clientId: validatedData.clientId,
       principalAmount: validatedData.principalAmount,
       interestRate: validatedData.interestRate,
       frequency: validatedData.frequency,
@@ -40,11 +41,11 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
     console.log('Sending to backend (sensitive data redacted)');
 
     // 3. Make fetch request to Java backend
-    const response = await fetch('http://localhost:8080/api/v1/loans', {
+    const response = await fetch(`${envConfig.apiUrl}/loans`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${getAuthToken()}`,
+        'Authorization': `Bearer ${await getAuthToken()}`,
       },
       body: JSON.stringify(payload),
     });
@@ -97,13 +98,8 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
  * Get JWT token from storage (SECURITY: Server-side only)
  * @returns The JWT token or empty string
  */
-function getAuthToken(): string {
-  // Server-side token retrieval
-  // In production, use cookies or environment variables
-  if (typeof process !== 'undefined' && process.env.JWT_TOKEN) {
-    return process.env.JWT_TOKEN;
-  }
-  return '';
+async function getAuthToken(): Promise<string> {
+  return (await cookies()).get('token')?.value ?? '';
 }
 
 /**
