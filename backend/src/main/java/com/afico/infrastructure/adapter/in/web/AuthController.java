@@ -324,7 +324,7 @@ public class AuthController {
             );
             String jwtToken = jwtTokenProvider.generateToken(auth);
 
-            log.info("✅ Magic Link validado: {} ({})", user.getFullName(), user.getEmail());
+            log.info("Magic Link validado: {} ({})", user.getFullName(), user.getEmail());
 
             AuthResponse.UserData userData = new AuthResponse.UserData(
                 user.getId().toString(),
@@ -339,7 +339,7 @@ public class AuthController {
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
-            log.error("❌ Error validando magic link: {}", e.getMessage());
+            log.error("Error validando magic link: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(new AuthResponse(false, "Magic link inválido o expirado", null, null));
         }
@@ -385,14 +385,14 @@ public class AuthController {
             user.setRequiresPasswordChange(false); // Marcar como completado
             userRepository.save(user);
 
-            log.info("✅ Contraseña cambiada: {} ({})", user.getFullName(), user.getEmail());
+            log.info("Contraseña cambiada: {} ({})", user.getFullName(), user.getEmail());
 
             return ResponseEntity.ok(new MessageResponse(true, "Contraseña cambiada exitosamente"));
 
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
-            log.error("❌ Error cambiando contraseña: {}", e.getMessage());
+            log.error("Error cambiando contraseña: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new MessageResponse(false, "No se pudo cambiar la contraseña"));
         }
@@ -430,14 +430,14 @@ public class AuthController {
             user.setPassword(passwordEncoder.encode(request.getNewPassword()));
             userRepository.save(user);
 
-            log.info("✅ Contraseña actualizada: {} ({})", user.getFullName(), user.getEmail());
+            log.info("Contraseña actualizada: {} ({})", user.getFullName(), user.getEmail());
 
             return ResponseEntity.ok(new MessageResponse(true, "Contraseña actualizada exitosamente"));
 
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
-            log.error("❌ Error actualizando contraseña: {}", e.getMessage());
+            log.error("Error actualizando contraseña: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new MessageResponse(false, "No se pudo cambiar la contraseña"));
         }

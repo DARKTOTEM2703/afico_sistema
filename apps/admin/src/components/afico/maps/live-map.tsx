@@ -7,7 +7,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
 const iconMoto = L.divIcon({
-  html: `<div style="background-color: white; border-radius: 50%; padding: 5px; border: 2px solid #3b82f6; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 20px;">🛵</div>`,
+  html: `<div style="background-color: white; border-radius: 50%; padding: 5px; border: 2px solid #3b82f6; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; font-size: 20px;"></div>`,
   className: "custom-marker",
   iconSize: [30, 30],
   iconAnchor: [15, 15],

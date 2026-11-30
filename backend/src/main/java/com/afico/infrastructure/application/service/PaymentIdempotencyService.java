@@ -48,7 +48,7 @@ public class PaymentIdempotencyService {
         if (existing.isPresent()) {
             IdempotentPayment payment = existing.get();
 
-            log.info("🔄 Idempotent payment found - Status: {}, PaymentID: {}, CreatedAt: {}",
+            log.info("Idempotent payment found - Status: {}, PaymentID: {}, CreatedAt: {}",
                     payment.getStatus(), payment.getMercadoPagoPaymentId(), payment.getCreatedAt());
 
             // Reconstruir respuesta del caché
@@ -108,12 +108,12 @@ public class PaymentIdempotencyService {
 
             repository.save(payment);
 
-            log.info("✅ Payment recorded for idempotency - Key: {}, Loan: {}, Status: {}, Token: {}",
+            log.info("Payment recorded for idempotency - Key: {}, Loan: {}, Status: {}, Token: {}",
                     idempotencyKey, loanId, paymentStatus,
                     encryptedToken != null ? "ENCRYPTED" : "NULL");
 
         } catch (Exception e) {
-            log.error("⚠️ Error recording idempotent payment: {}", e.getMessage(), e);
+            log.error("Error recording idempotent payment: {}", e.getMessage(), e);
             // No lanzar excepción: el pago ya se procesó
             // Solo falló el registro para caché
         }
@@ -146,10 +146,10 @@ public class PaymentIdempotencyService {
         }
         try {
             String encrypted = textEncryptor.encrypt(token);
-            log.debug("✅ Token encrypted successfully");
+            log.debug("Token encrypted successfully");
             return encrypted;
         } catch (Exception e) {
-            log.error("❌ Error encrypting token: {}", e.getMessage());
+            log.error("Error encrypting token: {}", e.getMessage());
             throw new RuntimeException("Token encryption failed", e);
         }
     }
@@ -166,10 +166,10 @@ public class PaymentIdempotencyService {
         }
         try {
             String decrypted = textEncryptor.decrypt(encryptedToken);
-            log.debug("✅ Token decrypted successfully");
+            log.debug("Token decrypted successfully");
             return decrypted;
         } catch (Exception e) {
-            log.error("❌ Error decrypting token: {}", e.getMessage());
+            log.error("Error decrypting token: {}", e.getMessage());
             throw new RuntimeException("Token decryption failed", e);
         }
     }

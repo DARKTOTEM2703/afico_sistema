@@ -37,16 +37,16 @@ check_service() {
     
     if response=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "$url" 2>/dev/null); then
         if [ "$response" -eq "$expected_status" ]; then
-            echo -e "${GREEN}✓ OK${NC} (HTTP $response)"
+            echo -e "${GREEN}OK${NC} (HTTP $response)"
             PASSED_CHECKS=$((PASSED_CHECKS + 1))
             return 0
         else
-            echo -e "${YELLOW}⚠ WARNING${NC} (HTTP $response, expected $expected_status)"
+            echo -e "${YELLOW}WARNING${NC} (HTTP $response, expected $expected_status)"
             FAILED_CHECKS=$((FAILED_CHECKS + 1))
             return 1
         fi
     else
-        echo -e "${RED}✗ FAILED${NC} (Connection refused)"
+        echo -e "${RED}FAILED${NC} (Connection refused)"
         FAILED_CHECKS=$((FAILED_CHECKS + 1))
         return 1
     fi
@@ -63,11 +63,11 @@ check_port() {
     echo -n "Checking ${service_name} port... "
     
     if nc -z -w5 "$host" "$port" 2>/dev/null; then
-        echo -e "${GREEN}✓ OK${NC} (Port $port open)"
+        echo -e "${GREEN}OK${NC} (Port $port open)"
         PASSED_CHECKS=$((PASSED_CHECKS + 1))
         return 0
     else
-        echo -e "${RED}✗ FAILED${NC} (Port $port closed)"
+        echo -e "${RED}FAILED${NC} (Port $port closed)"
         FAILED_CHECKS=$((FAILED_CHECKS + 1))
         return 1
     fi
@@ -82,11 +82,11 @@ check_docker() {
     echo -n "Checking Docker container: ${container_name}... "
     
     if docker ps --filter "name=${container_name}" --filter "status=running" | grep -q "${container_name}"; then
-        echo -e "${GREEN}✓ RUNNING${NC}"
+        echo -e "${GREEN}RUNNING${NC}"
         PASSED_CHECKS=$((PASSED_CHECKS + 1))
         return 0
     else
-        echo -e "${RED}✗ NOT RUNNING${NC}"
+        echo -e "${RED}NOT RUNNING${NC}"
         FAILED_CHECKS=$((FAILED_CHECKS + 1))
         return 1
     fi
@@ -145,15 +145,15 @@ HEALTH_PERCENTAGE=$((PASSED_CHECKS * 100 / TOTAL_CHECKS))
 
 echo ""
 if [ $HEALTH_PERCENTAGE -ge 90 ]; then
-    echo -e "Overall Health: ${GREEN}${HEALTH_PERCENTAGE}% - EXCELLENT ✓${NC}"
+    echo -e "Overall Health: ${GREEN}${HEALTH_PERCENTAGE}% - EXCELLENT ${NC}"
     exit 0
 elif [ $HEALTH_PERCENTAGE -ge 70 ]; then
-    echo -e "Overall Health: ${YELLOW}${HEALTH_PERCENTAGE}% - GOOD ⚠${NC}"
+    echo -e "Overall Health: ${YELLOW}${HEALTH_PERCENTAGE}% - GOOD ${NC}"
     exit 0
 elif [ $HEALTH_PERCENTAGE -ge 50 ]; then
-    echo -e "Overall Health: ${YELLOW}${HEALTH_PERCENTAGE}% - DEGRADED ⚠${NC}"
+    echo -e "Overall Health: ${YELLOW}${HEALTH_PERCENTAGE}% - DEGRADED ${NC}"
     exit 1
 else
-    echo -e "Overall Health: ${RED}${HEALTH_PERCENTAGE}% - CRITICAL ✗${NC}"
+    echo -e "Overall Health: ${RED}${HEALTH_PERCENTAGE}% - CRITICAL ${NC}"
     exit 1
 fi

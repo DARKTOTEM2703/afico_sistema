@@ -39,16 +39,16 @@ export function ResetPasswordButton({
             const data = await response.json()
 
             if (response.ok) {
-                setMessage({ type: "success", text: `✅ ${data.message}` })
+                setMessage({ type: "success", text: `${data.message}` })
                 setTimeout(() => {
                     setShowConfirm(false)
                     onSuccess?.()
                 }, 2000)
             } else {
-                setMessage({ type: "error", text: `❌ ${data.message || "Error al recuperar contraseña"}` })
+                setMessage({ type: "error", text: `${data.message || "Error al recuperar contraseña"}` })
             }
         } catch (error) {
-            setMessage({ type: "error", text: "❌ Error de conexión" })
+            setMessage({ type: "error", text: "Error de conexión" })
             console.error(error)
         } finally {
             setLoading(false)

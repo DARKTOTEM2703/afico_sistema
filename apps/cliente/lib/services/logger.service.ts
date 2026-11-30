@@ -24,7 +24,7 @@ class Logger {
      */
     debug(message: string, context?: LogContext): void {
         if (this.isDevelopment) {
-            console.log(`🔍 [DEBUG] ${message}`, context || '');
+            console.log(`[DEBUG] ${message}`, context || '');
         }
     }
 
@@ -33,7 +33,7 @@ class Logger {
      */
     info(message: string, context?: LogContext): void {
         if (!this.isProduction) {
-            console.log(`ℹ️ [INFO] ${message}`, context || '');
+            console.log(`ℹ[INFO] ${message}`, context || '');
         }
     }
 
@@ -41,7 +41,7 @@ class Logger {
      * Warning logs (all environments)
      */
     warn(message: string, context?: LogContext): void {
-        console.warn(`⚠️ [WARN] ${message}`, context || '');
+        console.warn(`[WARN] ${message}`, context || '');
         // TODO: Send to monitoring service (Sentry, Datadog, etc.)
     }
 
@@ -49,7 +49,7 @@ class Logger {
      * Error logs (all environments)
      */
     error(message: string, error?: Error | unknown, context?: LogContext): void {
-        console.error(`❌ [ERROR] ${message}`, {
+        console.error(`[ERROR] ${message}`, {
             error: error instanceof Error ? {
                 name: error.name,
                 message: error.message,
@@ -69,7 +69,7 @@ class Logger {
      */
     security(event: string, context?: LogContext): void {
         const timestamp = new Date().toISOString();
-        console.warn(`🔒 [SECURITY] ${timestamp} - ${event}`, context || '');
+        console.warn(`[SECURITY] ${timestamp} - ${event}`, context || '');
 
         // TODO: Send to security monitoring (SIEM)
         // Send to backend security log endpoint
@@ -80,7 +80,7 @@ class Logger {
      */
     performance(label: string, duration: number): void {
         if (this.isDevelopment) {
-            console.log(`⚡ [PERF] ${label}: ${duration.toFixed(2)}ms`);
+            console.log(`[PERF] ${label}: ${duration.toFixed(2)}ms`);
         }
     }
 
@@ -89,7 +89,7 @@ class Logger {
      */
     api(method: string, url: string, status: number, duration: number): void {
         if (this.isDevelopment) {
-            const emoji = status >= 400 ? '❌' : status >= 300 ? '🔀' : '✅';
+            const emoji = status >= 400 ? '' : status >= 300 ? '' : '';
             console.log(`${emoji} [API] ${method} ${url} - ${status} (${duration}ms)`);
         }
     }

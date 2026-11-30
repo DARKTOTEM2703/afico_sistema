@@ -155,7 +155,7 @@ export default function PaymentCalendar({ loan, loading = false }: PaymentCalend
                 >
                   <div className={textColor}>{item.dayOfMonth}</div>
                   <div className={`text-xs ${textColor}`}>{item.dayOfWeek}</div>
-                  {item.status === "PAID" && <div className="text-xs text-green-600 font-bold">✓</div>}
+                  {item.status === "PAID" && <div className="text-xs text-green-600 font-bold"></div>}
                 </div>
               )
             })}
@@ -191,9 +191,9 @@ export default function PaymentCalendar({ loan, loading = false }: PaymentCalend
                           }`}
                         >
                           {item.status === "PAID"
-                            ? "✓ Pagado"
+                            ? "Pagado"
                             : item.status === "OVERDUE"
-                              ? "⚠ Atrasado"
+                              ? "Atrasado"
                               : "○ Por pagar"}
                         </span>
                       </td>

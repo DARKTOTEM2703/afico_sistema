@@ -69,7 +69,7 @@ public class PaymentApiController {
             Authentication authentication) {
         
         try {
-            log.info("📝 Registrando pago - Loan: {}, Amount: ${}, GPS: [{}, {}]",
+            log.info("Registrando pago - Loan: {}, Amount: ${}, GPS: [{}, {}]",
                     request.getLoanId(), request.getAmount(),
                     request.getCollectorLatitude(), request.getCollectorLongitude());
 
@@ -105,7 +105,7 @@ public class PaymentApiController {
             if (collectorLat != null && collectorLng != null && clientLat != null && clientLng != null) {
                 distanceMeters = calculateDistanceInMeters(collectorLat, collectorLng, clientLat, clientLng);
                 gpsValidated = distanceMeters <= MAX_ALLOWED_DISTANCE_METERS;
-                log.info("📍 GPS Validation - Distance: {}m, Validated: {}", distanceMeters, gpsValidated);
+                log.info("GPS Validation - Distance: {}m, Validated: {}", distanceMeters, gpsValidated);
             }
 
             // 5. Generar código de pago seguro (UUID-based)
@@ -135,7 +135,7 @@ public class PaymentApiController {
                     .build();
 
             Payment savedPayment = paymentRepository.save(payment);
-            log.info("✅ Pago registrado: {} - ${}", paymentCode, request.getAmount());
+            log.info("Pago registrado: {} - ${}", paymentCode, request.getAmount());
 
             // 7. Actualizar saldo del préstamo
             BigDecimal newBalance = loan.getBalance().subtract(request.getAmount());
@@ -149,7 +149,7 @@ public class PaymentApiController {
             }
             
             loanRepository.save(loan);
-            log.info("📊 Préstamo actualizado - Nuevo saldo: ${}", newBalance);
+            log.info("Préstamo actualizado - Nuevo saldo: ${}", newBalance);
 
             // 8. Respuesta exitosa
             Map<String, Object> response = new HashMap<>();
@@ -170,7 +170,7 @@ public class PaymentApiController {
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
         } catch (Exception e) {
-            log.error("❌ Error registrando pago: {}", e.getMessage(), e);
+            log.error("Error registrando pago: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("success", false, "error", "Error interno del servidor"));
         }

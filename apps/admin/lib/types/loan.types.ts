@@ -13,12 +13,12 @@ export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'MERCADO_PAGO' | 'STRIPE'
 
 // RN-02: Traffic Light Colors
 export type StatusColor = 
-  | 'GREEN'       // 🟢 PAID
-  | 'RED'         // 🔴 OVERDUE
-  | 'BLUE'        // 🔵 CURRENT (today)
-  | 'YELLOW'      // 🟡 PARTIAL
-  | 'WHITE'       // ⚪ PENDING (future)
-  | 'STRIKETHROUGH'; // ❌ HOLIDAY (Sundays)
+  | 'GREEN'       // PAID
+  | 'RED'         // OVERDUE
+  | 'BLUE'        // CURRENT (today)
+  | 'YELLOW'      // PARTIAL
+  | 'WHITE'       // PENDING (future)
+  | 'STRIKETHROUGH'; // HOLIDAY (Sundays)
 
 export interface LoanSummary {
   totalLoans: number;

@@ -4,7 +4,7 @@
 
 set -e  # Exit on error (comentar si quieres que continue)
 
-echo "🚀 AFICO SISTEMA - MASTER TEST"
+echo "AFICO SISTEMA - MASTER TEST"
 echo "================================"
 echo ""
 
@@ -26,12 +26,12 @@ test_start() {
 }
 
 test_pass() {
-    echo -e "${GREEN}✅ PASS${NC}"
+    echo -e "${GREEN}PASS${NC}"
     PASSED=$((PASSED + 1))
 }
 
 test_fail() {
-    echo -e "${RED}❌ FAIL${NC}"
+    echo -e "${RED}FAIL${NC}"
     if [ ! -z "$1" ]; then
         echo "   Error: $1"
     fi
@@ -39,7 +39,7 @@ test_fail() {
 }
 
 test_warn() {
-    echo -e "${YELLOW}⚠️  WARN${NC}"
+    echo -e "${YELLOW} WARN${NC}"
     if [ ! -z "$1" ]; then
         echo "   Warning: $1"
     fi
@@ -48,7 +48,7 @@ test_warn() {
 # ============================================================================
 # LEVEL 1: BASIC CHECKS (Más fácil)
 # ============================================================================
-echo "📋 LEVEL 1: BASIC CHECKS"
+echo "LEVEL 1: BASIC CHECKS"
 echo "------------------------"
 
 # Check Node.js
@@ -104,7 +104,7 @@ echo ""
 # ============================================================================
 # LEVEL 2: FILE STRUCTURE (Fácil)
 # ============================================================================
-echo "📁 LEVEL 2: FILE STRUCTURE"
+echo "LEVEL 2: FILE STRUCTURE"
 echo "--------------------------"
 
 # Check backend files
@@ -152,7 +152,7 @@ echo ""
 # ============================================================================
 # LEVEL 3: DEPENDENCIES (Medio)
 # ============================================================================
-echo "📦 LEVEL 3: DEPENDENCIES"
+echo "LEVEL 3: DEPENDENCIES"
 echo "------------------------"
 
 # Admin dependencies
@@ -184,7 +184,7 @@ echo ""
 # ============================================================================
 # LEVEL 4: COMPILATION (Medio-Alto)
 # ============================================================================
-echo "🔨 LEVEL 4: COMPILATION"
+echo "LEVEL 4: COMPILATION"
 echo "-----------------------"
 
 # Admin build
@@ -232,7 +232,7 @@ echo ""
 # ============================================================================
 # LEVEL 5: UNIT TESTS (Alto)
 # ============================================================================
-echo "🧪 LEVEL 5: UNIT TESTS"
+echo "LEVEL 5: UNIT TESTS"
 echo "----------------------"
 
 # Admin tests
@@ -240,7 +240,7 @@ test_start "Admin unit tests"
 cd apps/admin
 if [ -f "package.json" ] && grep -q "\"test\":" package.json; then
     if npm run test > /tmp/afico-admin-test.log 2>&1; then
-        PASSING=$(grep -c "✓" /tmp/afico-admin-test.log || echo "0")
+        PASSING=$(grep -c "" /tmp/afico-admin-test.log || echo "0")
         test_pass
         echo "   Tests passing: $PASSING"
     else
@@ -266,7 +266,7 @@ echo ""
 # ============================================================================
 # LEVEL 6: DOCKER SERVICES (Alto)
 # ============================================================================
-echo "🐳 LEVEL 6: DOCKER SERVICES"
+echo "LEVEL 6: DOCKER SERVICES"
 echo "---------------------------"
 
 # Check postgres
@@ -298,7 +298,7 @@ echo ""
 # ============================================================================
 # LEVEL 7: INTEGRATION TESTS (Muy Alto)
 # ============================================================================
-echo "🔗 LEVEL 7: INTEGRATION"
+echo "LEVEL 7: INTEGRATION"
 echo "-----------------------"
 
 # Check backend health (requires backend running)
@@ -339,7 +339,7 @@ echo ""
 # SUMMARY
 # ============================================================================
 echo "================================"
-echo "📊 TEST SUMMARY"
+echo "TEST SUMMARY"
 echo "================================"
 echo "Total tests:  $TOTAL"
 echo -e "Passed:       ${GREEN}$PASSED${NC}"
@@ -350,15 +350,15 @@ PERCENTAGE=$((PASSED * 100 / TOTAL))
 echo "Success rate: $PERCENTAGE%"
 
 if [ $PERCENTAGE -ge 80 ]; then
-    echo -e "${GREEN}🎉 Excellent! System is healthy${NC}"
+    echo -e "${GREEN}Excellent! System is healthy${NC}"
 elif [ $PERCENTAGE -ge 60 ]; then
-    echo -e "${YELLOW}⚠️  Good, but needs attention${NC}"
+    echo -e "${YELLOW} Good, but needs attention${NC}"
 else
-    echo -e "${RED}❌ Critical issues found${NC}"
+    echo -e "${RED}Critical issues found${NC}"
 fi
 
 echo ""
-echo "📂 Logs saved to /tmp/afico-*.log"
+echo "Logs saved to /tmp/afico-*.log"
 echo ""
 
 exit $([ $FAILED -eq 0 ] && echo 0 || echo 1)

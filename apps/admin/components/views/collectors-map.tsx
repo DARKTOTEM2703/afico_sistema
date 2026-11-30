@@ -73,7 +73,7 @@ export function CollectorsMap() {
                 const response = await fetch("/api/collectors/location")
                 if (response.ok) {
                     const locations = await response.json()
-                    console.log("📍 Ubicaciones del backend:", locations)
+                    console.log("Ubicaciones del backend:", locations)
 
                     if (Array.isArray(locations) && locations.length > 0) {
                         // Actualizar collectors con las ubicaciones reales del backend
@@ -96,14 +96,14 @@ export function CollectorsMap() {
                             }
                         })
 
-                        console.log("✅ Actualizando admin con ubicaciones reales:", updatedCollectors)
+                        console.log("Actualizando admin con ubicaciones reales:", updatedCollectors)
                         setCollectors(updatedCollectors)
                     }
                 } else {
                     console.warn("No se obtuvieron ubicaciones del backend")
                 }
             } catch (error) {
-                console.error("❌ Error cargando ubicaciones:", error)
+                console.error("Error cargando ubicaciones:", error)
             }
         }
 

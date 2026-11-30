@@ -48,7 +48,7 @@ export function AuditMap({ clientLocation, paymentLocation }: AuditMapProps) {
         return (
             <div className="w-full h-96 bg-gray-100 rounded-lg flex items-center justify-center border-2 border-dashed border-gray-300">
                 <p className="text-gray-500 text-center">
-                    ⚠️ Ubicaciones no disponibles para mostrar en mapa
+                    Ubicaciones no disponibles para mostrar en mapa
                 </p>
             </div>
         );
@@ -117,8 +117,8 @@ export function AuditMap({ clientLocation, paymentLocation }: AuditMapProps) {
                         </p>
                     </div>
                     <div className="text-right text-sm text-blue-700">
-                        <p>🔵 Dirección cliente</p>
-                        <p>🔴 Pago registrado</p>
+                        <p>Dirección cliente</p>
+                        <p>Pago registrado</p>
                     </div>
                 </div>
             </div>
@@ -139,7 +139,7 @@ export function AuditMap({ clientLocation, paymentLocation }: AuditMapProps) {
                 <Marker position={clientLatLng} icon={clientIcon}>
                     <Popup>
                         <div className="text-sm">
-                            <p className="font-bold text-blue-600">📍 Dirección Cliente</p>
+                            <p className="font-bold text-blue-600">Dirección Cliente</p>
                             <p className="text-xs text-gray-600 mt-1 font-mono">
                                 {clientLocation.lat.toFixed(6)}, {clientLocation.lng.toFixed(6)}
                             </p>
@@ -151,7 +151,7 @@ export function AuditMap({ clientLocation, paymentLocation }: AuditMapProps) {
                 <Marker position={paymentLatLng} icon={paymentIcon}>
                     <Popup>
                         <div className="text-sm">
-                            <p className="font-bold text-red-600">🔴 Pago Registrado (GPS)</p>
+                            <p className="font-bold text-red-600">Pago Registrado (GPS)</p>
                             <p className="text-xs text-gray-600 mt-1 font-mono">
                                 {paymentLocation.lat.toFixed(6)}, {paymentLocation.lng.toFixed(6)}
                             </p>
@@ -171,12 +171,12 @@ export function AuditMap({ clientLocation, paymentLocation }: AuditMapProps) {
 
             {/* Audit Trail Info */}
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">
-                <p className="font-semibold text-amber-900 mb-2">✓ Auditoría de Ubicación (RF-06)</p>
+                <p className="font-semibold text-amber-900 mb-2">Auditoría de Ubicación (RF-06)</p>
                 <ul className="text-amber-800 space-y-1 ml-3 list-disc text-xs">
                     <li>
                         {distanceMeters > 100
-                            ? `⚠️ Distancia de ${distanceMeters > 1000 ? (distanceMeters / 1000).toFixed(2) + 'km' : distanceMeters + 'm'} entre dirección y pago`
-                            : `✓ Pago registrado muy cercano a dirección del cliente`}
+                            ? `Distancia de ${distanceMeters > 1000 ? (distanceMeters / 1000).toFixed(2) + 'km' : distanceMeters + 'm'} entre dirección y pago`
+                            : `Pago registrado muy cercano a dirección del cliente`}
                     </li>
                     <li>Las coordenadas se capturan automáticamente al registrar pago</li>
                     <li>Sirve para auditoría de compliance y seguridad</li>

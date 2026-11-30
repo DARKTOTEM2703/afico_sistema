@@ -63,7 +63,7 @@ export function NavigationButtons({ lat, lng, clientName = 'Cliente' }: Navigati
             {/* Coordinates Display */}
             <div className="bg-gray-50 rounded-lg p-3 mt-4">
                 <p className="text-xs text-gray-600 font-mono">
-                    📍 {lat.toFixed(6)}, {lng.toFixed(6)}
+                    {lat.toFixed(6)}, {lng.toFixed(6)}
                 </p>
             </div>
         </div>

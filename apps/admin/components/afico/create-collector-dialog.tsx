@@ -36,17 +36,17 @@ export function CreateCollectorDialog({ onSuccess }: CreateCollectorFormProps) {
             const data = await response.json()
 
             if (response.ok) {
-                setMessage({ type: "success", text: `✅ ${data.message}. Email enviado a ${formData.email}` })
+                setMessage({ type: "success", text: `${data.message}. Email enviado a ${formData.email}` })
                 setFormData({ fullName: "", email: "", phoneNumber: "", zone: "" })
                 setTimeout(() => {
                     setIsOpen(false)
                     onSuccess?.()
                 }, 2000)
             } else {
-                setMessage({ type: "error", text: `❌ ${data.message || "Error al crear cobrador"}` })
+                setMessage({ type: "error", text: `${data.message || "Error al crear cobrador"}` })
             }
         } catch (error) {
-            setMessage({ type: "error", text: "❌ Error de conexión. Intenta nuevamente." })
+            setMessage({ type: "error", text: "Error de conexión. Intenta nuevamente." })
             console.error(error)
         } finally {
             setLoading(false)

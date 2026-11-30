@@ -57,7 +57,7 @@ public class EncryptionConfig {
                 encryptionSalt,
                 iterations
         );
-        log.info("✅ AES-256-GCM encryptor initialized - PBKDF2 iterations: {}", iterations);
+        log.info("AES-256-GCM encryptor initialized - PBKDF2 iterations: {}", iterations);
         return encryptor;
     }
 

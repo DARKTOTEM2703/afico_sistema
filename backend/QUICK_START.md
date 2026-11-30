@@ -1,10 +1,10 @@
 # Afico Core - Quick Reference Guide
 
-## 🎯 Project at a Glance
+## Project at a Glance
 
 ```
 Afico Core Banking System
-├─ Status: ✅ SCAFFOLDING COMPLETE
+├─ Status: SCAFFOLDING COMPLETE
 ├─ Version: 1.0.0-SNAPSHOT
 ├─ Java: 17
 ├─ Framework: Spring Boot 3.2
@@ -14,7 +14,7 @@ Afico Core Banking System
 
 ---
 
-## 📊 By the Numbers
+## By the Numbers
 
 | Metric | Count |
 |--------|-------|
@@ -28,7 +28,7 @@ Afico Core Banking System
 
 ---
 
-## 🏗️ Layer Breakdown
+## Layer Breakdown
 
 ### Domain (Pure Java)
 ```
@@ -53,7 +53,7 @@ Afico Core Banking System
 
 ---
 
-## 📍 Key Files Location
+## Key Files Location
 
 ### Source Code
 ```
@@ -86,7 +86,7 @@ src/main/resources/
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ### 1. Build
 ```bash
@@ -113,7 +113,7 @@ curl http://localhost:8080/afico-core/api/v1/loans \
 
 ---
 
-## 🎯 Business Rules
+## Business Rules
 
 ### RN-01: Sunday Exclusion
 - **What:** Daily payment schedules skip Sundays
@@ -132,19 +132,19 @@ curl http://localhost:8080/afico-core/api/v1/loans \
 
 ---
 
-## 📚 Documentation Quick Links
+## Documentation Quick Links
 
 | Document | Purpose |
 |----------|---------|
 | [README.md](README.md) | Project overview, setup instructions |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Detailed architectural design |
 | [API_EXAMPLES.md](API_EXAMPLES.md) | REST API usage with cURL examples |
-| [SCAFFOLDING_CHECKLIST.md](SCAFFOLDING_CHECKLIST.md) | Verification checklist (all items ✅) |
+| [SCAFFOLDING_CHECKLIST.md](SCAFFOLDING_CHECKLIST.md) | Verification checklist (all items ) |
 | [DELIVERY.md](DELIVERY.md) | Delivery summary & sign-off |
 
 ---
 
-## 🔗 API Endpoints
+## API Endpoints
 
 | Method | Endpoint | Use Case | SRS |
 |--------|----------|----------|-----|
@@ -155,7 +155,7 @@ curl http://localhost:8080/afico-core/api/v1/loans \
 
 ---
 
-## 🗄️ Database Schema
+## Database Schema
 
 | Table | Rows | Key Columns |
 |-------|------|------------|
@@ -166,7 +166,7 @@ curl http://localhost:8080/afico-core/api/v1/loans \
 
 ---
 
-## 🏛️ Hexagonal Architecture Map
+## Hexagonal Architecture Map
 
 ```
 ┌─── REST API (LoanController)
@@ -184,10 +184,9 @@ curl http://localhost:8080/afico-core/api/v1/loans \
 
 ---
 
-## ✅ Implementation Status
+## Implementation Status
 
-### Completed ✅
-- [x] Hexagonal architecture setup
+### Completed - [x] Hexagonal architecture setup
 - [x] All domain models
 - [x] All use case ports
 - [x] All adapters (in/out)
@@ -210,17 +209,17 @@ curl http://localhost:8080/afico-core/api/v1/loans \
 
 ---
 
-## 🎓 Architecture Principles
+## Architecture Principles
 
-✅ **Separation of Concerns** - Domain, Application, Infrastructure  
-✅ **Dependency Inversion** - Depend on abstractions, not implementations  
-✅ **Single Responsibility** - Each class has one reason to change  
-✅ **Ports & Adapters** - Pluggable components  
-✅ **Testability** - Domain logic independent of Spring  
+**Separation of Concerns** - Domain, Application, Infrastructure  
+**Dependency Inversion** - Depend on abstractions, not implementations  
+**Single Responsibility** - Each class has one reason to change  
+**Ports & Adapters** - Pluggable components  
+**Testability** - Domain logic independent of Spring  
 
 ---
 
-## 📞 Common Tasks
+## Common Tasks
 
 ### Add New Use Case
 1. Create input port in `application/port/in/`
@@ -241,7 +240,7 @@ curl http://localhost:8080/afico-core/api/v1/loans \
 
 ---
 
-## 🔍 File Navigation
+## File Navigation
 
 ### To Find RN-01 (Sunday Exclusion)
 ```
@@ -271,7 +270,7 @@ API_EXAMPLES.md:80         Payment examples with GPS
 
 ---
 
-## 🎯 Development Workflow
+## Development Workflow
 
 1. **Start:** Review documentation (README + ARCHITECTURE)
 2. **Understand:** Walk through domain model and services
@@ -283,7 +282,7 @@ API_EXAMPLES.md:80         Payment examples with GPS
 
 ---
 
-## 📈 Code Statistics
+## Code Statistics
 
 ```
 Java Source:        2,316 lines
@@ -303,7 +302,7 @@ Class Breakdown:
 
 ---
 
-## 🎉 Ready to Go!
+## Ready to Go!
 
 The scaffolding is **complete and production-ready**. 
 
@@ -317,4 +316,4 @@ The scaffolding is **complete and production-ready**.
 **Version:** 1.0.0-SNAPSHOT  
 **Date:** January 19, 2026  
 **Architect:** Senior Java Architect  
-**Status:** ✅ READY FOR DEVELOPMENT
+**Status:** READY FOR DEVELOPMENT

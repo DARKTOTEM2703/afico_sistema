@@ -25,7 +25,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
   try {
     // 1. Validate input using Zod
     const validatedData = createLoanSchema.parse(formData);
-    console.log('✅ Loan data validated (fields omitted for security)');
+    console.log('Loan data validated (fields omitted for security)');
 
     // 2. Prepare API request
     const payload: CreateLoanRequest = {
@@ -37,7 +37,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
       numberOfInstallments: validatedData.numberOfInstallments,
     };
 
-    console.log('📤 Sending to backend (sensitive data redacted)');
+    console.log('Sending to backend (sensitive data redacted)');
 
     // 3. Make fetch request to Java backend
     const response = await fetch('http://localhost:8080/api/v1/loans', {
@@ -54,7 +54,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
       const errorData = await response.json();
       const errorMessage = errorData.message || errorData.error || 'Failed to create loan';
 
-      console.error('❌ Backend error:', response.status);
+      console.error('Backend error:', response.status);
 
       return {
         success: false,
@@ -64,7 +64,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
 
     // 5. Parse success response
     const loanData: LoanResponse = await response.json();
-    console.log('✅ Loan created successfully');
+    console.log('Loan created successfully');
 
     // 6. Revalidate cache to refresh dashboard
     revalidatePath('/admin/dashboard');
@@ -76,7 +76,7 @@ export async function createLoanAction(formData: unknown): Promise<{ success: bo
     };
 
   } catch (error) {
-    console.error('❌ Error creating loan');
+    console.error('Error creating loan');
 
     // Handle Zod validation errors  
     if (error instanceof Error && error.message.includes('validation')) {

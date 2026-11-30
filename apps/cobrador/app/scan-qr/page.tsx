@@ -220,7 +220,7 @@ function ScanQRContent() {
               {gpsCoordinates && (
                 <div className="flex items-center text-sm text-green-600 mt-2">
                   <NavigationIcon className="w-4 h-4 mr-2" />
-                  <span>Ubicación GPS capturada ✓</span>
+                  <span>Ubicación GPS capturada </span>
                 </div>
               )}
             </div>
@@ -229,7 +229,7 @@ function ScanQRContent() {
           {/* Instructions */}
           {scanning && !error && (
             <div className="bg-blue-500 text-white rounded-lg p-4 text-center">
-              <p className="font-medium mb-2">📷 Apunta la cámara al código QR del cliente</p>
+              <p className="font-medium mb-2">Apunta la cámara al código QR del cliente</p>
               <p className="text-sm text-blue-100">El escaneo es automático</p>
             </div>
           )}
@@ -259,7 +259,7 @@ function ScanQRContent() {
       {/* GPS Status */}
       {!gpsCoordinates && (
         <div className="fixed bottom-4 left-4 right-4 bg-orange-500 text-white rounded-lg p-4 text-center">
-          <p className="font-medium">📍 Obteniendo tu ubicación GPS...</p>
+          <p className="font-medium">Obteniendo tu ubicación GPS...</p>
           <p className="text-sm text-orange-100 mt-1">
             Por favor, acepta los permisos de ubicación
           </p>

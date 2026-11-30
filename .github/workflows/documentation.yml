@@ -43,12 +43,12 @@ jobs:
           
           # Basic validation
           if ! grep -q '"openapi"' /tmp/openapi.json; then
-            echo "❌ OpenAPI spec is invalid"
+            echo "OpenAPI spec is invalid"
             cat /tmp/openapi.json
             exit 1
           fi
           
-          echo "✅ OpenAPI spec is valid"
+          echo "OpenAPI spec is valid"
           kill $BACKEND_PID || true
 
   validate-markdown:
@@ -129,15 +129,15 @@ jobs:
       - name: Check Status
         run: |
           if [ "${{ needs.validate-openapi.result }}" == "failure" ]; then
-            echo "❌ OpenAPI validation failed"
+            echo "OpenAPI validation failed"
             exit 1
           fi
           if [ "${{ needs.validate-markdown.result }}" == "failure" ]; then
-            echo "❌ Documentation validation failed"
+            echo "Documentation validation failed"
             exit 1
           fi
           if [ "${{ needs.code-quality.result }}" == "failure" ]; then
-            echo "❌ Code quality checks failed"
+            echo "Code quality checks failed"
             exit 1
           fi
-          echo "✅ All checks passed"
+          echo "All checks passed"
