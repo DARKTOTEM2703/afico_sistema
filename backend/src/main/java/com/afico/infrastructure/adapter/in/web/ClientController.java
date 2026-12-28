@@ -1,86 +1,123 @@
 package com.afico.infrastructure.adapter.in.web;
 
-import com.afico.application.dto.response.ClientResponse;
-import com.afico.application.port.out.LoadClientPort;
-import com.afico.domain.model.Client;
+import com.afico.domain.exception.ConflictException;
+import com.afico.domain.exception.ResourceNotFoundException;
+import com.afico.infrastructure.adapter.in.web.dto.ClientView;
+import com.afico.infrastructure.adapters.out.persistence.entity.Client;
 import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
+import com.afico.infrastructure.application.service.PortalAccessService;
+import com.afico.infrastructure.application.service.PortalAccessService.PortalLink;
+import com.afico.infrastructure.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-import java.util.UUID;
-import java.util.stream.Collectors;
+import java.math.BigDecimal;
 
-/**
- * ClientController - REST endpoints for client operations
- * Used by: Admin, Cobrador (collector route), Cliente (magic link portal)
- */
-@Slf4j
+/** Alta y edición de clientes y de su enlace al portal; las consultas están en {@link ClientApiController}. */
 @RestController
 @RequestMapping("/api/v1/clients")
 @RequiredArgsConstructor
-@Tag(name = "Clientes", description = "Endpoints para gestión de clientes")
+@PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
+@Tag(name = "Clientes", description = "Alta, edición y enlace al portal")
 public class ClientController {
 
-    private final LoadClientPort loadClientPort;
-    private final ClientRepository clientRepository;
+    private final ClientRepository clients;
+    private final PortalAccessService portal;
+    private final CurrentUser currentUser;
 
-    /**
-     * Listar todos los clientes
-     */
-    @GetMapping
-    @Operation(summary = "Listar todos los clientes")
-    public ResponseEntity<List<ClientResponse>> getAllClients() {
-        log.debug("Fetching all clients");
-        List<com.afico.infrastructure.adapters.out.persistence.entity.Client> clients = clientRepository.findAll();
-        List<ClientResponse> response = clients.stream()
-            .map(this::toResponseFromEntity)
-            .collect(Collectors.toList());
-        return ResponseEntity.ok(response);
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    @Operation(summary = "Registrar un cliente")
+    public ClientView create(@Valid @RequestBody ClientRequest request, Authentication authentication) {
+        requireFreePhone(request.phone());
+        Client client = new Client();
+        client.setClientCode("CLI" + clients.nextClientNumber());
+        client.setCreatedBy(currentUser.from(authentication).getId());
+        request.copyTo(client);
+        return ClientView.forOffice(clients.saveAndFlush(client));
     }
 
-    /**
-     * Magic Link - Client portal access by token (RF-07)
-     * URL: /api/v1/clients/magic-link/{token}
-     */
-    @GetMapping("/magic-link/{token}")
-    @Operation(summary = "Acceso por Magic Link - Cliente ve sus préstamos")
-    public ResponseEntity<ClientResponse> getClientByMagicLink(@PathVariable String token) {
-        try {
-            UUID tokenUuid = UUID.fromString(token);
-            return loadClientPort.loadClientByMagicLinkToken(tokenUuid)
-                    .map(this::toResponse)
-                    .map(ResponseEntity::ok)
-                    .orElse(ResponseEntity.notFound().build());
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
+    @PutMapping("/{id}")
+    @Transactional
+    @Operation(summary = "Editar un cliente")
+    public ClientView update(@PathVariable Long id, @Valid @RequestBody ClientRequest request) {
+        Client client = clients.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
+        if (!client.getPhone().equals(request.phone())) {
+            requireFreePhone(request.phone());
+        }
+        request.copyTo(client);
+        return ClientView.forOffice(clients.saveAndFlush(client));
+    }
+
+    @PostMapping("/{id}/portal-link")
+    @Operation(summary = "Generar enlace al portal", description = "Invalida el enlace anterior")
+    public PortalLink issuePortalLink(@PathVariable Long id) {
+        return portal.issue(id);
+    }
+
+    @DeleteMapping("/{id}/portal-link")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Revocar el enlace al portal")
+    public void revokePortalLink(@PathVariable Long id) {
+        portal.revoke(id);
+    }
+
+    private void requireFreePhone(String phone) {
+        if (clients.existsByPhone(phone)) {
+            throw new ConflictException("Ya existe un cliente con ese teléfono");
         }
     }
 
-    private ClientResponse toResponse(Client c) {
-        ClientResponse r = new ClientResponse();
-        r.setId(c.getId() != null ? c.getId().toString() : null);
-        r.setFullName(c.getFullName());
-        r.setPhone(c.getPhoneNumber());
-        r.setAddress(c.getAddress());
-        r.setStatus("ACTIVE");
-        return r;
-    }
+    public record ClientRequest(
+            @NotBlank(message = "El nombre es obligatorio") @Size(max = 255) String fullName,
+            @NotBlank(message = "El teléfono es obligatorio")
+            @Pattern(regexp = "\\+?\\d{10,15}", message = "El teléfono debe tener de 10 a 15 dígitos") String phone,
+            @Email(message = "El correo no es válido") @Size(max = 255) String email,
+            @NotBlank(message = "La dirección es obligatoria") @Size(max = 500) String address,
+            @Size(max = 100) String city,
+            @Size(max = 100) String state,
+            @DecimalMin("-90") @DecimalMax("90") BigDecimal latitude,
+            @DecimalMin("-180") @DecimalMax("180") BigDecimal longitude,
+            @Size(max = 50) String identificationNumber,
+            @Size(max = 1000) String notes,
+            @Pattern(regexp = "ACTIVE|INACTIVE|SUSPENDED", message = "El estado no es válido") String status) {
 
-    private ClientResponse toResponseFromEntity(com.afico.infrastructure.adapters.out.persistence.entity.Client c) {
-        ClientResponse r = new ClientResponse();
-        r.setId(c.getId() != null ? c.getId().toString() : null);
-        r.setFullName(c.getFullName());
-        r.setPhone(c.getPhone());
-        r.setEmail(c.getEmail());
-        r.setAddress(c.getAddress());
-        r.setStatus(c.getStatus());
-        r.setHomeLatitude(c.getLatitude() != null ? c.getLatitude().doubleValue() : null);
-        r.setHomeLongitude(c.getLongitude() != null ? c.getLongitude().doubleValue() : null);
-        return r;
+        void copyTo(Client client) {
+            client.setFullName(fullName.trim());
+            client.setPhone(phone);
+            client.setEmail(email == null || email.isBlank() ? null : email.trim());
+            client.setAddress(address.trim());
+            client.setCity(city);
+            client.setState(state);
+            client.setLatitude(latitude);
+            client.setLongitude(longitude);
+            client.setIdentificationNumber(identificationNumber);
+            client.setNotes(notes);
+            if (status != null) {
+                client.setStatus(status);
+            }
+        }
     }
 }

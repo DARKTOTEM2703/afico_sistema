@@ -76,12 +76,6 @@ public class IdempotentPayment {
     private String responseMessage;
 
     /**
-     * Token de la tarjeta (almacenado encriptado)
-     */
-    @Column
-    private String cardTokenEncrypted;
-
-    /**
      * Timestamp de creación
      */
     @Column(nullable = false, updatable = false)

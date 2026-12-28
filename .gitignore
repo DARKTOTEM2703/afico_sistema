@@ -9,7 +9,7 @@ backend/bin/
 # Frontend
 node_modules/
 .next/
-out/
+/apps/*/out/
 build/
 dist/
 .vercel/
@@ -68,3 +68,7 @@ coverage/
 *.sqlite
 .env.production
 .neon
+
+# Resultados de Playwright
+playwright-report/
+test-results/

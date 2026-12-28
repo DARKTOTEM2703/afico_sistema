@@ -29,6 +29,7 @@ import java.util.UUID;
 public class RefreshTokenService {
 
     private final RefreshTokenRepository refreshTokenRepository;
+    private final com.afico.infrastructure.security.ClientIpResolver clientIp;
 
     @Value("${app.jwt.refresh-expiration}")
     private Long refreshTokenDurationMs;
@@ -139,11 +140,7 @@ public class RefreshTokenService {
      * Extrae la IP del cliente desde el request
      */
     private String getClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return clientIp.resolve(request);
     }
 
     /**

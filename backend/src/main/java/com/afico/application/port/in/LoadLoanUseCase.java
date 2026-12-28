@@ -13,6 +13,4 @@ public interface LoadLoanUseCase {
     Optional<Loan> getLoanById(Long loanId);
 
     List<Loan> getLoansByClientId(Long clientId);
-
-    List<Loan> getAllActiveLoans();
 }

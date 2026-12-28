@@ -1,200 +1,76 @@
 package com.afico.infrastructure.application.service;
 
+import com.afico.domain.exception.ConflictException;
 import com.afico.infrastructure.application.dto.response.ProcessPaymentResponse;
-import com.afico.infrastructure.config.EncryptionConfig;
 import com.afico.infrastructure.persistence.entity.IdempotentPayment;
+import com.afico.infrastructure.persistence.entity.IdempotentPayment.PaymentStatus;
 import com.afico.infrastructure.persistence.repository.IdempotentPaymentRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
- * Servicio de idempotencia para pagos
- * 
- * PROPÓSITO:
- * Prevenir pagos duplicados cuando el cliente reintenta por:
- * - Timeout de red
- * - Click doble accidental
- * - Navegador recargado
- * 
- * CÓMO FUNCIONA:
- * 1. Cliente genera UUID único (idempotencyKey) para cada intento de pago
- * 2. En el primer request: Procesamos y guardamos el resultado
- * 3. En reintentos con la MISMA key: Devolvemos el resultado anterior (sin procesar 2 veces)
- * 4. Después de éxito: Guardamos la transacción en BD (token encriptado)
+ * Evita cobrar dos veces la misma tarjeta. La clave se reserva con un INSERT único antes de llamar a la
+ * pasarela: si dos solicitudes llegan a la vez, solo una obtiene la reserva.
  */
 @Service
 @RequiredArgsConstructor
-@Slf4j
+@Transactional(propagation = Propagation.REQUIRES_NEW)
 public class PaymentIdempotencyService {
 
+    /** Pasado este tiempo, una reserva sin resultado se considera abandonada (p. ej. el servidor se reinició). */
+    private static final Duration ABANDONED_AFTER = Duration.ofMinutes(2);
+
     private final IdempotentPaymentRepository repository;
-    private final EncryptionConfig.AES256GCMEncryptor textEncryptor;
+    private final Clock clock;
 
-    /**
-     * Busca si un pago ya fue procesado
-     * 
-     * @param idempotencyKey UUID del cliente
-     * @return Respuesta en caché si existe, null si es nuevo
-     */
-    @Transactional(readOnly = true)
-    public ProcessPaymentResponse getPaymentByIdempotencyKey(String idempotencyKey) {
-        Optional<IdempotentPayment> existing = repository.findByIdempotencyKey(idempotencyKey);
-
-        if (existing.isPresent()) {
-            IdempotentPayment payment = existing.get();
-
-            log.info("Idempotent payment found - Status: {}, PaymentID: {}, CreatedAt: {}",
-                    payment.getStatus(), payment.getMercadoPagoPaymentId(), payment.getCreatedAt());
-
-            // Reconstruir respuesta del caché
-            ProcessPaymentResponse response = new ProcessPaymentResponse(
-                    isSuccessStatus(payment.getStatus()),
-                    payment.getResponseMessage(),
-                    payment.getMercadoPagoPaymentId(),
-                    payment.getStatus().toString(),
-                    null
-            );
-
-            return response;
+    /** @return vacío si quien llama debe cobrar; la respuesta original si la operación ya terminó */
+    public Optional<ProcessPaymentResponse> reserve(String key, Long loanId, BigDecimal amount) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (repository.insertIfAbsent(key, loanId, amount, now) == 1) {
+            return Optional.empty();
         }
-
-        return null; // Pago nuevo, no existe en caché
+        IdempotentPayment existing = repository.findByIdempotencyKey(key).orElseThrow();
+        if (!existing.getLoanId().equals(loanId) || existing.getAmount().compareTo(amount) != 0) {
+            throw new ConflictException("La clave de idempotencia ya se usó en otro pago");
+        }
+        if (existing.getStatus() != PaymentStatus.PENDING || existing.getMercadoPagoPaymentId() != null) {
+            return Optional.of(toResponse(existing));
+        }
+        // La misma clave viaja a la pasarela, así que retomar una reserva abandonada no duplica el cargo
+        if (repository.takeOver(key, now, now.minus(ABANDONED_AFTER)) == 1) {
+            return Optional.empty();
+        }
+        throw new ConflictException("Este pago ya se está procesando");
     }
 
-    /**
-     * Registra un pago procesado para futuros reintentos
-     * El token de la tarjeta se encripta antes de guardar
-     * 
-     * @param idempotencyKey UUID del cliente
-     * @param loanId ID del préstamo
-     * @param amount Monto pagado
-     * @param mercadoPagoPaymentId ID del pago en Mercado Pago
-     * @param status Estado: APPROVED, REJECTED, PENDING
-     * @param response Respuesta a devolver
-     * @param cardToken Token de la tarjeta (será encriptado)
-     */
-    @Transactional
-    public void recordPayment(
-            String idempotencyKey,
-            Long loanId,
-            BigDecimal amount,
-            String mercadoPagoPaymentId,
-            String status,
-            ProcessPaymentResponse response,
-            String cardToken) {
-
-        try {
-            // Encriptar token si existe
-            String encryptedToken = encryptToken(cardToken);
-
-            // Convertir status de string a enum
-            IdempotentPayment.PaymentStatus paymentStatus = mapStatus(status);
-
-            // Crear registro
-            IdempotentPayment payment = IdempotentPayment.builder()
-                    .idempotencyKey(idempotencyKey)
-                    .loanId(loanId)
-                    .amount(amount)
-                    .mercadoPagoPaymentId(mercadoPagoPaymentId)
-                    .status(paymentStatus)
-                    .responseMessage(response.getMessage())
-                    .cardTokenEncrypted(encryptedToken)
-                    .build();
-
-            repository.save(payment);
-
-            log.info("Payment recorded for idempotency - Key: {}, Loan: {}, Status: {}, Token: {}",
-                    idempotencyKey, loanId, paymentStatus,
-                    encryptedToken != null ? "ENCRYPTED" : "NULL");
-
-        } catch (Exception e) {
-            log.error("Error recording idempotent payment: {}", e.getMessage(), e);
-            // No lanzar excepción: el pago ya se procesó
-            // Solo falló el registro para caché
-        }
+    public void complete(String key, String gatewayPaymentId, ProcessPaymentResponse response) {
+        update(key, PaymentStatus.valueOf(response.getStatus().equals("REFUNDED") ? "REJECTED" : response.getStatus()),
+                gatewayPaymentId, response.getMessage());
     }
 
-    /**
-     * Versión sobrecargada sin token (para pagos sin guardar token)
-     */
-    @Transactional
-    public void recordPayment(
-            String idempotencyKey,
-            Long loanId,
-            BigDecimal amount,
-            String mercadoPagoPaymentId,
-            String status,
-            ProcessPaymentResponse response) {
-
-        recordPayment(idempotencyKey, loanId, amount, mercadoPagoPaymentId, status, response, null);
+    public void fail(String key, String message) {
+        update(key, PaymentStatus.FAILED, null, message);
     }
 
-    /**
-     * Encripta un token de tarjeta usando AES-256-GCM
-     * 
-     * @param token Token a encriptar
-     * @return Token encriptado (Base64)
-     */
-    public String encryptToken(String token) {
-        if (token == null || token.isBlank()) {
-            return null;
-        }
-        try {
-            String encrypted = textEncryptor.encrypt(token);
-            log.debug("Token encrypted successfully");
-            return encrypted;
-        } catch (Exception e) {
-            log.error("Error encrypting token: {}", e.getMessage());
-            throw new RuntimeException("Token encryption failed", e);
-        }
+    private void update(String key, PaymentStatus status, String gatewayPaymentId, String message) {
+        IdempotentPayment payment = repository.findByIdempotencyKey(key).orElseThrow();
+        payment.setStatus(status);
+        payment.setMercadoPagoPaymentId(gatewayPaymentId);
+        payment.setResponseMessage(message);
+        repository.save(payment);
     }
 
-    /**
-     * Desencripta un token de tarjeta previamente encriptado
-     * 
-     * @param encryptedToken Token encriptado (Base64)
-     * @return Token original
-     */
-    public String decryptToken(String encryptedToken) {
-        if (encryptedToken == null || encryptedToken.isBlank()) {
-            return null;
-        }
-        try {
-            String decrypted = textEncryptor.decrypt(encryptedToken);
-            log.debug("Token decrypted successfully");
-            return decrypted;
-        } catch (Exception e) {
-            log.error("Error decrypting token: {}", e.getMessage());
-            throw new RuntimeException("Token decryption failed", e);
-        }
-    }
-
-    /**
-     * Determina si un estado es exitoso
-     */
-    private boolean isSuccessStatus(IdempotentPayment.PaymentStatus status) {
-        return status == IdempotentPayment.PaymentStatus.APPROVED
-                || status == IdempotentPayment.PaymentStatus.PENDING;
-    }
-
-    /**
-     * Convierte string de status a enum
-     */
-    private IdempotentPayment.PaymentStatus mapStatus(String status) {
-        if (status == null) {
-            return IdempotentPayment.PaymentStatus.PENDING;
-        }
-
-        try {
-            return IdempotentPayment.PaymentStatus.valueOf(status.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            log.warn("Unknown payment status: {}", status);
-            return IdempotentPayment.PaymentStatus.PENDING;
-        }
+    private static ProcessPaymentResponse toResponse(IdempotentPayment p) {
+        boolean success = p.getStatus() == PaymentStatus.APPROVED || p.getStatus() == PaymentStatus.PENDING;
+        return new ProcessPaymentResponse(success, p.getResponseMessage(), p.getMercadoPagoPaymentId(),
+                p.getStatus().name(), null);
     }
 }

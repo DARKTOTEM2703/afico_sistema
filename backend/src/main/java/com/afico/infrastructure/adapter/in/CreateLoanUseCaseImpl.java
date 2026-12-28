@@ -4,6 +4,8 @@ import com.afico.application.port.in.CreateLoanUseCase;
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.application.port.out.SaveLoanPort;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
+import com.afico.domain.exception.BusinessRuleException;
+import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.Loan;
 import com.afico.domain.service.LoanService;
 import lombok.RequiredArgsConstructor;
@@ -47,27 +49,28 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
      * @param interestRate Annual interest rate (%)
      * @param frequency Payment frequency (DAILY, WEEKLY, MONTHLY)
      * @param numberOfInstallments Number of payment installments
-     * @param startDate The loan start date
+     * @param startDate Fecha de la primera cuota
+     * @param collectorId Cobrador asignado (opcional)
      * @return The created Loan with generated amortization schedule
-     * @throws IllegalArgumentException if client does not exist
      */
     @Override
     public Loan createLoan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
-                          String frequency, int numberOfInstallments, LocalDate startDate) {
+                          String frequency, int numberOfInstallments, LocalDate startDate, java.util.UUID collectorId) {
 
         log.info("Starting loan creation for clientId: {}, amount: {}, frequency: {}, installments: {}",
                 clientId, principalAmount, frequency, numberOfInstallments);
 
         // Step 1: Validate Client
-        boolean clientExists = loadClientPort.loadClientById(clientId).isPresent();
-        if (!clientExists) {
-            log.error("Client not found with ID: {}", clientId);
-            throw new IllegalArgumentException("Client with ID " + clientId + " does not exist");
+        var client = loadClientPort.loadClientById(clientId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
+        if (!"ACTIVE".equals(client.getStatus())) {
+            throw new BusinessRuleException("El cliente no está activo; no puede recibir préstamos");
         }
 
         // Step 2: Map DTO to Entity
         Loan loan = new Loan(clientId, principalAmount, interestRate, frequency, numberOfInstallments, startDate);
         loan.setStatus("ACTIVE");
+        loan.setCollectorId(collectorId);
         loan.setCreatedDate(LocalDate.now());
 
         log.debug("Created loan entity for clientId: {}, loanId will be assigned on persistence", clientId);

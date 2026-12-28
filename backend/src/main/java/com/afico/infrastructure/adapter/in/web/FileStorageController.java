@@ -30,6 +30,13 @@ import java.util.Map;
 @Slf4j
 public class FileStorageController {
 
+    // Lista cerrada: image/* dejaría pasar SVG, que puede ejecutar código en el navegador
+    private static final java.util.Set<String> IMAGE_TYPES = java.util.Set.of("image/jpeg", "image/png", "image/webp");
+    private static final java.util.Set<String> DOCUMENT_TYPES = java.util.Set.of(
+            "image/jpeg", "image/png", "image/webp", "application/pdf");
+    private static final java.util.Set<String> COLLECTOR_FOLDERS = java.util.Set.of("payment-receipts", "profile-images");
+    private static final int MAX_URL_MINUTES = 60;
+
     private final FileStorageService fileStorageService;
     
     /**
@@ -37,6 +44,7 @@ public class FileStorageController {
      * POST /api/v1/files/upload
      */
     @PostMapping("/upload")
+    @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<Map<String, String>> uploadFile(@RequestParam("file") MultipartFile file) {
         try {
             // Validar tamaño (max 10MB)
@@ -45,8 +53,12 @@ public class FileStorageController {
                         .body(Map.of("error", "Archivo demasiado grande. Máximo 10MB"));
             }
 
+            if (!DOCUMENT_TYPES.contains(file.getContentType())) {
+                return ResponseEntity.badRequest().body(Map.of("error", "Tipo de archivo no permitido"));
+            }
+
             String objectName = fileStorageService.uploadFile(file, "uploads");
-            String presignedUrl = fileStorageService.getPresignedUrl(objectName, 60 * 24 * 7); // 7 días
+            String presignedUrl = fileStorageService.getPresignedUrl(objectName, MAX_URL_MINUTES);
 
             Map<String, String> response = new HashMap<>();
             response.put("success", "true");
@@ -73,9 +85,9 @@ public class FileStorageController {
         try {
             // Validar que sea imagen
             String contentType = file.getContentType();
-            if (contentType == null || !contentType.startsWith("image/")) {
+            if (!IMAGE_TYPES.contains(contentType)) {
                 return ResponseEntity.badRequest()
-                        .body(Map.of("error", "Solo se permiten imágenes"));
+                        .body(Map.of("error", "Solo se permiten imágenes JPG, PNG o WebP"));
             }
 
             // Validar tamaño (max 5MB)
@@ -112,10 +124,7 @@ public class FileStorageController {
         try {
             // Validar tipo de archivo (PDF, imagen, Word)
             String contentType = file.getContentType();
-            if (contentType == null || (!contentType.startsWith("image/") 
-                    && !contentType.equals("application/pdf")
-                    && !contentType.startsWith("application/msword")
-                    && !contentType.startsWith("application/vnd.openxmlformats"))) {
+            if (!DOCUMENT_TYPES.contains(contentType)) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("error", "Tipo de archivo no permitido"));
             }
@@ -153,9 +162,9 @@ public class FileStorageController {
         try {
             // Solo imágenes (fotos de comprobantes)
             String contentType = file.getContentType();
-            if (contentType == null || !contentType.startsWith("image/")) {
+            if (!IMAGE_TYPES.contains(contentType)) {
                 return ResponseEntity.badRequest()
-                        .body(Map.of("error", "Solo se permiten imágenes"));
+                        .body(Map.of("error", "Solo se permiten imágenes JPG, PNG o WebP"));
             }
 
             // Validar tamaño (max 5MB)
@@ -189,7 +198,9 @@ public class FileStorageController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<InputStreamResource> downloadFile(
             @PathVariable String folder,
-            @PathVariable String filename) {
+            @PathVariable String filename,
+            org.springframework.security.core.Authentication authentication) {
+        requireFolderAccess(folder, authentication);
         try {
             String objectName = folder + "/" + filename;
 
@@ -222,7 +233,10 @@ public class FileStorageController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Map<String, String>> getPresignedUrl(
             @RequestParam String objectName,
-            @RequestParam(defaultValue = "60") int expiryMinutes) {
+            @RequestParam(defaultValue = "60") int expiryMinutes,
+            org.springframework.security.core.Authentication authentication) {
+        requireFolderAccess(objectName.split("/", 2)[0], authentication);
+        expiryMinutes = Math.max(1, Math.min(expiryMinutes, MAX_URL_MINUTES));
         try {
             if (!fileStorageService.fileExists(objectName)) {
                 return ResponseEntity.notFound().build();
@@ -270,6 +284,17 @@ public class FileStorageController {
             log.error("Error deleting file: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(Map.of("error", "Error eliminando archivo"));
+        }
+    }
+
+    /** Los documentos de los clientes son de oficina; un cobrador solo abre comprobantes y fotos de perfil. */
+    private static void requireFolderAccess(String folder, org.springframework.security.core.Authentication authentication) {
+        boolean office = authentication.getAuthorities().stream().map(Object::toString)
+                .anyMatch(java.util.Set.of("ROLE_ADMIN", "ROLE_GERENTE", "ROLE_OPERADOR")::contains);
+        boolean collector = authentication.getAuthorities().stream().map(Object::toString)
+                .anyMatch("ROLE_COBRADOR"::equals);
+        if (!office && !(collector && COLLECTOR_FOLDERS.contains(folder))) {
+            throw new com.afico.domain.exception.ForbiddenOperationException("No tiene acceso a este archivo");
         }
     }
 }

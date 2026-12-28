@@ -29,6 +29,7 @@ import java.time.Duration;
  * - Sessions distribuidas
  */
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "spring.cache.type", havingValue = "redis")
 @EnableCaching
 @Slf4j
 public class RedisConfig {

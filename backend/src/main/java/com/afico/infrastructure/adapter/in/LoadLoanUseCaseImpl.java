@@ -29,9 +29,4 @@ public class LoadLoanUseCaseImpl implements LoadLoanUseCase {
     public List<Loan> getLoansByClientId(Long clientId) {
         return saveLoanPort.findByClientId(clientId);
     }
-
-    @Override
-    public List<Loan> getAllActiveLoans() {
-        return saveLoanPort.findAllActive();
-    }
 }

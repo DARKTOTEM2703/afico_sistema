@@ -52,13 +52,10 @@ public class CollectorController {
                     .body(new CollectorResponse(false, "Email ya registrado", null));
             }
             
-            // 2. Generar contraseña temporal segura
-            String temporaryPassword = generateSecurePassword(16);
-            
-            // 3. Generar token para Magic Link (UUID)
+            // 2. Enlace de un uso para que la persona cree su contraseña
             String magicLinkToken = UUID.randomUUID().toString();
             
-            // 4. Crear usuario COBRADOR
+            // 3. Crear usuario COBRADOR
             User collector = new User();
             collector.setEmail(request.getEmail());
             collector.setFullName(request.getFullName());
@@ -66,7 +63,7 @@ public class CollectorController {
             collector.setZone(request.getZone());
             collector.setRole(User.UserRole.COBRADOR);
             collector.setStatus(User.UserStatus.ACTIVE);
-            collector.setPassword(passwordEncoder.encode(temporaryPassword));
+            collector.setPassword(passwordEncoder.encode(UUID.randomUUID().toString())); // nadie la conoce
             collector.setMagicLinkToken(magicLinkToken);
             collector.setMagicLinkExpiresAt(LocalDateTime.now().plusHours(24));
             collector.setRequiresPasswordChange(true); // Obligar cambio en primer login
@@ -75,22 +72,13 @@ public class CollectorController {
             
             log.info("Cobrador creado: {} ({})", savedCollector.getFullName(), savedCollector.getEmail());
             
-            // 5. Enviar email con credenciales y magic link
-            try {
-                emailService.sendCollectorWelcomeEmail(
-                    savedCollector.getEmail(),
-                    savedCollector.getFullName(),
-                    temporaryPassword,
-                    magicLinkToken
-                );
-                log.info("Email enviado a {}", savedCollector.getEmail());
-            } catch (Exception e) {
-                log.error("Error enviando email: {}", e.getMessage());
-                // No fallar la creación si el email falla
-            }
+            boolean emailSent = emailService.sendCollectorWelcomeEmail(
+                savedCollector.getEmail(), savedCollector.getFullName(), magicLinkToken);
             
             return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new CollectorResponse(true, "Cobrador creado exitosamente", 
+                .body(new CollectorResponse(true, emailSent
+                    ? "Cobrador creado. Le enviamos un correo para activar su cuenta."
+                    : "Cobrador creado, pero no se pudo enviar el correo de activación.",
                     new CollectorResponse.CollectorData(
                         savedCollector.getId().toString(),
                         savedCollector.getFullName(),
@@ -161,6 +149,7 @@ public class CollectorController {
     @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     public ResponseEntity<CollectorResponse> getCollectorById(@PathVariable UUID id) {
         return userRepository.findById(id)
+            .filter(user -> user.getRole() == User.UserRole.COBRADOR)
             .map(user -> ResponseEntity.ok(CollectorResponse.fromUser(user)))
             .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -174,6 +163,7 @@ public class CollectorController {
     public ResponseEntity<MessageResponse> requestPasswordReset(@PathVariable UUID id) {
         try {
             User user = userRepository.findById(id)
+                .filter(u -> u.getRole() == User.UserRole.COBRADOR)
                 .orElseThrow(() -> new ResourceNotFoundException("Cobrador no encontrado"));
             
             // Generar nuevo magic link token
@@ -184,14 +174,10 @@ public class CollectorController {
             
             userRepository.save(user);
             
-            // Enviar email con nuevo link
-            try {
-                emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), magicLinkToken);
-                log.info("Email de recuperación enviado a {}", user.getEmail());
-            } catch (Exception e) {
-                log.error("Error enviando email de recuperación: {}", e.getMessage());
+            if (!emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), magicLinkToken)) {
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(new MessageResponse(false, "No se pudo enviar el correo. Revisa la configuración de correo."));
             }
-            
             return ResponseEntity.ok(new MessageResponse(true, 
                 "Email de recuperación enviado a " + user.getEmail()));
             
@@ -202,18 +188,5 @@ public class CollectorController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new MessageResponse(false, "No se pudo procesar la recuperación"));
         }
-    }
-    
-    /**
-     * Generar contraseña segura aleatoria
-     */
-    private String generateSecurePassword(int length) {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-        StringBuilder password = new StringBuilder();
-        java.security.SecureRandom random = new java.security.SecureRandom();
-        for (int i = 0; i < length; i++) {
-            password.append(chars.charAt(random.nextInt(chars.length())));
-        }
-        return password.toString();
     }
 }

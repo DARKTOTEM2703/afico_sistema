@@ -18,6 +18,8 @@ import { useState } from "react";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
+import { AuthGate } from "@/components/AuthGate";
+import { ROLE_LABELS, rolesFor } from "@/lib/roles";
 
 const NAV_ITEMS = [
   { href: "/admin/dashboard", label: "Resumen", icon: LayoutDashboard },
@@ -35,6 +37,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const visibleItems = NAV_ITEMS.filter((item) => user && rolesFor(item.href)?.includes(user.role));
+
   const handleLogout = async () => {
     await logout();
     router.replace("/login");
@@ -48,13 +52,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <AficoLogo size={36} showText={false} />
             <div>
               <p className="text-sm font-semibold tracking-tight text-white">AFICO</p>
-              <p className="text-[11px] text-slate-400">Core Banking</p>
+              <p className="text-xs text-slate-300">Core Banking</p>
             </div>
           </div>
         </Link>
 
         <nav aria-label="Navegación principal" className="space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {visibleItems.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
             return (
@@ -80,9 +84,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <div className="space-y-3 border-t border-white/10 pt-4">
         <div className="px-2">
           <p className="truncate text-xs font-medium text-white">
-            {user?.fullName || user?.email || "Administrador"}
+            {user?.fullName}
           </p>
-          <p className="truncate text-[11px] text-slate-400">{user?.role || "ADMIN"}</p>
+          <p className="truncate text-xs text-slate-300">{user && ROLE_LABELS[user.role]}</p>
         </div>
         <button
           type="button"
@@ -97,6 +101,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   );
 
   return (
+    <AuthGate>
     <div className="flex min-h-screen bg-background text-foreground">
       <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
 
@@ -134,5 +139,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </main>
       </div>
     </div>
+    </AuthGate>
   );
 }

@@ -2,6 +2,11 @@ name: CI
 on:
   push: {branches: [main]}
   pull_request: {branches: [main]}
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -9,18 +14,32 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 21, cache: maven}
+      # Incluye las de integración: Testcontainers levanta un Postgres real
       - run: mvn -B test
         working-directory: backend
-  apps:
+  web:
     runs-on: ubuntu-latest
-    strategy:
-      matrix: {app: [admin, cliente, cobrador]}
-    defaults: {run: {working-directory: "apps/${{ matrix.app }}"}}
+    defaults: {run: {working-directory: apps/web}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: {node-version: 22, cache: npm, cache-dependency-path: "apps/${{ matrix.app }}/package-lock.json"}
+        with: {node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json}
       - run: npm ci
-      - run: npx tsc --noEmit
-      - run: npm run build
-        env: {NEXT_PUBLIC_API_URL: "http://localhost:8888/afico-core/api/v1"}
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [backend, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21, cache: maven}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: apps/web/package-lock.json}
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: bash scripts/e2e.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: {name: playwright-report, path: apps/web/playwright-report, retention-days: 7}

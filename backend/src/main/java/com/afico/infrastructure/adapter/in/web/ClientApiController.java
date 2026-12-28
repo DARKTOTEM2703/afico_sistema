@@ -1,139 +1,76 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.domain.exception.ResourceNotFoundException;
+import com.afico.infrastructure.adapter.in.web.dto.ClientView;
+import com.afico.infrastructure.adapter.in.web.dto.PagedResponse;
 import com.afico.infrastructure.adapters.out.persistence.entity.Client;
 import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
+import com.afico.infrastructure.application.service.PortalAccessService;
+import com.afico.infrastructure.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.UUID;
 
-/**
- * Client API Controller - REST API for client operations
- */
+import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.clientInPortfolioOf;
+import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.clientMatches;
+
+/** Consultas de clientes. Un cobrador solo ve a los de su cartera, y sin el código QR que prueba la visita. */
 @RestController
 @RequestMapping("/api/v1/clients")
-@Tag(name = "Clients API", description = "Client management endpoints - Simple API")
-@SecurityRequirement(name = "Bearer Authentication")
-@org.springframework.transaction.annotation.Transactional(readOnly = true)
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+@Tag(name = "Clientes", description = "Consultas")
 public class ClientApiController {
-    
-    @Autowired
-    private ClientRepository clientRepository;
-    
-    
-    /**
-     * Obtener cliente por ID
-     */
+
+    private final ClientRepository clients;
+    private final PortalAccessService portal;
+    private final CurrentUser currentUser;
+
+    @GetMapping
+    @Operation(summary = "Listar clientes", description = "search busca por nombre, código o teléfono; total en X-Total-Count")
+    public ResponseEntity<List<ClientView>> list(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            Authentication authentication) {
+        UUID scope = currentUser.portfolioScope(authentication);
+        Specification<Client> filter = Specification.allOf(clientMatches(search), clientInPortfolioOf(scope));
+        return PagedResponse.of(
+                clients.findAll(filter, PagedResponse.pageable(page, size, Sort.by("fullName", "id"))),
+                scope == null ? ClientView::forOffice : ClientView::forCollector);
+    }
+
     @GetMapping("/{id}")
-    @Operation(summary = "Get client by ID", description = "Get specific client details")
-    public ResponseEntity<ClientResponse> getClientById(@PathVariable Long id) {
-        return clientRepository.findById(id)
-            .map(client -> ResponseEntity.ok(toClientResponse(client)))
-            .orElse(ResponseEntity.notFound().build());
+    @Operation(summary = "Detalle de un cliente")
+    public ClientView get(@PathVariable Long id, Authentication authentication) {
+        currentUser.requireAccessToClient(authentication, id);
+        Client client = clients.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
+        return currentUser.portfolioScope(authentication) == null
+                ? ClientView.forOffice(client) : ClientView.forCollector(client);
     }
-    
-    /**
-     * Buscar cliente por teléfono
-     */
-    @GetMapping("/phone/{phone}")
-    @Operation(summary = "Find client by phone", description = "Search client by phone number")
-    public ResponseEntity<ClientResponse> getClientByPhone(@PathVariable String phone) {
-        return clientRepository.findByPhone(phone)
-            .map(client -> ResponseEntity.ok(toClientResponse(client)))
-            .orElse(ResponseEntity.notFound().build());
+
+    /** El cliente sí recibe su código QR: es lo que muestra al cobrador para probar la visita. */
+    @GetMapping("/magic-link/{token}")
+    @Operation(summary = "Portal: datos del cliente", description = "El token del enlace es la credencial")
+    public PortalClientView byMagicLink(@PathVariable String token) {
+        Client client = portal.clientFor(token);
+        return new PortalClientView(client.getFullName(), client.getClientCode(), client.getQrToken().toString());
     }
-    
-    /**
-     * Buscar cliente por código
-     */
-    @GetMapping("/code/{code}")
-    @Operation(summary = "Find client by code", description = "Search client by client code")
-    public ResponseEntity<ClientResponse> getClientByCode(@PathVariable String code) {
-        return clientRepository.findByClientCode(code)
-            .map(client -> ResponseEntity.ok(toClientResponse(client)))
-            .orElse(ResponseEntity.notFound().build());
-    }
-    
-    /**
-     * Obtener estadísticas de clientes
-     */
-    @GetMapping("/stats")
-    @Operation(summary = "Client statistics", description = "Get client statistics summary")
-    public ResponseEntity<Map<String, Object>> getClientStats() {
-        List<Client> allClients = clientRepository.findAll();
-        long activeCount = clientRepository.countByStatus("ACTIVE");
-        
-        Map<String, Object> stats = new HashMap<>();
-        stats.put("totalClients", allClients.size());
-        stats.put("activeClients", activeCount);
-        stats.put("newThisMonth", 0);
-        
-        return ResponseEntity.ok(stats);
-    }
-    
-    // Helper method
-    private ClientResponse toClientResponse(Client client) {
-        ClientResponse response = new ClientResponse();
-        response.setId(client.getId().toString());
-        response.setClientCode(client.getClientCode());
-        response.setFullName(client.getFullName());
-        response.setEmail(client.getEmail());
-        response.setPhoneNumber(client.getPhone());
-        response.setAddress(client.getAddress());
-        response.setCity(client.getCity());
-        response.setState(client.getState());
-        response.setStatus(client.getStatus());
-        response.setGeoLat(client.getLatitude() != null ? client.getLatitude().doubleValue() : null);
-        response.setGeoLng(client.getLongitude() != null ? client.getLongitude().doubleValue() : null);
-        response.setCreatedAt(client.getCreatedAt() != null ? 
-            client.getCreatedAt().toString() : null);
-        return response;
-    }
-    
-    // DTO
-    public static class ClientResponse {
-        private String id;
-        private String clientCode;
-        private String fullName;
-        private String email;
-        private String phoneNumber;
-        private String address;
-        private String city;
-        private String state;
-        private String status;
-        private Double geoLat;
-        private Double geoLng;
-        private String createdAt;
-        
-        // Getters and setters
-        public String getId() { return id; }
-        public void setId(String id) { this.id = id; }
-        public String getClientCode() { return clientCode; }
-        public void setClientCode(String clientCode) { this.clientCode = clientCode; }
-        public String getFullName() { return fullName; }
-        public void setFullName(String fullName) { this.fullName = fullName; }
-        public String getEmail() { return email; }
-        public void setEmail(String email) { this.email = email; }
-        public String getPhoneNumber() { return phoneNumber; }
-        public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
-        public String getAddress() { return address; }
-        public void setAddress(String address) { this.address = address; }
-        public String getCity() { return city; }
-        public void setCity(String city) { this.city = city; }
-        public String getState() { return state; }
-        public void setState(String state) { this.state = state; }
-        public String getStatus() { return status; }
-        public void setStatus(String status) { this.status = status; }
-        public Double getGeoLat() { return geoLat; }
-        public void setGeoLat(Double geoLat) { this.geoLat = geoLat; }
-        public Double getGeoLng() { return geoLng; }
-        public void setGeoLng(Double geoLng) { this.geoLng = geoLng; }
-        public String getCreatedAt() { return createdAt; }
-        public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
+
+    public record PortalClientView(String fullName, String clientCode, String qrToken) {
     }
 }

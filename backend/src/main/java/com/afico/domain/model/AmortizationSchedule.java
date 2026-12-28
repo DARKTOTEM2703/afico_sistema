@@ -20,7 +20,7 @@ public class AmortizationSchedule {
     private BigDecimal interestAmount;
     private BigDecimal totalAmount;
     private BigDecimal paidAmount;
-    private String status; // PENDING, PAID, PARTIALLY_PAID, OVERDUE
+    private String status; // PENDING, PARTIAL, PAID (la mora se deriva de dueDate)
     private LocalDate paymentDate;
 
     // Constructors

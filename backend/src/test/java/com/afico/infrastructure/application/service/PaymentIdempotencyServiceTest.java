@@ -1,131 +1,80 @@
 package com.afico.infrastructure.application.service;
 
+import com.afico.domain.exception.ConflictException;
+import com.afico.infrastructure.application.dto.response.ProcessPaymentResponse;
 import com.afico.infrastructure.persistence.entity.IdempotentPayment;
+import com.afico.infrastructure.persistence.entity.IdempotentPayment.PaymentStatus;
 import com.afico.infrastructure.persistence.repository.IdempotentPaymentRepository;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
-import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 
-/**
- * Tests para PaymentIdempotencyService
- * 
- * Verifica que:
- * - Los pagos duplicados no se procesen 2 veces
- * - Los cachés se recuperan correctamente
- * - Los tokens se encriptan y desencriptan
- */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Payment Idempotency Service Tests")
 class PaymentIdempotencyServiceTest {
 
-    @Mock
-    private IdempotentPaymentRepository repository;
+    private static final BigDecimal AMOUNT = new BigDecimal("500.00");
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 1, 5, 12, 0);
 
-    @InjectMocks
-    private PaymentIdempotencyService service;
-
-    private String idempotencyKey;
-    private Long loanId;
-    private BigDecimal amount;
+    @Mock IdempotentPaymentRepository repository;
+    PaymentIdempotencyService service;
 
     @BeforeEach
     void setUp() {
-        idempotencyKey = UUID.randomUUID().toString();
-        loanId = 123L;
-        amount = new BigDecimal("500.00");
+        service = new PaymentIdempotencyService(repository, Clock.fixed(Instant.parse("2026-01-05T12:00:00Z"), ZoneOffset.UTC));
     }
 
     @Test
-    @DisplayName("Should detect duplicate payment and return cached response")
-    void testIdempotentPaymentDetection() {
-        // ARRANGE
-        IdempotentPayment existingPayment = IdempotentPayment.builder()
-                .id(1L)
-                .idempotencyKey(idempotencyKey)
-                .loanId(loanId)
-                .amount(amount)
-                .mercadoPagoPaymentId("MP-123456")
-                .status(IdempotentPayment.PaymentStatus.APPROVED)
-                .responseMessage("Pago procesado exitosamente")
-                .build();
-
-        when(repository.findByIdempotencyKey(idempotencyKey))
-                .thenReturn(Optional.of(existingPayment));
-
-        // ACT
-        var response = service.getPaymentByIdempotencyKey(idempotencyKey);
-
-        // ASSERT
-        assertNotNull(response, "Should return cached response");
-        assertTrue(response.isSuccess(), "Cached payment should be successful");
-        assertEquals("MP-123456", response.getPaymentId(), "Should return same payment ID");
-        assertEquals("Pago procesado exitosamente", response.getMessage(), "Should return same message");
-
-        // Verify repository was called
-        verify(repository, times(1)).findByIdempotencyKey(idempotencyKey);
+    void claveNuevaSeReservaYSePuedeCobrar() {
+        when(repository.insertIfAbsent("k", 1L, AMOUNT, NOW)).thenReturn(1);
+        assertThat(service.reserve("k", 1L, AMOUNT)).isEmpty();
     }
 
     @Test
-    @DisplayName("Should return null for new payment (not in cache)")
-    void testNewPaymentNotInCache() {
-        // ARRANGE
-        when(repository.findByIdempotencyKey(idempotencyKey))
-                .thenReturn(Optional.empty());
-
-        // ACT
-        var response = service.getPaymentByIdempotencyKey(idempotencyKey);
-
-        // ASSERT
-        assertNull(response, "Should return null for new payment");
-        verify(repository, times(1)).findByIdempotencyKey(idempotencyKey);
+    void claveTerminadaDevuelveLaRespuestaOriginal() {
+        existing(PaymentStatus.APPROVED, "777", AMOUNT);
+        assertThat(service.reserve("k", 1L, AMOUNT)).get()
+                .extracting(ProcessPaymentResponse::isSuccess, ProcessPaymentResponse::getPaymentId)
+                .containsExactly(true, "777");
     }
 
     @Test
-    @DisplayName("Should record payment for future idempotency checks")
-    void testRecordPayment() {
-        // ARRANGE
-        String mercadoPagoPaymentId = "MP-987654";
-        var testResponse = new com.afico.infrastructure.application.dto.response
-                .ProcessPaymentResponse(
-                true,
-                "Pago aprobado",
-                mercadoPagoPaymentId,
-                "APPROVED",
-                null
-        );
-
-        // ACT
-        service.recordPayment(
-                idempotencyKey,
-                loanId,
-                amount,
-                mercadoPagoPaymentId,
-                "approved",
-                testResponse
-        );
-
-        // ASSERT
-        verify(repository, times(1)).save(any(IdempotentPayment.class));
+    void unCobroPendienteEnLaPasarelaNoSeVuelveACobrar() {
+        existing(PaymentStatus.PENDING, "777", AMOUNT);
+        assertThat(service.reserve("k", 1L, AMOUNT)).isPresent();
     }
 
     @Test
-    @DisplayName("Should handle null tokens gracefully")
-    void testEncryptNullToken() {
-        // ACT & ASSERT
-        assertNull(service.encryptToken(null), "Should return null for null token");
-        assertNull(service.decryptToken(null), "Should return null for null encrypted token");
+    void claveEnProcesoSeRechazaYAbandonadaSeRetoma() {
+        existing(PaymentStatus.PENDING, null, AMOUNT);
+        when(repository.takeOver("k", NOW, NOW.minusMinutes(2))).thenReturn(0, 1);
+        assertThatThrownBy(() -> service.reserve("k", 1L, AMOUNT)).isInstanceOf(ConflictException.class);
+        assertThat(service.reserve("k", 1L, AMOUNT)).isEmpty();
+    }
+
+    @Test
+    void laMismaClaveConOtroMontoEsConflicto() {
+        existing(PaymentStatus.APPROVED, "777", new BigDecimal("1.00"));
+        assertThatThrownBy(() -> service.reserve("k", 1L, AMOUNT)).isInstanceOf(ConflictException.class);
+    }
+
+    private void existing(PaymentStatus status, String paymentId, BigDecimal amount) {
+        when(repository.insertIfAbsent(eq("k"), any(), any(), any())).thenReturn(0);
+        when(repository.findByIdempotencyKey("k")).thenReturn(Optional.of(IdempotentPayment.builder()
+                .idempotencyKey("k").loanId(1L).amount(amount).status(status).mercadoPagoPaymentId(paymentId).build()));
     }
 }
-

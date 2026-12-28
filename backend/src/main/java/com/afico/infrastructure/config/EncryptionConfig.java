@@ -30,13 +30,14 @@ import java.util.Base64;
  * - Tag de autenticación: Previene tampering
  */
 @Configuration
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty({"app.encryption.password", "app.encryption.salt"})
 @Slf4j
 public class EncryptionConfig {
 
-    @Value("${app.encryption.password:afico-encryption-key-2026}")
+    @Value("${app.encryption.password}")
     private String encryptionPassword;
 
-    @Value("${app.encryption.salt:afico-salt-2026}")
+    @Value("${app.encryption.salt}")
     private String encryptionSalt;
 
     @Value("${encryption.iterations:1000}")

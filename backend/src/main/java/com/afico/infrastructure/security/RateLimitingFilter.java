@@ -21,18 +21,26 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     // Configuration
-    private static final int MAX_REQUESTS_PER_MINUTE = 100;
+    private final int maxRequestsPerMinute;
+    private final ClientIpResolver clientIp;
     private static final long WINDOW_SIZE_MS = 60000; // 1 minute
 
     // In-memory storage: IP -> RequestCounter
     private final Map<String, RequestCounter> requestCounts = new ConcurrentHashMap<>();
+
+    public RateLimitingFilter(
+            @org.springframework.beans.factory.annotation.Value("${app.security.rate-limit.requests-per-minute:300}") int maxRequestsPerMinute,
+            ClientIpResolver clientIp) {
+        this.maxRequestsPerMinute = maxRequestsPerMinute;
+        this.clientIp = clientIp;
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         
-        String clientIp = getClientIP(request);
+        String ip = clientIp.resolve(request);
         
         // Skip rate limiting for health checks
         if (request.getRequestURI().contains("/actuator") || 
@@ -42,11 +50,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         RequestCounter counter = requestCounts.computeIfAbsent(
-            clientIp, 
+            ip,
             k -> new RequestCounter()
         );
 
-        if (!counter.allowRequest()) {
+        if (!counter.allowRequest(maxRequestsPerMinute)) {
             response.setStatus(429); // Too Many Requests
             response.setContentType("application/json");
             response.getWriter().write(
@@ -61,24 +69,13 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Extract client IP address
-     */
-    private String getClientIP(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null) {
-            return request.getRemoteAddr();
-        }
-        return xfHeader.split(",")[0];
-    }
-
-    /**
      * Request counter with sliding window
      */
     private static class RequestCounter {
         private final AtomicInteger count = new AtomicInteger(0);
         private volatile long windowStart = System.currentTimeMillis();
 
-        public synchronized boolean allowRequest() {
+        public synchronized boolean allowRequest(int max) {
             long now = System.currentTimeMillis();
             
             // Reset counter if window expired
@@ -88,7 +85,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             }
 
             // Check if limit exceeded
-            if (count.get() >= MAX_REQUESTS_PER_MINUTE) {
+            if (count.get() >= max) {
                 return false;
             }
 
@@ -100,6 +97,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     /**
      * Cleanup old entries periodically
      */
+    @org.springframework.scheduling.annotation.Scheduled(fixedRate = WINDOW_SIZE_MS)
     public void cleanup() {
         long now = System.currentTimeMillis();
         requestCounts.entrySet().removeIf(entry -> 

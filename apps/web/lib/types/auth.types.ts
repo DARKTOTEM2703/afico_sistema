@@ -1,39 +1,18 @@
-/**
- * Auth Types
- * Authentication and authorization types
- */
+/** Roles tal como los devuelve la API. */
+export type UserRole = "ADMIN" | "GERENTE" | "OPERADOR" | "COBRADOR" | "CLIENT";
 
-export type UserRole = 'CLIENT' | 'COLLECTOR' | 'ADMIN' | 'SECRETARIA';
-
-export interface User {
-  id: number;
+export interface SessionUser {
+  id: string;
   email: string;
   fullName: string;
-  name?: string; // Alias for fullName
   role: UserRole;
-  photoUrl?: string;
-  createdAt: string;
+  requiresPasswordChange: boolean;
 }
 
-export interface AuthState {
-  user: User | null;
-  token: string | null;
-  isAuthenticated: boolean;
-  isLoading: boolean;
-  error: string | null;
-}
-
-export interface MagicLinkToken {
+export interface AuthResponse {
+  success: boolean;
+  message: string;
   token: string;
-  email: string;
-  expiresAt: string;
-}
-
-// JWT Token payload structure
-export interface JWTPayload {
-  sub: string; // user ID
-  email: string;
-  role: UserRole;
-  iat: number;
-  exp: number;
+  refreshToken: string;
+  user: SessionUser;
 }

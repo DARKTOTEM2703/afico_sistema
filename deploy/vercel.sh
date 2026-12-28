@@ -6,7 +6,6 @@ set -euo pipefail
 
 : "${API_URL:?Define API_URL (URL base del backend con context-path, sin /api/v1)}"
 API_URL="${API_URL%/}"
-WS_BASE="${API_URL/#https:/wss:}"; WS_BASE="${WS_BASE/#http:/ws:}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIR="$ROOT/apps/web"
 
@@ -22,6 +21,4 @@ set_env() {
 
 vercel link --yes --project afico-web --cwd "$DIR"
 set_env NEXT_PUBLIC_API_URL "$API_URL/api/v1"
-set_env NEXT_PUBLIC_WS_URL "$WS_BASE/ws"
-set_env NEXT_PUBLIC_GPS_WS_URL "$WS_BASE/ws-gps"
 vercel deploy --prod --yes --cwd "$DIR"

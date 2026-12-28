@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
-import { envConfig } from "@/lib/config/env.config";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
+import { destinationAfterLogin } from "@/lib/roles";
+import { authService } from "@/lib/services/auth.service";
 
 function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [email, setEmail] = useState("");
@@ -21,47 +23,14 @@ function LoginForm() {
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch(`${envConfig.apiUrl}/auth/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Requested-With": "XMLHttpRequest",
-        },
-        body: JSON.stringify({ email: email.trim(), password }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || data.message || "Credenciales inválidas");
-      }
-      if (!data.token || !data.user) {
-        throw new Error("Respuesta del servidor inválida");
-      }
-
-      localStorage.setItem("token", data.token);
-      if (data.refreshToken) localStorage.setItem("refreshToken", data.refreshToken);
-      localStorage.setItem(
-        "user",
-        JSON.stringify({
-          id: data.user.id,
-          email: data.user.email,
-          fullName: data.user.fullName,
-          role: data.user.role,
-        })
+      const user = await authService.login(email, password);
+      router.replace(
+        user.requiresPasswordChange
+          ? "/cambiar-contrasena"
+          : destinationAfterLogin(searchParams.get("redirect"), user.role)
       );
-      const secure = window.location.protocol === "https:" ? "; Secure" : "";
-      document.cookie = `accessToken=${data.token}; path=/; max-age=3600; SameSite=Lax${secure}`;
-
-      const redirect = searchParams.get("redirect");
-      if (redirect && redirect.startsWith("/")) {
-        window.location.href = redirect;
-        return;
-      }
-      const role = String(data.user.role || "").toUpperCase();
-      window.location.href = role === "COBRADOR" ? "/cobrador/ruta" : "/admin/dashboard";
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Credenciales inválidas");
-    } finally {
+      setError(err instanceof Error ? err.message : "No se pudo iniciar sesión.");
       setLoading(false);
     }
   };
@@ -109,7 +78,7 @@ function LoginForm() {
               Iniciar sesión
             </h2>
             <p className="text-sm text-muted-foreground">
-              Ingresa con tu cuenta de administrador o cobrador.
+              Entra con tu cuenta de oficina o de cobrador.
             </p>
           </div>
 
@@ -131,12 +100,12 @@ function LoginForm() {
                 id="email"
                 type="email"
                 required
-                autoComplete="email"
+                autoComplete="username"
+                spellCheck={false}
                 aria-invalid={!!error}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nombre@afico.local"
-                className="block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground"
+                className="block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-muted-foreground"
               />
             </div>
 
@@ -153,7 +122,7 @@ function LoginForm() {
                   aria-invalid={!!error}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 pr-10 text-sm text-foreground placeholder:text-muted-foreground"
+                  className="block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 pr-10 text-base text-foreground placeholder:text-muted-foreground"
                 />
                 <button
                   type="button"

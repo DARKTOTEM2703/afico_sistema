@@ -17,7 +17,7 @@ public class Payment {
     private BigDecimal amount;
     private LocalDateTime paymentDate;
     private String paymentMethod; // TRANSFER, CHECK, CASH, etc.
-    private String status; // PENDING, COMPLETED, FAILED, REVERSED
+    private String status; // ver STATUS_*
     private String description;
 
     // RF-06: GPS Coordinates for audit trail
@@ -30,6 +30,11 @@ public class Payment {
     // Trazabilidad: quien origino el pago
     public static final String SOURCE_COLLECTOR = "COLLECTOR";
     public static final String SOURCE_AUTOMATIC = "AUTOMATIC";
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_COMPLETED = "COMPLETED";
+    public static final String STATUS_CANCELLED = "CANCELLED";
+    public static final String STATUS_REFUNDED = "REFUNDED";
+
     private String source = SOURCE_COLLECTOR;
     private java.util.UUID collectorId; // obligatorio si source = COLLECTOR
 
@@ -38,6 +43,16 @@ public class Payment {
     private Boolean synced = Boolean.TRUE;
     private String externalReferenceId;
     private String metadata; // JSON
+
+    // Validación en campo (RF-06)
+    private String paymentCode;
+    private BigDecimal appliedAmount; // parte del monto aplicada al saldo
+    private Double clientLat;
+    private Double clientLng;
+    private Double distanceMeters;
+    private boolean gpsValidated;
+    private String qrCode;
+    private boolean qrValidated;
 
     // Constructors
     public Payment() {
@@ -161,6 +176,32 @@ public class Payment {
 
     public String getMetadata() { return metadata; }
     public void setMetadata(String metadata) { this.metadata = metadata; }
+
+    public String getPaymentCode() { return paymentCode; }
+    public void setPaymentCode(String paymentCode) { this.paymentCode = paymentCode; }
+
+    public BigDecimal getAppliedAmount() { return appliedAmount; }
+    public void setAppliedAmount(BigDecimal appliedAmount) { this.appliedAmount = appliedAmount; }
+
+    public Double getClientLat() { return clientLat; }
+    public Double getClientLng() { return clientLng; }
+    public Double getDistanceMeters() { return distanceMeters; }
+    public boolean isGpsValidated() { return gpsValidated; }
+    public String getQrCode() { return qrCode; }
+    public boolean isQrValidated() { return qrValidated; }
+
+    /** Registra contra qué coordenadas del cliente se comparó el cobro. */
+    public void recordGpsCheck(Double clientLat, Double clientLng, Double distanceMeters, boolean validated) {
+        this.clientLat = clientLat;
+        this.clientLng = clientLng;
+        this.distanceMeters = distanceMeters;
+        this.gpsValidated = validated;
+    }
+
+    public void recordQrCheck(String qrCode, boolean validated) {
+        this.qrCode = qrCode;
+        this.qrValidated = validated;
+    }
 
 
     @Override

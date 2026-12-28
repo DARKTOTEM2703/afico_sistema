@@ -1,92 +1,56 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import apiService from "@/lib/services/api.service";
+import { useQuery } from "@tanstack/react-query";
 import { MapPin, RefreshCw } from "lucide-react";
-
-interface CollectorLocation {
-  collectorId?: number;
-  collectorName?: string;
-  latitude?: number;
-  longitude?: number;
-  updatedAt?: string;
-}
+import { Button } from "@/components/kit/controls";
+import { QueryState } from "@/components/kit/feedback";
+import { Card, PageHeader } from "@/components/kit/layout";
+import { dateTime } from "@/lib/format";
+import { staffService } from "@/lib/services/staff.service";
 
 export default function AdminRastreoPage() {
-  const [locations, setLocations] = useState<CollectorLocation[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const load = () => {
-    setLoading(true);
-    apiService
-      .get<CollectorLocation[]>("/gps/collectors")
-      .then((rows) => setLocations(Array.isArray(rows) ? rows : []))
-      .catch(() => setLocations([]))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    load();
-  }, []);
-
+  const positions = useQuery({ queryKey: ["gps"], queryFn: staffService.positions, refetchInterval: 60_000 });
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
-            Rastreo GPS
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Última ubicación reportada por cobradores en ruta.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={load}
-          className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-sm font-medium text-foreground hover:bg-muted"
+      <PageHeader title="Rastreo" subtitle="Última ubicación de cada cobrador mientras usa la app. Se actualiza cada minuto.">
+        <Button variant="outline" onClick={() => positions.refetch()} disabled={positions.isFetching}>
+          <RefreshCw className={`h-4 w-4 ${positions.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
+          Actualizar
+        </Button>
+      </PageHeader>
+      <Card className="overflow-hidden">
+        <QueryState
+          query={positions}
+          loading="Consultando ubicaciones…"
+          isEmpty={(rows) => rows.length === 0}
+          empty="Ningún cobrador ha compartido su ubicación."
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          <span>Actualizar</span>
-        </button>
-      </div>
-
-      {loading ? (
-        <div role="status" className="rounded-xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-          Consultando ubicaciones...
-        </div>
-      ) : locations.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-          No hay cobradores reportando ubicación en este momento.
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {locations.map((loc, idx) => (
-            <div
-              key={loc.collectorId ?? idx}
-              className="space-y-3 rounded-xl border border-border bg-card p-5 shadow-xs"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-foreground">
-                  {loc.collectorName || `Cobrador #${loc.collectorId ?? idx + 1}`}
-                </span>
-                <MapPin className="h-4 w-4 text-accent" />
-              </div>
-              {loc.latitude != null && loc.longitude != null ? (
-                <p className="font-mono text-xs text-muted-foreground">
-                  {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)}
-                </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">Sin coordenadas</p>
-              )}
-              {loc.updatedAt && (
-                <p className="text-xs text-muted-foreground">
-                  Actualizado: {new Date(loc.updatedAt).toLocaleTimeString("es-MX")}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+          {(rows) => (
+            <ul className="divide-y divide-border">
+              {rows.map((row) => (
+                <li key={row.collectorId} className="flex flex-wrap items-center justify-between gap-3 p-5">
+                  <div>
+                    <p className="font-medium">{row.collectorName}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {dateTime(row.updatedAt)}
+                      {row.accuracy != null && ` · precisión de ${Math.round(row.accuracy)} m`}
+                    </p>
+                  </div>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${row.latitude},${row.longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-10 items-center gap-1.5 text-sm underline underline-offset-4"
+                  >
+                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                    Ver a {row.collectorName} en el mapa
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryState>
+      </Card>
     </div>
   );
 }

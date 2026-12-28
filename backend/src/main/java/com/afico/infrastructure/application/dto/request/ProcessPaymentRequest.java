@@ -35,6 +35,10 @@ public class ProcessPaymentRequest {
     @NotBlank(message = "El token de la tarjeta es obligatorio")
     private String cardToken;
     
+    /** Marca de la tarjeta según Mercado Pago (visa, master, amex...); la entrega su SDK del navegador. */
+    @NotBlank(message = "El medio de pago es obligatorio")
+    private String paymentMethodId;
+
     @NotBlank(message = "El nombre del titular es obligatorio")
     private String cardholderName;
     
@@ -47,6 +51,7 @@ public class ProcessPaymentRequest {
      * El cliente debe generar esto y reutilizar en reintentos
      */
     @NotBlank(message = "La clave de idempotencia es obligatoria")
+    @jakarta.validation.constraints.Size(max = 36, message = "La clave de idempotencia debe ser un UUID")
     private String idempotencyKey;
     
     private Integer installments; // Número de cuotas (1 por defecto)

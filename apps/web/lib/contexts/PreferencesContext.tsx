@@ -1,15 +1,18 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
 export type ThemeMode = "light" | "dark";
 export type FontScale = "normal" | "lg" | "xl";
 
-interface PreferencesState {
+interface Preferences {
   theme: ThemeMode;
   highContrast: boolean;
   fontScale: FontScale;
   reducedMotion: boolean;
+}
+
+interface PreferencesState extends Preferences {
   toggleTheme: () => void;
   setHighContrast: (v: boolean) => void;
   setFontScale: (v: FontScale) => void;
@@ -17,65 +20,62 @@ interface PreferencesState {
 }
 
 const STORAGE_KEY = "afico_a11y_prefs";
+const CHANGED = "afico:preferences";
+const DEFAULTS: Preferences = { theme: "dark", highContrast: false, fontScale: "normal", reducedMotion: false };
 
 const PreferencesContext = createContext<PreferencesState | null>(null);
 
+function read(raw: string | null | undefined): Preferences {
+  try {
+    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+  } catch {
+    // Preferencias dañadas: se usan las de fábrica
+  }
+  const reducedMotion = raw === null && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return { ...DEFAULTS, reducedMotion };
+}
+
+function subscribe(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener(CHANGED, listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener(CHANGED, listener);
+  };
+}
+
 export function PreferencesProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<ThemeMode>("dark");
-  const [highContrast, setHighContrast] = useState(false);
-  const [fontScale, setFontScale] = useState<FontScale>("normal");
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.theme === "light" || parsed.theme === "dark") setTheme(parsed.theme);
-        if (typeof parsed.highContrast === "boolean") setHighContrast(parsed.highContrast);
-        if (parsed.fontScale === "normal" || parsed.fontScale === "lg" || parsed.fontScale === "xl") {
-          setFontScale(parsed.fontScale);
-        }
-        if (typeof parsed.reducedMotion === "boolean") setReducedMotion(parsed.reducedMotion);
-      } else if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-        setReducedMotion(true);
-      }
-    } catch {}
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    const root = document.documentElement;
-    root.classList.toggle("dark", theme === "dark");
-    root.classList.toggle("high-contrast", highContrast);
-    root.classList.toggle("reduce-motion", reducedMotion);
-    root.setAttribute("data-font-scale", fontScale);
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ theme, highContrast, fontScale, reducedMotion })
-      );
-    } catch {}
-  }, [theme, highContrast, fontScale, reducedMotion, hydrated]);
-
-  return (
-    <PreferencesContext.Provider
-      value={{
-        theme,
-        highContrast,
-        fontScale,
-        reducedMotion,
-        toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
-        setHighContrast,
-        setFontScale,
-        setReducedMotion,
-      }}
-    >
-      {children}
-    </PreferencesContext.Provider>
+  const raw = useSyncExternalStore<string | null | undefined>(
+    subscribe,
+    () => localStorage.getItem(STORAGE_KEY),
+    () => undefined
   );
+  const preferences = useMemo(() => read(raw), [raw]);
+
+  useEffect(() => {
+    if (raw === undefined) return;
+    const root = document.documentElement;
+    root.classList.toggle("dark", preferences.theme === "dark");
+    root.classList.toggle("high-contrast", preferences.highContrast);
+    root.classList.toggle("reduce-motion", preferences.reducedMotion);
+    root.setAttribute("data-font-scale", preferences.fontScale);
+  }, [preferences, raw]);
+
+  const value = useMemo<PreferencesState>(() => {
+    const update = (change: Partial<Preferences>) => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...preferences, ...change }));
+      window.dispatchEvent(new Event(CHANGED));
+    };
+    return {
+      ...preferences,
+      toggleTheme: () => update({ theme: preferences.theme === "dark" ? "light" : "dark" }),
+      setHighContrast: (highContrast) => update({ highContrast }),
+      setFontScale: (fontScale) => update({ fontScale }),
+      setReducedMotion: (reducedMotion) => update({ reducedMotion }),
+    };
+  }, [preferences]);
+
+  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
 }
 
 export function usePreferences() {

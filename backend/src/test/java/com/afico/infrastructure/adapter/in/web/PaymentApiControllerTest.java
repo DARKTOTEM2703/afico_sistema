@@ -1,118 +1,90 @@
 package com.afico.infrastructure.adapter.in.web;
 
-import com.afico.application.port.out.LoadClientPort;
+import com.afico.application.dto.CollectorPayment;
+import com.afico.application.dto.PaymentReceipt;
+import com.afico.application.port.in.ProcessPaymentUseCase;
+import com.afico.domain.model.Loan;
+import com.afico.domain.model.Payment;
 import com.afico.domain.model.User;
-import com.afico.infrastructure.adapters.out.persistence.entity.Client;
-import com.afico.infrastructure.adapters.out.persistence.entity.Loan;
-import com.afico.infrastructure.adapters.out.persistence.entity.Payment;
-import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
+import com.afico.domain.model.User.UserRole;
 import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
 import com.afico.infrastructure.adapters.out.persistence.repository.PaymentRepository;
-import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
+import com.afico.infrastructure.application.service.PortalAccessService;
+import com.afico.infrastructure.security.CurrentUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 
 import java.math.BigDecimal;
-import java.util.Map;
-import java.util.Optional;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentApiControllerTest {
 
-    @Mock private PaymentRepository paymentRepository;
-    @Mock private LoanRepository loanRepository;
-    @Mock private ClientRepository clientRepository;
-    @Mock private UserJpaRepository userRepository;
-    @Mock private LoadClientPort loadClientPort;
-    @Mock private Authentication authentication;
+    @Mock ProcessPaymentUseCase processPayment;
+    @Mock PaymentRepository payments;
+    @Mock LoanRepository loans;
+    @Mock PortalAccessService portal;
+    @Mock CurrentUser currentUser;
+    @Mock Authentication authentication;
+    PaymentApiController controller;
 
-    @InjectMocks
-    private PaymentApiController controller;
-
-    private Loan loan;
-    private User collector;
+    private final PaymentApiController.PaymentRequest request = new PaymentApiController.PaymentRequest(
+            10L, new BigDecimal("100"), "EFECTIVO", null, null, null, UUID.randomUUID(), null);
 
     @BeforeEach
     void setUp() {
-        Client client = new Client();
-        client.setId(1L);
-        client.setFullName("Cliente Prueba");
+        controller = new PaymentApiController(processPayment, payments, loans, portal, currentUser, Clock.systemDefaultZone());
+    }
 
-        loan = new Loan();
-        loan.setId(10L);
-        loan.setLoanCode("LN-001");
-        loan.setClient(client);
-        loan.setBalance(new BigDecimal("500.00"));
-        loan.setPaidAmount(new BigDecimal("100.00"));
-        loan.setStatus("ACTIVE");
+    @ParameterizedTest
+    @CsvSource({"COBRADOR,true", "OPERADOR,false", "ADMIN,false"})
+    void soloElCobradorQuedaLimitadoASuCartera(UserRole role, boolean limited) {
+        signedInAs(role);
+        when(processPayment.registerCollectorPayment(any())).thenReturn(receipt(false));
 
-        collector = mock(User.class);
+        assertThat(controller.register(request, authentication).getStatusCode().value()).isEqualTo(201);
+
+        ArgumentCaptor<CollectorPayment> sent = ArgumentCaptor.forClass(CollectorPayment.class);
+        verify(processPayment).registerCollectorPayment(sent.capture());
+        assertThat(sent.getValue().onlyOwnPortfolio()).isEqualTo(limited);
+        assertThat(sent.getValue().transactionId()).isEqualTo(request.temporaryId());
     }
 
     @Test
-    void registerPayment_rejectsNonPositiveAmount() {
-        PaymentApiController.PaymentRequest req = new PaymentApiController.PaymentRequest();
-        req.setLoanId(10L);
-        req.setAmount(BigDecimal.ZERO);
+    void unReenvioResponde200YLoIndica() {
+        signedInAs(UserRole.COBRADOR);
+        when(processPayment.registerCollectorPayment(any())).thenReturn(receipt(true));
 
-        ResponseEntity<Map<String, Object>> res = controller.registerPayment(req, authentication);
+        var response = controller.register(request, authentication);
 
-        assertEquals(HttpStatus.BAD_REQUEST, res.getStatusCode());
-        verifyNoInteractions(paymentRepository);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().duplicate()).isTrue();
     }
 
-    @Test
-    void registerPayment_returnsConflictOnDuplicateTemporaryId() {
-        UUID tempId = UUID.randomUUID();
-        PaymentApiController.PaymentRequest req = new PaymentApiController.PaymentRequest();
-        req.setLoanId(10L);
-        req.setAmount(new BigDecimal("100.00"));
-        req.setTemporaryId(tempId);
-
-        when(loanRepository.findById(10L)).thenReturn(Optional.of(loan));
-        when(paymentRepository.existsByAppTransactionId(tempId)).thenReturn(true);
-
-        ResponseEntity<Map<String, Object>> res = controller.registerPayment(req, authentication);
-
-        assertEquals(HttpStatus.CONFLICT, res.getStatusCode());
-        verify(paymentRepository, never()).save(any());
+    private void signedInAs(UserRole role) {
+        User user = new User("u@prueba.local", "x", "Usuario", role);
+        user.setId(UUID.randomUUID());
+        when(currentUser.from(authentication)).thenReturn(user);
     }
 
-    @Test
-    void registerPayment_clampsBalanceAtZeroAndMarksLoanPaid() {
-        PaymentApiController.PaymentRequest req = new PaymentApiController.PaymentRequest();
-        req.setLoanId(10L);
-        req.setAmount(new BigDecimal("600.00"));
-        req.setTemporaryId(UUID.randomUUID());
-
-        when(loanRepository.findById(10L)).thenReturn(Optional.of(loan));
-        when(paymentRepository.existsByAppTransactionId(req.getTemporaryId())).thenReturn(false);
-        when(authentication.getName()).thenReturn("cobrador@afico.local");
-        when(userRepository.findByEmail("cobrador@afico.local")).thenReturn(Optional.of(collector));
-        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> {
-            Payment p = inv.getArgument(0);
-            p.setId(99L);
-            return p;
-        });
-
-        ResponseEntity<Map<String, Object>> res = controller.registerPayment(req, authentication);
-
-        assertEquals(HttpStatus.CREATED, res.getStatusCode());
-        assertEquals(BigDecimal.ZERO, loan.getBalance());
-        assertEquals(new BigDecimal("700.00"), loan.getPaidAmount());
-        assertEquals("PAID", loan.getStatus());
-        assertEquals(BigDecimal.ZERO, res.getBody().get("newBalance"));
+    private static PaymentReceipt receipt(boolean duplicate) {
+        Loan loan = new Loan(1L, new BigDecimal("1000"), BigDecimal.ZERO, "DAILY", 10, LocalDate.of(2026, 1, 5));
+        return new PaymentReceipt(new Payment(10L, new BigDecimal("100"), LocalDateTime.now(), "EFECTIVO", null, null),
+                loan, duplicate);
     }
 }

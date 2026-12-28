@@ -1,27 +1,40 @@
 # AFICO
 
-Sistema de préstamos y cobranza: backend Spring Boot y tres apps Next.js.
+Sistema de préstamos y cobranza: API Spring Boot y una app web Next.js.
 
 | Parte | Ruta | Puerto local |
 |---|---|---|
-| Backend (API, Flyway, Postgres) | `backend/` | 8888, context-path `/afico-core` |
-| Admin | `apps/admin` | 3002 |
-| Cobrador (móvil, GPS, QR) | `apps/cobrador` | 3001 |
-| Cliente (portal por magic link) | `apps/cliente` | 3003 |
+| API (Flyway, Postgres) | `backend/` | 8888, context-path `/afico-core` |
+| Web: oficina `/admin`, cobrador `/cobrador`, portal del cliente `/portal` | `apps/web` | 3000 |
 
 Estado actual, decisiones y pendientes: [docs/ESTADO.md](docs/ESTADO.md).
 
 ## Desarrollo local
-1. `cp .env.example .env` y rellena valores propios. `docker compose up -d` levanta Postgres, Redis, MinIO y pgAdmin.
-2. Backend: `cp .env.example backend/.env`, luego `set -a; source backend/.env; set +a` y `cd backend && SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run` (el perfil `dev` carga datos de ejemplo).
-3. Apps: en cada `apps/<app>` crea `.env.local` con `NEXT_PUBLIC_*` (ver `.env.example`), `npm ci` y `npm run dev`.
-4. Tests: `cd backend && mvn test`; en cada app `npx tsc --noEmit && npm run build`.
+Requiere Java 17 o superior, Maven, Node 22 y Docker.
+
+1. `cp .env.example .env` y `cp .env.example backend/.env`; rellena valores propios. `docker compose up -d postgres minio` levanta la base y el almacenamiento.
+2. API: `cd backend && set -a; source .env; set +a; SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run`
+3. Web: crea `apps/web/.env.local` con `NEXT_PUBLIC_API_URL` y luego `cd apps/web && npm ci && npm run dev`.
+
+### Cuentas de prueba
+Con el perfil `dev` y `DEV_ACCOUNTS_PASSWORD` definida se crean `admin`, `gerente`, `operador`, `cobrador1` y `cobrador2`
+`@demo.afico.local`, todas con esa contraseña, junto con clientes, préstamos y pagos de ejemplo. No existen en producción.
+
+## Pruebas
+| Qué | Comando | Necesita |
+|---|---|---|
+| API: unitarias e integración sobre Postgres real | `cd backend && mvn test` | Docker |
+| Web: lint, tipos y unitarias | `cd apps/web && npm run lint && npm run typecheck && npm test` | — |
+| Punta a punta (base, API, web y navegador desechables) | `bash scripts/e2e.sh` | Docker y `npx playwright install chromium` |
+
+CI corre las tres en cada pull request a `main`.
 
 ## Despliegue
-- Backend en Cloud Run: `deploy/cloudrun.sh` (secretos en Secret Manager).
-- Frontends en Vercel (`afico-admin`, `afico-cliente`, `afico-cobrador`): `deploy/vercel.sh`.
-- Base de datos y archivos: Neon (Postgres y Object Storage).
-- Migraciones en `backend/src/main/resources/db/migration`; datos de ejemplo solo en `db/seed` (perfil `dev`).
+1. API en Cloud Run: `PROJECT_ID=… APP_FRONTEND_URL=https://… ADMIN_INITIAL_EMAIL=… bash deploy/cloudrun.sh`. Pide los secretos por teclado y los guarda en Secret Manager.
+2. Web en Vercel: `API_URL=https://<servicio>.run.app/afico-core bash deploy/vercel.sh`.
+3. Base de datos y archivos: Neon (Postgres y Object Storage). Flyway aplica las migraciones al arrancar.
+
+Correo, Mercado Pago y el resumen con IA son opcionales: sin sus variables la función queda apagada (ver `.env.example`).
 
 ## Reglas
 Los secretos solo viven en variables de entorno o en Secret Manager; `.env` está ignorado por git.

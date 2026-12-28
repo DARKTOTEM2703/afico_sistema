@@ -47,4 +47,7 @@ public class CreateLoanRequest {
     @NotNull(message = "Start date is required")
     @FutureOrPresent(message = "Start date cannot be in the past")
     private LocalDate startDate;
+
+    /** Cobrador asignado (opcional). */
+    private java.util.UUID collectorId;
 }

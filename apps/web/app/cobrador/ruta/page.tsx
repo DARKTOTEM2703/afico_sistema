@@ -1,179 +1,95 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { MapPin, Navigation, Phone, Wallet } from "lucide-react";
 import Link from "next/link";
-import { MapPin, Navigation, QrCode, Phone, DollarSign, Users, AlertTriangle } from "lucide-react";
-import { fetchDailyRoute, type ClientStop, type RouteData } from "@/lib/services/route.service";
+import { buttonClass } from "@/components/kit/controls";
+import { DelinquencyBadge, QueryState } from "@/components/kit/feedback";
+import { Card, PageHeader, Stat } from "@/components/kit/layout";
+import { money } from "@/lib/format";
 import { useAuth } from "@/lib/hooks/useAuth";
+import { loanService } from "@/lib/services/loan.service";
+import { paymentService } from "@/lib/services/payment.service";
+import { mapsUrl, planRoute, type PlannedStop } from "@/lib/services/route.service";
 
-const STATUS_STYLES: Record<ClientStop["status"], string> = {
-  AL_CORRIENTE: "bg-emerald-500/15 text-emerald-500",
-  ATRASADO: "bg-amber-500/15 text-amber-500",
-  MUY_ATRASADO: "bg-rose-500/15 text-rose-500",
-};
-
-const STATUS_LABELS: Record<ClientStop["status"], string> = {
-  AL_CORRIENTE: "Al corriente",
-  ATRASADO: "Atrasado",
-  MUY_ATRASADO: "Mora alta",
-};
+function StopCard({ stop, showCollector }: { stop: PlannedStop; showCollector: boolean }) {
+  const map = mapsUrl(stop);
+  const why = stop.daysOverdue > 0 ? stop.reasons.slice(1) : stop.reasons; // la etiqueta ya dice los días de atraso
+  return (
+    <li className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 shadow-xs">
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="font-semibold">{stop.clientName}</h2>
+          <DelinquencyBadge status={stop.paymentStatus} days={stop.daysOverdue} />
+        </div>
+        {why.length > 0 && <p className="text-sm">{why.join(" · ")}</p>}
+        <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          {stop.address ?? "Sin dirección registrada"}
+        </p>
+        {showCollector && <p className="text-xs text-muted-foreground">Cobrador: {stop.collectorName ?? "sin asignar"}</p>}
+      </div>
+      <div className="space-y-3 border-t border-border pt-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-sm text-muted-foreground">Por cobrar</span>
+          <span className="text-lg font-semibold tabular-nums">{money(stop.suggested)}</span>
+        </div>
+        <div className="flex gap-2">
+          {stop.phone && (
+            <a href={`tel:${stop.phone}`} aria-label={`Llamar a ${stop.clientName}`} className={buttonClass("outline", "min-h-12")}>
+              <Phone className="h-4 w-4" aria-hidden="true" />
+            </a>
+          )}
+          {map && (
+            <a href={map} target="_blank" rel="noopener noreferrer" aria-label={`Cómo llegar con ${stop.clientName}`} className={buttonClass("outline", "min-h-12")}>
+              <Navigation className="h-4 w-4" aria-hidden="true" />
+            </a>
+          )}
+          <Link href={`/cobrador/cobrar/${stop.loanId}`} aria-label={`Cobrar a ${stop.clientName}`} className={buttonClass("primary", "min-h-12 flex-1")}>
+            <Wallet className="h-4 w-4" aria-hidden="true" />
+            Cobrar
+          </Link>
+        </div>
+      </div>
+    </li>
+  );
+}
 
 export default function CobradorRutaPage() {
   const { user } = useAuth();
-  const [routeData, setRouteData] = useState<RouteData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const route = useQuery({ queryKey: ["loans", "route"], queryFn: loanService.route, select: planRoute });
 
-  useEffect(() => {
-    fetchDailyRoute()
-      .then(setRouteData)
-      .catch(() => setRouteData(null))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const openMaps = (stop: ClientStop) => {
-    if (!stop.location) return;
-    const { latitude, longitude } = stop.location;
-    window.open(
-      `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`,
-      "_blank"
-    );
-  };
-
-  if (loading) {
-    return (
-      <div role="status" className="p-6 text-center text-sm text-muted-foreground">
-        Cargando ruta del día...
-      </div>
-    );
-  }
+  const collected = useQuery({ queryKey: ["payments", "mine"], queryFn: paymentService.mineToday });
+  const cash = collected.data?.filter((p) => p.paymentMethod === "EFECTIVO").reduce((sum, p) => sum + p.amount, 0);
 
   return (
     <div className="space-y-6">
-      {/* Header & KPIs */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Ruta del día
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
-            {user?.fullName || user?.email || "Cobrador"}
-          </h1>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">POR COBRAR</span>
-            <DollarSign className="h-4 w-4 text-accent" />
+      <PageHeader title="Ruta del día" subtitle={user?.fullName} />
+      <QueryState query={route} loading="Cargando tu ruta…">
+        {({ stops, toCollect, late }) => (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Stat label="Por cobrar" value={money(toCollect)} />
+              <Stat label="Visitas" value={stops.length} detail={`${late} con atraso`} />
+              <Stat
+                label="Cobraste hoy"
+                value={collected.data ? money(collected.data.reduce((sum, p) => sum + p.amount, 0)) : "—"}
+                detail={collected.isError ? "No se pudo consultar" : `${collected.data?.length ?? 0} pagos`}
+              />
+              <Stat label="Efectivo por entregar" value={cash === undefined ? "—" : money(cash)} detail="Cobros de hoy en efectivo" />
+            </div>
+            {stops.length === 0 ? (
+              <Card className="p-10 text-center text-sm text-muted-foreground">No tienes cobros pendientes hoy.</Card>
+            ) : (
+              <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {stops.map((stop) => (
+                  <StopCard key={stop.loanId} stop={stop} showCollector={user?.role !== "COBRADOR"} />
+                ))}
+              </ul>
+            )}
           </div>
-          <p className="mt-2 text-2xl font-semibold text-foreground tabular-nums">
-            ${(routeData?.totalToCollect ?? 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">CLIENTES EN RUTA</span>
-            <Users className="h-4 w-4 text-primary" />
-          </div>
-          <p className="mt-2 text-2xl font-semibold text-foreground tabular-nums">
-            {routeData?.totalClients ?? 0}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">CON ATRASO</span>
-            <AlertTriangle className="h-4 w-4 text-rose-500" />
-          </div>
-          <p className="mt-2 text-2xl font-semibold text-rose-500 tabular-nums">
-            {routeData?.overdueClients ?? 0}
-          </p>
-        </div>
-      </div>
-
-      {/* Responsive Client Grid */}
-      {!routeData || routeData.clients.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">
-          No hay cobros pendientes en tu ruta.
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {routeData.clients.map((stop) => {
-            const query = new URLSearchParams({
-              clientId: stop.id,
-              loanId: stop.loanId,
-              amount: String(stop.amountToCollect),
-              ...(stop.location
-                ? {
-                    clientLat: String(stop.location.latitude),
-                    clientLng: String(stop.location.longitude),
-                  }
-                : {}),
-            });
-            return (
-              <div
-                key={`${stop.id}-${stop.loanId}`}
-                className="flex flex-col justify-between space-y-4 rounded-xl border border-border bg-card p-5 shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2 className="truncate font-semibold text-foreground">{stop.clientName}</h2>
-                    <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{stop.address}</span>
-                    </p>
-                    {stop.phone && (
-                      <a
-                        href={`tel:${stop.phone}`}
-                        className="mt-1.5 inline-flex items-center gap-1 text-xs text-accent hover:underline"
-                      >
-                        <Phone className="h-3 w-3" />
-                        <span>{stop.phone}</span>
-                      </a>
-                    )}
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[stop.status]}`}
-                  >
-                    {STATUS_LABELS[stop.status]}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-border pt-3.5">
-                  <div>
-                    <p className="text-[11px] text-muted-foreground">Monto sugerido</p>
-                    <p className="text-lg font-semibold text-foreground tabular-nums">
-                      ${stop.amountToCollect.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {stop.location && (
-                      <button
-                        type="button"
-                        onClick={() => openMaps(stop)}
-                        aria-label={`Abrir mapa hacia ${stop.clientName}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-muted"
-                      >
-                        <Navigation className="h-3.5 w-3.5" />
-                        <span>Mapa</span>
-                      </button>
-                    )}
-                    <Link
-                      href={`/cobrador/scan-qr?${query.toString()}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
-                    >
-                      <QrCode className="h-3.5 w-3.5" />
-                      <span>Cobrar</span>
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+        )}
+      </QueryState>
     </div>
   );
 }

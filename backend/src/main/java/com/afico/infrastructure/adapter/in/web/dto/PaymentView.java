@@ -1,0 +1,32 @@
+package com.afico.infrastructure.adapter.in.web.dto;
+
+import com.afico.infrastructure.adapters.out.persistence.entity.Payment;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+public record PaymentView(
+        Long id,
+        String paymentCode,
+        BigDecimal amount,
+        BigDecimal appliedAmount,
+        String paymentMethod,
+        LocalDateTime paymentDate,
+        String clientName,
+        String loanId,
+        String loanCode,
+        String collectorName,
+        Boolean gpsValidated,
+        Boolean qrValidated,
+        BigDecimal distanceMeters,
+        String status) {
+
+    public static PaymentView of(Payment payment) {
+        return new PaymentView(payment.getId(), payment.getPaymentCode(), payment.getAmount(),
+                payment.getAppliedAmount(), payment.getPaymentMethod(), payment.getPaymentDate(),
+                payment.getClient().getFullName(), String.valueOf(payment.getLoan().getId()),
+                payment.getLoan().getLoanCode(),
+                payment.getCollector() == null ? null : payment.getCollector().getFullName(),
+                payment.getGpsValidated(), payment.getQrValidated(), payment.getDistanceMeters(), payment.getStatus());
+    }
+}

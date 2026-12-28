@@ -15,7 +15,7 @@
   --secondary: #F1F5F9;
   --secondary-foreground: #0F172A;
   --muted: #F1F5F9;
-  --muted-foreground: #64748B;
+  --muted-foreground: #556274;
   --accent: #D99B4E;
   --accent-foreground: #0B2B48;
   --destructive: #E11D48;
@@ -23,6 +23,7 @@
   --border: #E2E8F0;
   --input: #E2E8F0;
   --ring: #0B2B48;
+  --chart: #B26F1F;
   --radius: 0.75rem;
 }
 
@@ -46,6 +47,7 @@
   --border: #1F2937;
   --input: #1F2937;
   --ring: #E6A65D;
+  --chart: #C7843A;
 }
 
 .high-contrast {
@@ -125,4 +127,63 @@ html[data-font-scale="xl"] {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* El fondo no se desplaza mientras hay un diálogo abierto */
+dialog:modal,
+dialog::backdrop {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+}
+
+/* Tablas: en espacios angostos cada fila pasa a ser una tarjeta con sus etiquetas */
+.data-table {
+  container-type: inline-size;
+}
+@container (width < 560px) {
+  .data-table table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table :is(td, th) {
+    display: block;
+  }
+  .data-table thead {
+    display: none;
+  }
+  .data-table tr {
+    padding-block: 0.75rem;
+  }
+  .data-table tbody :is(td, th) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.25rem;
+    text-align: end;
+  }
+  .data-table tbody :is(td, th)::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+  }
+}
+
+.loan-progress {
+  appearance: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.loan-progress::-webkit-progress-bar {
+  background: var(--muted);
+}
+.loan-progress::-webkit-progress-value {
+  background: var(--chart);
+}
+.loan-progress::-moz-progress-bar {
+  background: var(--chart);
 }

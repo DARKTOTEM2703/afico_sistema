@@ -88,12 +88,9 @@ public class UserController {
                 request.getEmail(),
                 request.getPassword(),
                 request.getFullName(),
-                role
+                role,
+                request.getPhoneNumber()
             );
-            
-            if (request.getPhoneNumber() != null) {
-                user.setPhoneNumber(request.getPhoneNumber());
-            }
             
             return ResponseEntity.status(HttpStatus.CREATED)
                 .body(toUserResponse(user));
@@ -193,7 +190,8 @@ public class UserController {
         @Email(message = "Invalid email format")
         private String email;
         
-        @NotBlank(message = "Password is required")
+        @NotBlank(message = "La contraseña es obligatoria")
+        @jakarta.validation.constraints.Size(min = 8, max = 72, message = "La contraseña debe tener de 8 a 72 caracteres")
         private String password;
         
         @NotBlank(message = "Full name is required")
@@ -234,7 +232,8 @@ public class UserController {
     }
     
     public static class ChangePasswordRequest {
-        @NotBlank(message = "New password is required")
+        @NotBlank(message = "La contraseña es obligatoria")
+        @jakarta.validation.constraints.Size(min = 8, max = 72, message = "La contraseña debe tener de 8 a 72 caracteres")
         private String newPassword;
         
         public String getNewPassword() { return newPassword; }

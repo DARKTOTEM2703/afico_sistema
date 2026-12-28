@@ -1,18 +1,20 @@
 package com.afico.application.port.in;
 
-import com.afico.application.dto.request.ProcessPaymentRequest;
-import com.afico.domain.model.Payment;
-
+import com.afico.application.dto.CollectorPayment;
+import com.afico.application.dto.GatewayPayment;
+import com.afico.application.dto.PaymentReceipt;
 
 /**
- * ProcessPaymentUseCase - Input Port
- * Defines the contract for processing loan payments.
- * RF-06: GPS tracking for audit trail.
+ * Puerto de entrada: único camino para que un pago modifique un préstamo.
+ * Todas las APIs (app del cobrador, API de préstamos y webhook de la pasarela) pasan por aquí.
  */
 public interface ProcessPaymentUseCase {
 
+    PaymentReceipt registerCollectorPayment(CollectorPayment command);
+
     /**
-     * @param collectorId id del cobrador autenticado que registra el pago (trazabilidad)
+     * Lleva el sistema al estado que reporta la pasarela. Se puede llamar cualquier número de veces
+     * con la misma notificación.
      */
-    Payment processPayment(Long loanId, ProcessPaymentRequest request, java.util.UUID collectorId);
+    PaymentReceipt syncGatewayPayment(GatewayPayment payment);
 }

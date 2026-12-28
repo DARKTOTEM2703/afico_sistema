@@ -55,6 +55,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "Regla de negocio", e.getMessage());
     }
 
+    @ExceptionHandler(PaymentGatewayException.class)
+    ResponseEntity<Object> gateway(PaymentGatewayException e) {
+        String detail = e.isOutcomeKnown()
+                ? "El pago no pudo procesarse. No se realizó ningún cargo."
+                : "No pudimos confirmar el pago. No lo repita: verifique el historial en unos minutos.";
+        return problem(HttpStatus.BAD_GATEWAY, "Pasarela de pagos", detail);
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    ResponseEntity<Object> unavailable(ServiceUnavailableException e) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "Servicio no disponible", e.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenOperationException.class)
+    ResponseEntity<Object> forbidden(ForbiddenOperationException e) {
+        return problem(HttpStatus.FORBIDDEN, "Acceso denegado", e.getMessage());
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<Object> denied(AccessDeniedException e) {
         return problem(HttpStatus.FORBIDDEN, "Acceso denegado", "No tiene permisos para esta operación");

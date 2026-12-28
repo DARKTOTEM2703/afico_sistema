@@ -1,16 +1,12 @@
-import { dirname } from "path";
-import { fileURLToPath } from "url";
-import { FlatCompat } from "@eslint/eslintrc";
+import nextVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
+import tsconfig from "./tsconfig.json" with { type: "json" };
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const compat = new FlatCompat({
-  baseDirectory: __dirname,
-});
-
-const eslintConfig = [
-  ...compat.extends("next/core-web-vitals", "next/typescript"),
+/** tsconfig.json › exclude lista el código retirado que falta borrar; aquí se ignora lo mismo. */
+const config = [
+  { ignores: [".next/**", "next-env.d.ts", "playwright-report/**", "test-results/**", ...tsconfig.exclude] },
+  ...nextVitals,
+  ...nextTypescript,
 ];
 
-export default eslintConfig;
+export default config;

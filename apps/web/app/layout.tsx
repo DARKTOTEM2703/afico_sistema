@@ -23,13 +23,16 @@ export const metadata: Metadata = {
   icons: { icon: "/logo.svg" },
 };
 
+/** La política de contenido lleva un nonce distinto en cada petición, así que el HTML no puede quedar prerenderizado. */
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={`dark ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html lang="es-MX" className={`dark ${inter.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <body className="min-h-screen bg-background font-sans text-foreground">
         <a
           href="#main-content"

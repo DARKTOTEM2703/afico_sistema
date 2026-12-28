@@ -26,17 +26,22 @@ public class UserService {
     
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private com.afico.infrastructure.application.service.RefreshTokenService refreshTokens;
     
     /**
      * Crear nuevo usuario con contraseña hasheada
      */
-    public User createUser(String email, String password, String fullName, UserRole role) {
+    public User createUser(String email, String password, String fullName, UserRole role, String phoneNumber) {
         if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("Email already exists: " + email);
+            throw new com.afico.domain.exception.ConflictException("Ya existe un usuario con ese correo");
         }
         
         String hashedPassword = passwordEncoder.encode(password);
         User user = new User(email, hashedPassword, fullName, role);
+        user.setPhoneNumber(phoneNumber);
+        user.setRequiresPasswordChange(true); // la contraseña la conoce quien lo dio de alta
         
         return userRepository.save(user);
     }
@@ -105,7 +110,9 @@ public class UserService {
         
         String hashedPassword = passwordEncoder.encode(newPassword);
         user.setPassword(hashedPassword);
+        user.setRequiresPasswordChange(true);
         userRepository.save(user);
+        refreshTokens.revokeAllUserTokens(user);
     }
     
     /**
@@ -117,6 +124,7 @@ public class UserService {
         
         user.setStatus(status);
         userRepository.save(user);
+        refreshTokens.revokeAllUserTokens(user);
     }
     
     /**
@@ -128,6 +136,7 @@ public class UserService {
         
         user.setRole(role);
         userRepository.save(user);
+        refreshTokens.revokeAllUserTokens(user);
     }
     
     /**

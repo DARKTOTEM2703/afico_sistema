@@ -1,167 +1,122 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams } from "next/navigation";
-import { clientService } from "@/lib/services/client.service";
-import { loanService } from "@/lib/services/loan.service";
-import { paymentService, type ClientPaymentView } from "@/lib/services/payment.service";
-import type { ClientResponse, LoanResponse } from "@/lib/types/api.types";
-import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { Suspense } from "react";
+import { AccessPage } from "@/components/AccessPage";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
+import { Button } from "@/components/kit/controls";
+import { Alert, DelinquencyBadge } from "@/components/kit/feedback";
+import { Card } from "@/components/kit/layout";
+import { FREQUENCY_LABELS, METHOD_LABELS, dateTime, day, money } from "@/lib/format";
+import { ApiError } from "@/lib/services/api.service";
+import { portalService } from "@/lib/services/portal.service";
+import type { Loan } from "@/lib/types/api.types";
 
-function PortalContent() {
-  const searchParams = useSearchParams();
-  const token = searchParams.get("token");
-
-  const [client, setClient] = useState<ClientResponse | null>(null);
-  const [loans, setLoans] = useState<LoanResponse[]>([]);
-  const [payments, setPayments] = useState<ClientPaymentView[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!token) {
-      setError("Enlace de acceso incompleto.");
-      setLoading(false);
-      return;
-    }
-
-    Promise.all([
-      clientService.getClientByMagicLink(token),
-      loanService.getLoansByMagicLink(token),
-      paymentService.getPaymentsByMagicLink(token).catch(() => []),
-    ])
-      .then(([c, l, p]) => {
-        setClient(c);
-        setLoans(l || []);
-        setPayments(p || []);
-      })
-      .catch(() => setError("Enlace inválido o no encontrado."))
-      .finally(() => setLoading(false));
-  }, [token]);
-
-  if (loading) {
-    return (
-      <div role="status" className="flex min-h-screen items-center justify-center bg-background">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    );
-  }
-
-  if (error || !client) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
-        <div role="alert" className="max-w-sm space-y-2 rounded-xl border border-border bg-card p-6 text-center">
-          <p className="font-semibold text-foreground">No pudimos abrir tu portal</p>
-          <p className="text-sm text-muted-foreground">{error}</p>
-        </div>
-      </div>
-    );
-  }
-
-  const loan = loans.find((l) => l.status === "ACTIVE") ?? loans[0] ?? null;
-  const totalAmount = loan?.totalAmount ?? loan?.principalAmount ?? 0;
-  const remaining = loan?.remainingBalance ?? 0;
-  const paidAmount = loan?.paidAmount ?? Math.max(0, totalAmount - remaining);
-  const pct = totalAmount > 0 ? Math.min(100, Math.max(0, (paidAmount / totalAmount) * 100)) : 0;
-
+function LoanSummary({ loan }: { loan: Loan }) {
+  const progress = loan.totalAmount > 0 ? Math.min(100, Math.floor((loan.paidAmount / loan.totalAmount) * 100)) : 0;
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <Card className="space-y-5 p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm text-muted-foreground">Te falta pagar</h2>
+        <DelinquencyBadge status={loan.paymentStatus} days={loan.daysOverdue} />
+      </div>
+      <p className="text-4xl font-semibold">{money(loan.balance)}</p>
+      <div className="space-y-2">
+        <progress value={progress} max={100} aria-label="Avance del préstamo" className="loan-progress h-2.5 w-full" />
+        <p className="flex justify-between text-sm text-muted-foreground">
+          <span>{progress}% pagado</span>
+          <span>{money(loan.paidAmount)} de {money(loan.totalAmount)}</span>
+        </p>
+      </div>
+      <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 text-sm">
+        <div>
+          <dt className="text-muted-foreground">Próximo pago</dt>
+          <dd className="font-medium">{day(loan.nextPaymentDate)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Cuota {FREQUENCY_LABELS[loan.paymentFrequency]?.toLowerCase()}</dt>
+          <dd className="font-medium">{money(loan.paymentAmount)}</dd>
+        </div>
+      </dl>
+    </Card>
+  );
+}
+
+function Portal() {
+  const token = useSearchParams().get("token");
+  const portal = useQuery({
+    queryKey: ["portal", token],
+    queryFn: () => portalService.load(token!),
+    enabled: !!token,
+  });
+
+  if (!token) {
+    return <AccessPage title="Enlace incompleto" subtitle="Abre el enlace tal como te lo enviaron o pide uno nuevo a tu cobrador." />;
+  }
+  if (portal.isPending) {
+    return <div role="status" className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">Abriendo tu portal…</div>;
+  }
+  if (portal.isError) {
+    const offline = portal.error instanceof ApiError && (portal.error.status === 0 || portal.error.status >= 500);
+    return offline ? (
+      <AccessPage title="No pudimos cargar tu información">
+        <Alert>{portal.error.message}</Alert>
+        <Button className="w-full" onClick={() => portal.refetch()} busy={portal.isFetching}>Reintentar</Button>
+      </AccessPage>
+    ) : (
+      <AccessPage title="Este enlace ya no funciona" subtitle="Pudo vencer o ser reemplazado. Pide uno nuevo a tu cobrador o a la oficina." />
+    );
+  }
+
+  const { client, loans, payments } = portal.data;
+  const open = loans.filter((loan) => loan.balance > 0 && loan.status !== "ROLLED_OVER" && loan.status !== "CANCELLED");
+  return (
+    <div className="min-h-dvh bg-background text-foreground">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4">
           <AficoLogo size={28} subtitle="Clientes" />
-          <div className="flex items-center gap-3">
-            <span className="hidden text-sm font-medium text-muted-foreground sm:inline">
-              {client.fullName}
-            </span>
-            <AccessibilityToolbar />
-          </div>
+          <AccessibilityToolbar />
         </div>
       </header>
-
       <main id="main-content" className="mx-auto max-w-3xl space-y-6 px-4 py-8">
-        <div className="space-y-4 rounded-xl border border-border bg-card p-6 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">SALDO PENDIENTE</span>
-            {loan && (
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
-                {loan.frequency === "DAILY" ? "Pago diario" : "Pago semanal"}
-              </span>
-            )}
+        <h1 className="text-2xl font-semibold tracking-tight">Hola, {client.fullName}</h1>
+        {open.length === 0 ? (
+          <Card className="p-6 text-sm">No tienes préstamos por pagar.</Card>
+        ) : (
+          open.map((loan) => <LoanSummary key={loan.id} loan={loan} />)
+        )}
+        <Card className="flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:text-left">
+          <div className="rounded-lg bg-white p-3">
+            <QRCodeSVG value={client.qrToken} size={148} title="Tu código QR de cliente" />
           </div>
-          <p className="text-4xl font-semibold text-foreground tabular-nums">
-            ${remaining.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-          </p>
-
-          {loan && (
-            <div className="space-y-2 pt-2">
-              <div
-                role="progressbar"
-                aria-valuenow={Math.round(pct)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Progreso del préstamo"
-                className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
-              >
-                <div
-                  className="h-full bg-emerald-500 transition-all"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
-                <span>{pct.toFixed(0)}% pagado</span>
-                <span>
-                  ${paidAmount.toLocaleString("es-MX", { minimumFractionDigits: 2 })} / $
-                  {totalAmount.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-border bg-card shadow-xs">
-          <div className="border-b border-border px-6 py-4">
-            <h2 className="text-sm font-semibold text-foreground">Historial de pagos</h2>
-          </div>
-
-          {payments.length === 0 ? (
-            <p className="px-6 py-8 text-center text-sm text-muted-foreground">
-              Aún no tienes pagos registrados.
+          <div className="space-y-1">
+            <h2 className="font-semibold">Tu código de cliente</h2>
+            <p className="text-sm text-muted-foreground">
+              Muéstralo a tu cobrador cada vez que pagues: comprueba que te visitó y que tu pago quedó registrado.
             </p>
+          </div>
+        </Card>
+        <Card>
+          <h2 className="border-b border-border px-6 py-4 font-semibold">Tus pagos</h2>
+          {payments.length === 0 ? (
+            <p className="px-6 py-8 text-center text-sm text-muted-foreground">Aún no tienes pagos registrados.</p>
           ) : (
-            <div className="divide-y divide-border">
+            <ul className="divide-y divide-border">
               {payments.map((p) => (
-                <div key={p.id} className="flex items-center justify-between px-6 py-3.5 text-sm">
-                  <div>
-                    <p className="font-medium text-foreground tabular-nums">
-                      ${Number(p.amount).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(p.paymentDate).toLocaleDateString("es-MX")} · {p.paymentMethod}
-                    </p>
-                  </div>
-                  {p.status === "COMPLETED" || p.status === "PAID" ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-500">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Pagado
-                    </span>
-                  ) : p.status === "PENDING" ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-500">
-                      <Clock className="h-3.5 w-3.5" />
-                      Pendiente
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-500">
-                      <XCircle className="h-3.5 w-3.5" />
-                      {p.status}
-                    </span>
-                  )}
-                </div>
+                <li key={p.id} className="flex items-center justify-between gap-4 px-6 py-3.5 text-sm">
+                  <span>
+                    <span className="block font-medium tabular-nums">{money(p.amount)}</span>
+                    <span className="text-xs text-muted-foreground">{dateTime(p.paymentDate)} · {METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}</span>
+                  </span>
+                  <span className="text-xs text-muted-foreground">Folio {p.paymentCode}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
+        </Card>
       </main>
     </div>
   );
@@ -169,8 +124,8 @@ function PortalContent() {
 
 export default function PortalPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-background" />}>
-      <PortalContent />
+    <Suspense>
+      <Portal />
     </Suspense>
   );
 }

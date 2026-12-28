@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 public class RateLimitService {
 
     private final LoginAttemptRepository loginAttemptRepository;
+    private final com.afico.infrastructure.security.ClientIpResolver clientIp;
 
     @Value("${app.security.rate-limit.login.max-attempts}")
     private Integer maxLoginAttempts;
@@ -171,10 +172,6 @@ public class RateLimitService {
      * Extrae la IP del cliente
      */
     private String getClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+        return clientIp.resolve(request);
     }
 }

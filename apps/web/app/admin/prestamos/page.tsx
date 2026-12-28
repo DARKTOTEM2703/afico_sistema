@@ -1,157 +1,131 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import apiService from "@/lib/services/api.service";
-import { Search } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { Button, SearchField, Segmented } from "@/components/kit/controls";
+import { LoanBadge, QueryState } from "@/components/kit/feedback";
+import { Card, DataTable, PageHeader, Pagination } from "@/components/kit/layout";
+import { LoanDialog } from "@/components/loans/LoanDialog";
+import { FREQUENCY_LABELS, day, money } from "@/lib/format";
+import { useDebounced } from "@/lib/hooks/useDebounced";
+import { loanService } from "@/lib/services/loan.service";
 
-interface LoanItem {
-  id: string | number;
-  loanCode?: string;
-  clientId?: string | number;
-  amount?: number;
-  totalAmount?: number;
-  paidAmount?: number;
-  balance?: number;
-  paymentFrequency?: string;
-  status: string;
-  dueDate?: string;
-}
+const PAGE_SIZE = 20;
+const FILTERS = [
+  { value: "ACTIVE", label: "Activos" },
+  { value: "LATE", label: "Con atraso" },
+  { value: "PAID", label: "Liquidados" },
+  { value: "ALL", label: "Todos" },
+] as const;
+type Filter = (typeof FILTERS)[number]["value"];
 
-const STATUS_FILTERS = ["ALL", "ACTIVE", "OVERDUE", "PAID"] as const;
-
-function money(v?: number) {
-  return `$${(Number(v) || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}`;
-}
-
-export default function AdminPrestamosPage() {
-  const [loans, setLoans] = useState<LoanItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]>("ALL");
+function Loans() {
+  const router = useRouter();
+  const clientId = useSearchParams().get("cliente") ?? undefined;
+  const [filter, setFilter] = useState<Filter>(clientId ? "ALL" : "ACTIVE");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const term = useDebounced(search.trim());
 
-  useEffect(() => {
-    apiService
-      .get<LoanItem[]>("/loans")
-      .then((rows) => setLoans(Array.isArray(rows) ? rows : []))
-      .catch(() => setLoans([]))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const filtered = loans.filter((l) => {
-    if (statusFilter !== "ALL" && l.status !== statusFilter) return false;
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return (l.loanCode || String(l.id)).toLowerCase().includes(q);
+  const loans = useQuery({
+    queryKey: ["loans", "list", clientId, filter, term, page],
+    queryFn: () =>
+      loanService.list({
+        clientId,
+        search: term,
+        overdue: filter === "LATE",
+        status: filter === "ACTIVE" || filter === "PAID" ? filter : undefined,
+        page,
+        size: PAGE_SIZE,
+      }),
+    placeholderData: keepPreviousData,
   });
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">
-            Préstamos
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Cartera de créditos activos, vencidos y liquidados.
-          </p>
-        </div>
+      <PageHeader title="Préstamos" subtitle="Consulta la cartera y otorga créditos.">
+        <Button onClick={() => setCreating(true)}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Nuevo préstamo
+        </Button>
+      </PageHeader>
 
-        <div role="group" aria-label="Filtrar por estado" className="inline-flex rounded-lg border border-border bg-card p-1">
-          {STATUS_FILTERS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={statusFilter === s}
-              onClick={() => setStatusFilter(s)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                statusFilter === s
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {s === "ALL" ? "Todos" : s === "ACTIVE" ? "Activos" : s === "OVERDUE" ? "Vencidos" : "Pagados"}
-            </button>
-          ))}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
+          <Segmented
+            label="Filtrar por estado"
+            options={FILTERS}
+            value={filter}
+            onChange={(value) => {
+              setFilter(value);
+              setPage(0);
+            }}
+          />
+          {clientId ? (
+            <Button variant="outline" onClick={() => router.replace("/admin/prestamos")}>
+              Quitar filtro de cliente
+            </Button>
+          ) : (
+            <div className="lg:w-80">
+              <SearchField
+                id="loan-search"
+                label="Buscar por código o cliente"
+                value={search}
+                onChange={(value) => {
+                  setSearch(value);
+                  setPage(0);
+                }}
+              />
+            </div>
+          )}
         </div>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-        <div className="border-b border-border p-4">
-          <div className="relative max-w-sm">
-            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por código de préstamo..."
-              className="w-full rounded-lg border border-input bg-background py-2 pr-3 pl-9 text-sm text-foreground placeholder:text-muted-foreground"
-            />
-          </div>
-        </div>
-
-        {loading ? (
-          <div role="status" className="p-10 text-center text-sm text-muted-foreground">
-            Cargando préstamos...
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">
-            No hay préstamos en esta vista.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/50 text-xs font-medium text-muted-foreground">
-                <tr>
-                  <th className="px-5 py-3">Código</th>
-                  <th className="px-5 py-3">Frecuencia</th>
-                  <th className="px-5 py-3 text-right">Capital</th>
-                  <th className="px-5 py-3 text-right">Total</th>
-                  <th className="px-5 py-3 text-right">Pagado</th>
-                  <th className="px-5 py-3 text-right">Saldo</th>
-                  <th className="px-5 py-3">Estado</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((l) => (
-                  <tr key={l.id} className="hover:bg-muted/40">
-                    <td className="px-5 py-3.5 font-mono text-xs font-medium text-foreground">
-                      {l.loanCode || `#${l.id}`}
-                    </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">
-                      {l.paymentFrequency === "DAILY" ? "Diario" : "Semanal"}
-                    </td>
-                    <td className="px-5 py-3.5 text-right text-muted-foreground tabular-nums">
-                      {money(l.amount)}
-                    </td>
-                    <td className="px-5 py-3.5 text-right text-foreground tabular-nums">
-                      {money(l.totalAmount)}
-                    </td>
-                    <td className="px-5 py-3.5 text-right text-emerald-500 tabular-nums">
-                      {money(l.paidAmount)}
-                    </td>
-                    <td className="px-5 py-3.5 text-right font-semibold text-foreground tabular-nums">
-                      {money(l.balance)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                          l.status === "PAID"
-                            ? "bg-emerald-500/15 text-emerald-500"
-                            : l.status === "OVERDUE"
-                            ? "bg-rose-500/15 text-rose-500"
-                            : "bg-amber-500/15 text-amber-500"
-                        }`}
-                      >
-                        {l.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+        <QueryState
+          query={loans}
+          loading="Cargando préstamos…"
+          isEmpty={(result) => result.items.length === 0}
+          empty="No hay préstamos con estos filtros."
+        >
+          {(result) => (
+            <>
+              <DataTable
+                label="Préstamos"
+                rows={result.items}
+                rowKey={(l) => l.id}
+                columns={[
+                  {
+                    header: "Préstamo",
+                    cell: (l) => (
+                      <Link href={`/admin/prestamos/${l.id}`} className="font-medium underline underline-offset-4">
+                        {l.loanCode}
+                      </Link>
+                    ),
+                  },
+                  { header: "Cliente", cell: (l) => l.clientName },
+                  { header: "Cobrador", cell: (l) => l.collectorName ?? "Sin asignar" },
+                  { header: "Cuota", numeric: true, cell: (l) => `${money(l.paymentAmount)} · ${FREQUENCY_LABELS[l.paymentFrequency] ?? l.paymentFrequency}` },
+                  { header: "Saldo", numeric: true, cell: (l) => money(l.balance) },
+                  { header: "Próximo pago", cell: (l) => (l.status === "ACTIVE" ? day(l.nextPaymentDate) : "—") },
+                  { header: "Estado", cell: (l) => <LoanBadge loan={l} /> },
+                ]}
+              />
+              <Pagination page={page} size={PAGE_SIZE} total={result.total} onChange={setPage} />
+            </>
+          )}
+        </QueryState>
+      </Card>
+      {creating && <LoanDialog onClose={() => setCreating(false)} />}
     </div>
+  );
+}
+
+export default function AdminPrestamosPage() {
+  return (
+    <Suspense>
+      <Loans />
+    </Suspense>
   );
 }

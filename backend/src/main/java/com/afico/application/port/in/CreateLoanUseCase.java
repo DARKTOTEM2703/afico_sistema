@@ -19,9 +19,10 @@ public interface CreateLoanUseCase {
      * @param interestRate Annual interest rate (%)
      * @param frequency Payment frequency (DAILY, WEEKLY, MONTHLY)
      * @param numberOfInstallments Number of payment installments
-     * @param startDate The loan start date
+     * @param startDate Fecha de la primera cuota
+     * @param collectorId Cobrador asignado (opcional)
      * @return The created Loan with generated amortization schedule
      */
     Loan createLoan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
-                    String frequency, int numberOfInstallments, LocalDate startDate);
+                    String frequency, int numberOfInstallments, LocalDate startDate, java.util.UUID collectorId);
 }

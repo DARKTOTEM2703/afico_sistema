@@ -3,6 +3,8 @@ package com.afico.infrastructure.adapter.in;
 import com.afico.application.port.in.RefinanceLoanUseCase;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.application.port.out.SaveLoanPort;
+import com.afico.domain.exception.BusinessRuleException;
+import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.Loan;
 import com.afico.domain.service.LoanService;
 import lombok.RequiredArgsConstructor;
@@ -22,28 +24,23 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
 
     @Override
     public Loan refinanceLoan(Long previousLoanId) {
-        Loan previousLoan = saveLoanPort.findById(previousLoanId)
-                .orElseThrow(() -> new IllegalArgumentException("Loan not found: " + previousLoanId));
+        Loan previousLoan = saveLoanPort.findByIdForUpdate(previousLoanId)
+                .orElseThrow(() -> new ResourceNotFoundException("Préstamo no encontrado"));
 
         // Validate loan is eligible for refinancing
         if (!"ACTIVE".equals(previousLoan.getStatus()) && !"DEFAULTED".equals(previousLoan.getStatus())) {
-            throw new IllegalStateException("Only ACTIVE or DEFAULTED loans can be refinanced. Current status: " + previousLoan.getStatus());
-        }
-        
-        // Check that loan is not already ROLLED_OVER
-        if ("ROLLED_OVER".equals(previousLoan.getStatus())) {
-            throw new IllegalStateException("Loan has already been refinanced");
+            throw new BusinessRuleException("Solo se refinancian préstamos activos o en incumplimiento (estado " + previousLoan.getStatus() + ")");
         }
         
         // Validate outstanding balance
         BigDecimal outstandingBalance = previousLoan.getOutstandingBalance();
         if (outstandingBalance == null || outstandingBalance.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Cannot refinance loan with zero or negative balance");
+            throw new BusinessRuleException("El préstamo no tiene saldo por refinanciar");
         }
         
         // Minimum balance required for refinancing (e.g., at least $100)
         if (outstandingBalance.compareTo(new BigDecimal("100")) < 0) {
-            throw new IllegalArgumentException("Outstanding balance too low for refinancing: " + outstandingBalance);
+            throw new BusinessRuleException("El saldo es menor al mínimo para refinanciar ($100): $" + outstandingBalance);
         }
 
         // RN-03: Create new loan with refinanced balance

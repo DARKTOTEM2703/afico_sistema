@@ -1,185 +1,202 @@
-/**
- * API Types - Shared TypeScript DTOs
- * Mirrors backend DTOs for type safety
- * Best Practice: Single source of truth for API contracts
- */
+/** Contrato de la API (/api/v1). Las fechas sin hora llegan como "AAAA-MM-DD" en la zona horaria del negocio. */
+import type { UserRole } from "./auth.types";
 
-// ============================================================================
-// REQUEST DTOs
-// ============================================================================
-
-export interface CreateLoanRequest {
-  clientId: number;
-  principalAmount: number;
-  interestRate: number;
-  frequency: 'DAILY' | 'WEEKLY';
-  numberOfInstallments: number;
-  startDate: string; // ISO 8601 format
+export interface Page<T> {
+  items: T[];
+  total: number;
 }
 
-export interface ProcessPaymentRequest {
-  loanId: number;
-  installmentNumber: number;
+export type LoanStatus = "ACTIVE" | "OVERDUE" | "DEFAULTED" | "PAID" | "ROLLED_OVER" | "CANCELLED" | "PENDING";
+export type PaymentStatus = "AL_CORRIENTE" | "ATRASADO" | "MUY_ATRASADO";
+export type Frequency = "DAILY" | "WEEKLY";
+
+export interface Loan {
+  id: string;
+  loanCode: string;
+  clientId: string;
+  clientName: string;
+  clientPhone: string | null;
+  clientAddress: string | null;
+  collectorId: string | null;
+  collectorName: string | null;
   amount: number;
-  paymentDate: string; // ISO 8601 format
-  paymentMethod: 'CASH' | 'BANK_TRANSFER' | 'MERCADO_PAGO' | 'STRIPE' | 'OXXO';
-  gpsLatitude?: number; // RF-06: GPS tracking
-  gpsLongitude?: number;
-  notes?: string;
-  temporaryId?: string; // CE-03: Offline sync
-}
-
-export interface RefinanceLoanRequest {
-  originalLoanId: number;
-  newPrincipalAmount: number;
-  interestRate: number;
-  frequency: 'DAILY' | 'WEEKLY';
-  numberOfInstallments: number;
-  refinancingReason?: string;
-}
-
-// ============================================================================
-// RESPONSE DTOs
-// ============================================================================
-
-export interface LoanResponse {
-  id: number;
-  clientId: number;
-  clientName?: string;
-  clientAddress?: string;
-  principalAmount: number;
   interestRate: number;
   totalAmount: number;
-  totalInterest: number;
-  paidAmount?: number;
-  remainingBalance: number;
-  frequency: 'DAILY' | 'WEEKLY';
-  numberOfInstallments: number;
-  paidInstallments: number;
-  startDate: string;
-  endDate: string;
-  status: 'PENDING' | 'ACTIVE' | 'PAID' | 'OVERDUE' | 'REFINANCED';
-  previousLoanId?: number; // RN-03: Refinancing
-  rolloverBalance?: number;
-  rolloverDate?: string;
-  createdAt: string;
-  updatedAt: string;
-  version: number; // CE-05: Optimistic locking
-}
-
-export interface PaymentResponse {
-  id: number;
-  loanId: number;
-  installmentNumber: number;
-  amount: number;
-  expectedAmount: number;
-  remainingAmount: number; // CE-01: Partial payments
-  paymentDate: string;
-  dueDate: string;
-  paymentMethod: string;
-  status: 'PAID' | 'PARTIAL' | 'OVERDUE' | 'PENDING'; // RN-02: Traffic light
-  gpsLatitude?: number; // RF-06: GPS
-  gpsLongitude?: number;
-  gpsAccuracy?: number;
-  notes?: string;
-  collectorName?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface ClientResponse {
-  id: number;
-  fullName: string;
-  email: string;
-  phone: string;
-  address: string;
-  homeLatitude?: number; // RF-03: Audit map
-  homeLongitude?: number;
-  documentType: string;
-  documentNumber: string;
-  photoUrl?: string; // RF-01: S3 storage
-  status: 'ACTIVE' | 'INACTIVE' | 'BLACKLISTED';
-  totalLoans: number;
-  activeLoans: number;
-  createdAt: string;
-  updatedAt: string;
-  version: number;
-}
-
-export interface InstallmentResponse {
-  installmentNumber: number;
-  dueDate: string;
-  amount: number;
-  principalAmount: number;
-  interestAmount: number;
-  remainingBalance: number;
-  status: 'PAID' | 'PARTIAL' | 'OVERDUE' | 'PENDING' | 'CURRENT' | 'HOLIDAY';
-  statusColor: 'GREEN' | 'RED' | 'BLUE' | 'YELLOW' | 'WHITE' | 'STRIKETHROUGH'; // RN-02
   paidAmount: number;
-  paidDate?: string;
-  isHoliday: boolean; // RN-01: Sundays excluded
+  balance: number;
+  paymentFrequency: string;
+  paymentAmount: number;
+  numberOfInstallments: number;
+  startDate: string;
+  dueDate: string;
+  nextPaymentDate: string | null;
+  lastPaymentDate: string | null;
+  status: LoanStatus;
+  paymentStatus: PaymentStatus;
+  daysOverdue: number;
+  previousLoanId: string | null;
+  createdAt: string;
 }
 
-export interface AmortizationScheduleResponse {
-  loanId: number;
-  installments: InstallmentResponse[];
+export interface NewLoan {
+  clientId: string;
+  principalAmount: number;
+  interestRate: number;
+  frequency: Frequency;
+  numberOfInstallments: number;
+  startDate: string;
+  collectorId?: string;
 }
 
-export interface ValidationError {
-  field: string;
-  message: string;
-  rejectedValue?: any;
+export interface Installment {
+  number: number;
+  dueDate: string;
+  principal: number;
+  interest: number;
+  expectedAmount: number;
+  paidAmount: number;
+  paymentDate: string | null;
+  status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
 }
 
-export interface ApiErrorResponse {
-  status: number;
-  error: string;
-  message: string;
-  path: string;
-  timestamp: string;
-  validationErrors?: ValidationError[];
+export interface RouteStop {
+  loanId: string;
+  loanCode: string;
+  clientId: string;
+  clientName: string;
+  phone: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  collectorName: string | null;
+  amountDue: number;
+  balance: number;
+  daysOverdue: number;
+  paymentStatus: PaymentStatus;
+  /** De 0 (vence hoy) a 100; el servidor ya entrega la ruta en este orden. */
+  priority: number;
+  reasons: string[];
 }
 
-// ============================================================================
-// PAGINATED RESPONSES
-// ============================================================================
-
-export interface PaginatedResponse<T> {
-  content: T[];
-  totalElements: number;
-  totalPages: number;
-  pageNumber: number;
-  pageSize: number;
-  first: boolean;
-  last: boolean;
+export interface PortfolioSummary {
+  headline: string;
+  findings: string[];
+  actions: string[];
+  /** Frases descartadas por citar cifras que no están en los datos. */
+  omitted: number;
+  generatedAt: string;
 }
 
-// ============================================================================
-// AUTH DTOs
-// ============================================================================
-
-export interface MagicLinkRequest {
-  email: string;
-  userType: 'CLIENT' | 'COLLECTOR' | 'ADMIN';
+export interface Dashboard {
+  capitalColocado: number;
+  prestamosActivos: number;
+  saldoPendiente: number;
+  montoRecuperado: number;
+  tasaRecuperacion: number;
+  morosos: number;
+  saldoVencido: number;
+  carteraEnRiesgo: number;
+  muyAtrasados: number;
+  saldoMuyAtrasado: number;
+  cobradoresActivos: number;
+  pagosHoy: number;
+  montoRecuperadoHoy: number;
+  cobranzaDiaria: { fecha: string; total: number }[];
 }
 
-export interface MagicLinkResponse {
-  message: string;
-  expiresIn: number; // seconds
-}
-
-export interface AuthTokenResponse {
-  accessToken: string;
-  tokenType: string;
-  expiresIn: number;
-  user: UserResponse;
-}
-
-export interface UserResponse {
+export interface Payment {
   id: number;
+  paymentCode: string;
+  amount: number;
+  paymentMethod: string;
+  paymentDate: string;
+  clientName: string;
+  loanId: string;
+  loanCode: string;
+  collectorName: string | null;
+  gpsValidated: boolean | null;
+  qrValidated: boolean | null;
+  distanceMeters: number | null;
+  status: string;
+}
+
+export interface NewPayment {
+  loanId: string;
+  amount: number;
+  paymentMethod: string;
+  /** Identifica el intento: reenviarlo con el mismo id nunca cobra dos veces. */
+  temporaryId: string;
+  collectorLatitude?: number;
+  collectorLongitude?: number;
+  qrCode?: string;
+  notes?: string;
+}
+
+export interface PaymentReceipt {
+  success: boolean;
+  duplicate: boolean;
+  paymentCode: string;
+  amount: number;
+  newBalance: number;
+  loanStatus: LoanStatus;
+  gpsValidated: boolean | null;
+  qrValidated: boolean | null;
+  distanceMeters: number | null;
+  warning: string | null;
+}
+
+export interface Client {
+  id: string;
+  clientCode: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  address: string;
+  city?: string;
+  state?: string;
+  latitude?: number;
+  longitude?: number;
+  identificationNumber?: string;
+  notes?: string;
+  status: "ACTIVE" | "INACTIVE" | "SUSPENDED";
+  createdAt: string;
+  portalLinkExpiresAt?: string;
+}
+
+export type ClientInput = Pick<Client, "fullName" | "phone" | "address"> &
+  Partial<Omit<Client, "id" | "clientCode" | "createdAt" | "portalLinkExpiresAt">>;
+
+export interface PortalLink {
+  url: string;
+  expiresAt: string;
+}
+
+export interface PortalClient {
+  fullName: string;
+  clientCode: string;
+  qrToken: string;
+}
+
+export interface StaffUser {
+  id: string;
   email: string;
   fullName: string;
-  role: 'CLIENT' | 'COLLECTOR' | 'ADMIN';
-  photoUrl?: string;
-  createdAt: string;
+  phoneNumber: string | null;
+  role: UserRole;
+  status: "ACTIVE" | "INACTIVE" | "SUSPENDED" | "DELETED";
+  lastLogin: string | null;
+}
+
+export interface CollectorOption {
+  id: string;
+  fullName: string;
+}
+
+export interface CollectorPosition {
+  collectorId: string;
+  collectorName: string;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  updatedAt: string;
 }

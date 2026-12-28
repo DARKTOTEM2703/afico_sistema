@@ -17,7 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = UserController.class, properties = {
         "spring.web.cors.allowed-origins=http://localhost:3002"})
 @org.springframework.test.context.ContextConfiguration(classes = {UserController.class, SecurityConfig.class,
-        JwtAuthenticationFilter.class, RateLimitingFilter.class, RoleAuthorizationTest.Boot.class})
+        JwtAuthenticationFilter.class, RateLimitingFilter.class, ClientIpResolver.class, RoleAuthorizationTest.Boot.class})
 class RoleAuthorizationTest {
 
     @org.springframework.boot.autoconfigure.EnableAutoConfiguration

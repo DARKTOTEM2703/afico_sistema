@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Despliega el backend en Cloud Run con costo acotado (1 instancia max, escala a 0).
-# Uso: PROJECT_ID=mi-proyecto CORS_ALLOWED_ORIGINS=https://mi-app.vercel.app bash deploy/cloudrun.sh
+# Uso: PROJECT_ID=mi-proyecto APP_FRONTEND_URL=https://mi-app.vercel.app ADMIN_INITIAL_EMAIL=... bash deploy/cloudrun.sh
 # Los secretos se piden por teclado y se guardan en Secret Manager; nunca se escriben en disco.
+# Opcionales: MAIL_HOST, MAIL_USERNAME y APP_EMAIL_FROM (correo); CORS_ALLOWED_ORIGINS si hay más de un origen.
 set -euo pipefail
 
 : "${PROJECT_ID:?Define PROJECT_ID (proyecto GCP con facturacion activa)}"
-: "${CORS_ALLOWED_ORIGINS:?Define CORS_ALLOWED_ORIGINS (URLs de Vercel separadas por coma)}"
+: "${APP_FRONTEND_URL:?Define APP_FRONTEND_URL (URL publica de la app web, sin diagonal final)}"
+: "${ADMIN_INITIAL_EMAIL:?Define ADMIN_INITIAL_EMAIL (correo del primer administrador)}"
+CORS_ALLOWED_ORIGINS="${CORS_ALLOWED_ORIGINS:-$APP_FRONTEND_URL}"
 REGION="${REGION:-us-east1}"
 SERVICE="${SERVICE:-afico-backend}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,17 +36,32 @@ put_secret() { # nombre valor
     printf '%s' "$2" | gcloud secrets create "$1" --data-file=- --replication-policy=automatic >/dev/null
   fi
 }
-ask_secret() { # nombre
-  local v; read -r -s -p "$1: " v; echo
-  [ -n "$v" ] || { echo "$1 vacio"; exit 1; }
-  put_secret "afico-$1" "$v"
+has_secret() { gcloud secrets describe "afico-$1" >/dev/null 2>&1; }
+SECRET_MAP=""
+use_secret() { SECRET_MAP="${SECRET_MAP:+$SECRET_MAP,}$1=afico-$1:latest"; }
+ask_secret() { # nombre que_pasa_sin_el (vacio = obligatorio)
+  local v hint="${2:-obligatorio}"
+  if has_secret "$1"; then hint="Enter conserva el actual"; fi
+  read -r -s -p "$1 ($hint): " v; echo
+  if [ -n "$v" ]; then
+    put_secret "afico-$1" "$v"
+  elif ! has_secret "$1"; then
+    [ -n "${2:-}" ] && return
+    echo "$1 es obligatorio"; exit 1
+  fi
+  use_secret "$1"
 }
 
-for s in DB_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY ADMIN_INITIAL_PASSWORD MERCADOPAGO_ACCESS_TOKEN MAIL_PASSWORD; do
+for s in DB_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY ADMIN_INITIAL_PASSWORD; do
   ask_secret "$s"
 done
-put_secret afico-JWT_SECRET "$(openssl rand -base64 72 | tr -d '\n')"
-put_secret afico-REDIS_PASSWORD "$(openssl rand -hex 16)"
+ask_secret MERCADOPAGO_ACCESS_TOKEN "Enter = sin pagos en linea"
+ask_secret MERCADOPAGO_WEBHOOK_SECRET_KEY "Enter = se rechazan los avisos de Mercado Pago"
+ask_secret ANTHROPIC_API_KEY "Enter = sin resumen con IA"
+[ -z "${MAIL_HOST:-}" ] || ask_secret MAIL_PASSWORD
+# La llave de sesiones se crea una sola vez: cambiarla en cada despliegue cerraria todas las sesiones
+has_secret JWT_SECRET || put_secret afico-JWT_SECRET "$(openssl rand -base64 72 | tr -d '\n')"
+use_secret JWT_SECRET
 
 # La cuenta de ejecucion de Cloud Run debe leer los secretos
 PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
@@ -51,10 +69,18 @@ SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor >/dev/null
 
-SECRET_MAP=""
-for s in DB_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY ADMIN_INITIAL_PASSWORD MERCADOPAGO_ACCESS_TOKEN MAIL_PASSWORD JWT_SECRET REDIS_PASSWORD; do
-  SECRET_MAP="${SECRET_MAP:+$SECRET_MAP,}$s=afico-$s:latest"
+# TRUSTED_PROXIES=1 supone que Cloud Run agrega la IP real al final de X-Forwarded-For.
+# Si se pone un balanceador delante hay que subirlo a 2.
+ENV_VARS="DB_URL=$DB_URL|DB_USERNAME=$DB_USERNAME|STORAGE_URL=$STORAGE_URL|STORAGE_BUCKET=$STORAGE_BUCKET|STORAGE_REGION=$STORAGE_REGION"
+ENV_VARS="$ENV_VARS|CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS|APP_FRONTEND_URL=$APP_FRONTEND_URL|ADMIN_INITIAL_EMAIL=$ADMIN_INITIAL_EMAIL|TRUSTED_PROXIES=1"
+for v in MAIL_HOST MAIL_USERNAME APP_EMAIL_FROM; do
+  [ -z "${!v:-}" ] || ENV_VARS="$ENV_VARS|$v=${!v}"
 done
+
+service_url() { gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)' 2>/dev/null; }
+# Mercado Pago avisa los pagos a esta URL; en el primer despliegue todavia no existe y se agrega al final
+KNOWN_URL="$(service_url || true)"
+[ -z "$KNOWN_URL" ] || ENV_VARS="$ENV_VARS|APP_BACKEND_URL=$KNOWN_URL"
 
 gcloud run deploy "$SERVICE" \
   --source "$ROOT/backend" \
@@ -62,12 +88,13 @@ gcloud run deploy "$SERVICE" \
   --port 8888 \
   --allow-unauthenticated \
   --min-instances 0 --max-instances 1 \
-  --cpu 1 --memory 1Gi --timeout 60 \
-  --set-env-vars "^|^DB_URL=$DB_URL|DB_USERNAME=$DB_USERNAME|STORAGE_URL=$STORAGE_URL|STORAGE_BUCKET=$STORAGE_BUCKET|STORAGE_REGION=$STORAGE_REGION|CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS|JWT_EXPIRATION_MS=3600000|JWT_REFRESH_EXPIRATION_MS=604800000|MAIL_USERNAME=${MAIL_USERNAME:-noreply@localhost}" \
+  --cpu 1 --memory 1Gi --timeout 150 \
+  --set-env-vars "^|^$ENV_VARS" \
   --set-secrets "$SECRET_MAP"
 
-URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')"
-echo "Backend: $URL/afico-core  (usa $URL/afico-core/api/v1 como NEXT_PUBLIC_API_URL en Vercel)"
+URL="$(service_url)"
+[ "$URL" = "$KNOWN_URL" ] || gcloud run services update "$SERVICE" --region "$REGION" --update-env-vars "APP_BACKEND_URL=$URL" >/dev/null
+echo "Backend: $URL/afico-core  (usa API_URL=$URL/afico-core con deploy/vercel.sh)"
 
 if [ -n "${BILLING_ACCOUNT:-}" ]; then
   gcloud billing budgets create --billing-account="$BILLING_ACCOUNT" \

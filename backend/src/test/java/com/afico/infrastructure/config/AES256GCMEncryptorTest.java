@@ -196,30 +196,12 @@ class AES256GCMEncryptorTest {
 
     @Test
     @DisplayName("Should have reasonable performance")
-    void testPerformance() throws Exception {
-        // ARRANGE
-        String plainText = "4075595716483764";
-        long startTime;
-        long endTime;
-        long duration;
-
-        // ACT - Encrypt
-        startTime = System.currentTimeMillis();
-        String encrypted = encryptor.encrypt(plainText);
-        endTime = System.currentTimeMillis();
-        duration = endTime - startTime;
-
-        // ASSERT encryption is fast
-        assertTrue(duration < 100, "Encryption should complete in < 100ms, took: " + duration + "ms");
-
-        // ACT - Decrypt
-        startTime = System.currentTimeMillis();
-        String decrypted = encryptor.decrypt(encrypted);
-        endTime = System.currentTimeMillis();
-        duration = endTime - startTime;
-
-        // ASSERT decryption is fast
-        assertTrue(duration < 100, "Decryption should complete in < 100ms, took: " + duration + "ms");
-        assertEquals(plainText, decrypted);
+    void testPerformance() {
+        // Margen amplio: detecta un algoritmo mal configurado sin fallar porque la máquina esté ocupada
+        assertTimeout(java.time.Duration.ofSeconds(2), () -> {
+            for (int i = 0; i < 100; i++) {
+                assertEquals("4075595716483764", encryptor.decrypt(encryptor.encrypt("4075595716483764")));
+            }
+        });
     }
 }

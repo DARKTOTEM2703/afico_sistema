@@ -41,40 +41,36 @@ public class LoanService {
 
         List<AmortizationSchedule> schedule = new ArrayList<>();
 
-        // Calculate payment amount per installment (straight-line amortization)
-        BigDecimal totalPayable = loan.getTotalPayableAmount();
-        BigDecimal paymentPerInstallment = totalPayable
-                .divide(BigDecimal.valueOf(loan.getNumberOfInstallments()), 2, RoundingMode.HALF_UP);
+        // Cuotas iguales redondeadas hacia abajo; la última absorbe los centavos para que la suma sea exacta
+        int count = loan.getNumberOfInstallments();
+        BigDecimal installmentAmount = loan.getInstallmentAmount();
+        BigDecimal installmentInterest = loan.getTotalInterest()
+                .divide(BigDecimal.valueOf(count), 2, RoundingMode.DOWN);
+        BigDecimal allButLast = BigDecimal.valueOf(count - 1L);
 
         LocalDate currentDate = loan.getStartDate();
 
-        for (int i = 1; i <= loan.getNumberOfInstallments(); i++) {
-            // Calculate next due date based on frequency
+        for (int i = 1; i <= count; i++) {
             if (i > 1) {
                 currentDate = calculateNextDueDate(currentDate, loan.getFrequency());
             }
-
             // RN-01: Skip Sundays for ALL frequencies
             currentDate = skipSundays(currentDate);
 
-                // Create amortization schedule entry using domain constructor
-                AmortizationSchedule installment = new AmortizationSchedule(
-                    loan.getId(),
-                    i,
-                    currentDate,
-                    paymentPerInstallment,
-                    BigDecimal.ZERO
-                );
-                installment.setPaidAmount(BigDecimal.ZERO);
-                installment.setStatus("PENDING");
+            boolean last = i == count;
+            BigDecimal amount = last
+                    ? loan.getTotalPayableAmount().subtract(installmentAmount.multiply(allButLast))
+                    : installmentAmount;
+            BigDecimal interest = last
+                    ? loan.getTotalInterest().subtract(installmentInterest.multiply(allButLast))
+                    : installmentInterest;
 
-            schedule.add(installment);
-            log.debug("Generated installment {}: due_date = {}, amount = {}",
-                    i, currentDate, paymentPerInstallment);
+            schedule.add(new AmortizationSchedule(loan.getId(), i, currentDate, amount.subtract(interest), interest));
         }
 
         loan.setSchedule(schedule);
         loan.setEndDate(currentDate);
+        loan.refreshNextPaymentDate();
         return schedule;
     }
 
@@ -89,6 +85,7 @@ public class LoanService {
         return switch (frequency) {
             case "DAILY" -> currentDate.plusDays(1);
             case "WEEKLY" -> currentDate.plusWeeks(1);
+            case "BIWEEKLY" -> currentDate.plusWeeks(2);
             case "MONTHLY" -> currentDate.plusMonths(1);
             default -> throw new IllegalArgumentException("Unknown frequency: " + frequency);
         };
@@ -170,6 +167,7 @@ public class LoanService {
         newLoan.setPreviousLoanId(previousLoan.getId());
         newLoan.setRolloverBalance(outstandingBalance);
         newLoan.setRolloverDate(LocalDate.now());
+        newLoan.setCollectorId(previousLoan.getCollectorId());
 
         log.info("New refinanced loan created (unsaved) for client: {}", newLoan.getClientId());
         return newLoan;

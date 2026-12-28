@@ -1,5 +1,7 @@
 package com.afico.domain.model;
 
+import com.afico.domain.service.InstallmentAllocator;
+
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -36,6 +38,11 @@ public class Loan {
     private List<AmortizationSchedule> schedule = new ArrayList<>();
     private LocalDate createdDate;
 
+    private String loanCode;
+    private java.util.UUID collectorId; // cobrador asignado
+    private LocalDate lastPaymentDate;
+    private LocalDate nextPaymentDate; // vencimiento de la primera cuota sin cubrir
+
     // Constructors
     public Loan() {
     }
@@ -51,7 +58,8 @@ public class Loan {
         this.startDate = startDate;
         this.status = "ACTIVE";
         this.totalPaid = BigDecimal.ZERO;
-        this.outstandingBalance = principalAmount;
+        // El cliente debe el total (capital + interés), no solo el capital
+        this.outstandingBalance = getTotalPayableAmount();
         this.createdDate = LocalDate.now();
     }
 
@@ -192,7 +200,78 @@ public class Loan {
         this.createdDate = createdDate;
     }
 
+    public String getLoanCode() {
+        return loanCode;
+    }
+
+    public void setLoanCode(String loanCode) {
+        this.loanCode = loanCode;
+    }
+
+    public java.util.UUID getCollectorId() {
+        return collectorId;
+    }
+
+    public void setCollectorId(java.util.UUID collectorId) {
+        this.collectorId = collectorId;
+    }
+
+    public LocalDate getLastPaymentDate() {
+        return lastPaymentDate;
+    }
+
+    public void setLastPaymentDate(LocalDate lastPaymentDate) {
+        this.lastPaymentDate = lastPaymentDate;
+    }
+
+    public LocalDate getNextPaymentDate() {
+        return nextPaymentDate;
+    }
+
+    public void setNextPaymentDate(LocalDate nextPaymentDate) {
+        this.nextPaymentDate = nextPaymentDate;
+    }
+
+    // ==================== Comportamiento ====================
+
+    public boolean acceptsPayments() {
+        return "ACTIVE".equals(status) || "OVERDUE".equals(status) || "DEFAULTED".equals(status);
+    }
+
+    /** Aplica un pago ya validado (applied <= saldo) a las cuotas y al saldo. */
+    public void applyPayment(BigDecimal applied, LocalDate paidOn) {
+        InstallmentAllocator.apply(schedule, applied, paidOn);
+        totalPaid = totalPaid.add(applied);
+        outstandingBalance = outstandingBalance.subtract(applied);
+        lastPaymentDate = paidOn;
+        if (outstandingBalance.signum() <= 0) {
+            status = "PAID";
+        }
+        refreshNextPaymentDate();
+    }
+
+    /** Deshace un pago aplicado (reembolso o contracargo); un préstamo liquidado vuelve a estar activo. */
+    public void revertPayment(BigDecimal applied) {
+        InstallmentAllocator.revert(schedule, applied);
+        totalPaid = totalPaid.subtract(applied);
+        outstandingBalance = outstandingBalance.add(applied);
+        if ("PAID".equals(status) && outstandingBalance.signum() > 0) {
+            status = "ACTIVE";
+        }
+        refreshNextPaymentDate();
+    }
+
+    public void refreshNextPaymentDate() {
+        nextPaymentDate = InstallmentAllocator.nextDueDate(schedule).orElse(null);
+    }
+
     // ==================== Calculated Business Methods ====================
+
+    /** Monto de cada cuota, redondeado hacia abajo; la última absorbe los centavos restantes. */
+    public BigDecimal getInstallmentAmount() {
+        return getTotalPayableAmount()
+                .divide(BigDecimal.valueOf(numberOfInstallments), 2, java.math.RoundingMode.DOWN);
+    }
 
     /**
      * Calculates the total payable amount including principal and interest

@@ -18,6 +18,10 @@ public class Client {
     private LocalDate dateOfBirth;
     private String nationalId;
     private String address;
+    private Double latitude;
+    private Double longitude;
+    private java.util.UUID qrToken;
+    private String status;
 
     // Constructors
     public Client() {
@@ -35,6 +39,15 @@ public class Client {
     }
 
     // Getters and Setters
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
+    public java.util.UUID getQrToken() { return qrToken; }
+    public void setQrToken(java.util.UUID qrToken) { this.qrToken = qrToken; }
+    public String getStatus() { return status; }
+    public void setStatus(String status) { this.status = status; }
+
     public Long getId() {
         return id;
     }

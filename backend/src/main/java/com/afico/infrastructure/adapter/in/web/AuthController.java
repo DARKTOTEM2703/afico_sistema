@@ -274,8 +274,9 @@ public class AuthController {
      * POST /api/auth/logout-all
      */
     @PostMapping("/logout-all")
-    public ResponseEntity<MessageResponse> logoutAll(@RequestParam String email) {
+    public ResponseEntity<MessageResponse> logoutAll(Authentication authentication) {
         try {
+            String email = authentication.getName(); // solo la propia cuenta
             User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
@@ -384,6 +385,7 @@ public class AuthController {
             user.setMagicLinkExpiresAt(null);
             user.setRequiresPasswordChange(false); // Marcar como completado
             userRepository.save(user);
+            refreshTokenService.revokeAllUserTokens(user); // cierra las sesiones abiertas con la clave anterior
 
             log.info("Contraseña cambiada: {} ({})", user.getFullName(), user.getEmail());
 
@@ -428,7 +430,9 @@ public class AuthController {
 
             // Actualizar contraseña
             user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+            user.setRequiresPasswordChange(false);
             userRepository.save(user);
+            refreshTokenService.revokeAllUserTokens(user);
 
             log.info("Contraseña actualizada: {} ({})", user.getFullName(), user.getEmail());
 
