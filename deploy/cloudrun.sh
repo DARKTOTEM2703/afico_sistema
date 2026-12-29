@@ -2,7 +2,7 @@
 # Despliega el backend en Cloud Run con costo acotado (1 instancia max, escala a 0).
 # Uso: PROJECT_ID=mi-proyecto APP_FRONTEND_URL=https://mi-app.vercel.app ADMIN_INITIAL_EMAIL=... bash deploy/cloudrun.sh
 # Los secretos se piden por teclado y se guardan en Secret Manager; nunca se escriben en disco.
-# Opcionales: MAIL_HOST, MAIL_USERNAME y APP_EMAIL_FROM (correo); CORS_ALLOWED_ORIGINS si hay más de un origen.
+# Opcionales: ENABLE_AI=si (resumen con Gemini en Agent Platform; tiene costo por uso); MAIL_HOST, MAIL_USERNAME y APP_EMAIL_FROM (correo); CORS_ALLOWED_ORIGINS si hay más de un origen.
 set -euo pipefail
 
 : "${PROJECT_ID:?Define PROJECT_ID (proyecto GCP con facturacion activa)}"
@@ -27,7 +27,7 @@ read -r -p "Escribe SI para continuar: " ok
 
 gcloud config set project "$PROJECT_ID" >/dev/null
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
-  secretmanager.googleapis.com artifactregistry.googleapis.com
+  secretmanager.googleapis.com artifactregistry.googleapis.com aiplatform.googleapis.com
 
 put_secret() { # nombre valor
   if gcloud secrets describe "$1" >/dev/null 2>&1; then
@@ -57,7 +57,6 @@ for s in DB_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY ADMIN_INITIAL_PASSWOR
 done
 ask_secret MERCADOPAGO_ACCESS_TOKEN "Enter = sin pagos en linea"
 ask_secret MERCADOPAGO_WEBHOOK_SECRET_KEY "Enter = se rechazan los avisos de Mercado Pago"
-ask_secret ANTHROPIC_API_KEY "Enter = sin resumen con IA"
 [ -z "${MAIL_HOST:-}" ] || ask_secret MAIL_PASSWORD
 # La llave de sesiones se crea una sola vez: cambiarla en cada despliegue cerraria todas las sesiones
 has_secret JWT_SECRET || put_secret afico-JWT_SECRET "$(openssl rand -base64 72 | tr -d '\n')"
@@ -76,6 +75,11 @@ gcloud projects add-iam-policy-binding "$PROJECT_ID" \
 # Si se pone un balanceador delante hay que subirlo a 2.
 ENV_VARS="DB_URL=$DB_URL|DB_USERNAME=$DB_USERNAME|STORAGE_URL=$STORAGE_URL|STORAGE_BUCKET=$STORAGE_BUCKET|STORAGE_REGION=$STORAGE_REGION"
 ENV_VARS="$ENV_VARS|CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS|APP_FRONTEND_URL=$APP_FRONTEND_URL|ADMIN_INITIAL_EMAIL=$ADMIN_INITIAL_EMAIL|TRUSTED_PROXIES=1"
+# Resumen con IA: Gemini por Agent Platform, con la identidad del servicio
+if [ "${ENABLE_AI:-no}" = "si" ]; then
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$SA" --role=roles/aiplatform.user >/dev/null
+  ENV_VARS="$ENV_VARS|AI_GOOGLE_PROJECT=$PROJECT_ID|AI_MODEL=${AI_MODEL:-gemini-3.8-flash}"
+fi
 for v in MAIL_HOST MAIL_USERNAME APP_EMAIL_FROM; do
   [ -z "${!v:-}" ] || ENV_VARS="$ENV_VARS|$v=${!v}"
 done

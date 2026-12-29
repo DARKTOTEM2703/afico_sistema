@@ -57,7 +57,7 @@ public abstract class IntegrationTest {
         registry.add("app.minio.secret-key", () -> UUID.randomUUID().toString());
         registry.add("mercadopago.webhook.secret-key", () -> WEBHOOK_SECRET);
         registry.add("app.security.rate-limit.requests-per-minute", () -> "100000");
-        registry.add("app.ai.anthropic-api-key", () -> ""); // aunque la máquina tenga una clave: sin llamadas con costo
+        registry.add("app.ai.google-project", () -> ""); // aunque la máquina lo tenga: sin llamadas con costo
     }
 
     @Autowired protected MockMvc mvc;
