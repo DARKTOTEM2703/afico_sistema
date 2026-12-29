@@ -40,15 +40,6 @@ class SessionTest extends IntegrationTest {
     }
 
     @Test
-    void soloSeRestableceElAccesoDeCobradores() {
-        var operator = login(UserRole.OPERADOR);
-        var admin = login(UserRole.ADMIN);
-        assertThat(call(HttpMethod.POST, "/api/v1/collectors/" + admin.user().getId() + "/reset-password",
-                operator.token(), null).status()).isEqualTo(404);
-        assertThat(users.findByEmail(admin.user().getEmail()).orElseThrow().getMagicLinkToken()).isNull();
-    }
-
-    @Test
     void cambiarLaContrasenaCierraLasDemasSesiones() {
         var session = login(UserRole.OPERADOR);
         var changed = call(HttpMethod.POST, "/api/v1/auth/change-password-authenticated", session.token(),

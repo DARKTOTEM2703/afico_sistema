@@ -1,4 +1,4 @@
-import type { CollectorOption, CollectorPosition, StaffUser } from "@/lib/types/api.types";
+import type { CollectorOption, CollectorPosition, CreatedUser, StaffUser } from "@/lib/types/api.types";
 import type { UserRole } from "@/lib/types/auth.types";
 import apiService from "./api.service";
 
@@ -6,13 +6,15 @@ export interface NewUser {
   fullName: string;
   email: string;
   phoneNumber?: string;
-  password: string;
+  /** Temporal. Sin ella, la persona recibe un correo para crear la suya. */
+  password?: string;
   role: UserRole;
 }
 
 export const staffService = {
   users: () => apiService.get<StaffUser[]>("/users"),
-  createUser: (user: NewUser) => apiService.post<StaffUser>("/users", user),
+  createUser: (user: NewUser) => apiService.post<CreatedUser>("/users", user),
+  sendAccessLink: (id: string) => apiService.post<void>(`/users/${id}/access-link`),
   setRole: (id: string, role: UserRole) => apiService.put<void>(`/users/${id}/role`, { role }),
   setStatus: (id: string, status: StaffUser["status"]) => apiService.put<void>(`/users/${id}/status`, { status }),
   setPassword: (id: string, newPassword: string) => apiService.put<void>(`/users/${id}/password`, { newPassword }),

@@ -1,10 +1,11 @@
 ## Qué cambia
-<!-- 1–3 líneas -->
+<!-- 1 a 3 líneas -->
 
 ## Cómo se verificó
-- [ ] `mvn test` (backend) / `npx tsc --noEmit` y `npm run build` (apps)
-- [ ] Probado contra BD real si toca persistencia o rutas
+- [ ] API: `cd backend && mvn test`
+- [ ] Web: `cd apps/web && npm run lint && npm run typecheck && npm test`
+- [ ] Punta a punta: `bash scripts/e2e.sh`
 
 ## Riesgo
-- [ ] Toca migraciones, pagos o autorización (requiere revisión)
-- [ ] Cambia contratos de API (apps actualizadas en el mismo PR)
+- [ ] Toca migraciones, pagos o permisos (requiere revisión)
+- [ ] Cambia el contrato entre la API y la web (publicar primero la API)

@@ -203,7 +203,6 @@ public class Payment {
         this.qrValidated = validated;
     }
 
-
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

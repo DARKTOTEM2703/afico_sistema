@@ -2,8 +2,8 @@ package com.afico.infrastructure.adapter.out.persistence;
 
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.domain.model.AmortizationSchedule;
-import com.afico.infrastructure.adapters.out.persistence.entity.PaymentSchedule;
-import com.afico.infrastructure.adapters.out.persistence.repository.PaymentScheduleRepository;
+import com.afico.infrastructure.adapter.out.persistence.entity.PaymentSchedule;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentScheduleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

@@ -1,8 +1,8 @@
 package com.afico.infrastructure.config;
 
+import lombok.RequiredArgsConstructor;
 import com.afico.infrastructure.security.JwtAuthenticationFilter;
 import com.afico.infrastructure.security.RateLimitingFilter;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
@@ -29,16 +29,15 @@ import java.util.List;
 @Configuration
 @EnableWebSecurity
 @org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
 
     @Value("${spring.web.cors.allowed-origins}")
     private String corsAllowedOrigins;
 
-    @Autowired
-    private JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    @Autowired
-    private RateLimitingFilter rateLimitingFilter;
+    private final RateLimitingFilter rateLimitingFilter;
 
     /**
      * Password encoder bean using BCrypt
@@ -79,7 +78,6 @@ public class SecurityConfig {
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/logout", // el refresh token del cuerpo es la credencial
                     "/api/v1/auth/forgot-password",
-                    "/api/v1/auth/verify-magic-link",
                     "/api/v1/auth/change-password"
                 ).permitAll()
                 // Webhook de Mercado Pago: sin JWT; la firma se valida en el controlador
@@ -129,11 +127,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        
+
         // Parse allowed origins from environment variable
         List<String> allowedOrigins = Arrays.asList(corsAllowedOrigins.split(","));
         configuration.setAllowedOrigins(allowedOrigins);
-        
+
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setExposedHeaders(List.of("X-Total-Count"));

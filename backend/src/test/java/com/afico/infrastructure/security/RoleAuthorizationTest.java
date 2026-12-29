@@ -2,8 +2,9 @@ package com.afico.infrastructure.security;
 
 import com.afico.infrastructure.adapter.in.web.UserController;
 import com.afico.domain.model.User;
-import com.afico.domain.service.UserService;
-import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
+import com.afico.infrastructure.service.AccessLinkService;
+import com.afico.infrastructure.service.UserService;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
 import com.afico.infrastructure.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +30,8 @@ class RoleAuthorizationTest {
     @Autowired MockMvc mvc;
     @MockBean JwtTokenProvider tokenProvider;
     @MockBean UserService userService;
-    @MockBean UserJpaRepository users;
+    @MockBean AccessLinkService accessLinks;
+    @MockBean UserRepository users;
     @MockBean RequestCounter requestCounter;
 
     private void tokenWithRoles(String role) {
@@ -41,7 +43,7 @@ class RoleAuthorizationTest {
 
     @Test
     void sinToken_esRechazado() throws Exception {
-        mvc.perform(get("/api/v1/users/stats")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/api/v1/users")).andExpect(status().is4xxClientError());
     }
 
     @Test
@@ -55,14 +57,14 @@ class RoleAuthorizationTest {
     @Test
     void cliente_noPuedeListarUsuarios() throws Exception {
         tokenWithRoles("CLIENT");
-        mvc.perform(get("/api/v1/users/stats").header("Authorization", "Bearer t"))
+        mvc.perform(get("/api/v1/users").header("Authorization", "Bearer t"))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void admin_siPasaLaPoliticaDeRutas() throws Exception {
         tokenWithRoles("ADMIN");
-        int s = mvc.perform(get("/api/v1/users/stats").header("Authorization", "Bearer t"))
+        int s = mvc.perform(get("/api/v1/users").header("Authorization", "Bearer t"))
                 .andReturn().getResponse().getStatus();
         org.junit.jupiter.api.Assertions.assertNotEquals(403, s);
         org.junit.jupiter.api.Assertions.assertNotEquals(401, s);

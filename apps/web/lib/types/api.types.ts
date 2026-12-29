@@ -177,6 +177,9 @@ export interface PortalClient {
   qrToken: string;
 }
 
+/** invitationSent: si salió el correo con el enlace; ausente cuando se asignó una contraseña temporal. */
+export type CreatedUser = StaffUser & { invitationSent?: boolean };
+
 export interface StaffUser {
   id: string;
   email: string;

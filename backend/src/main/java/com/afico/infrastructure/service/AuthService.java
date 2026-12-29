@@ -1,0 +1,116 @@
+package com.afico.infrastructure.service;
+
+import com.afico.domain.exception.ForbiddenOperationException;
+import com.afico.domain.exception.InvalidTokenException;
+import com.afico.domain.exception.TooManyRequestsException;
+import com.afico.domain.model.RefreshToken;
+import com.afico.domain.model.User;
+import com.afico.infrastructure.adapter.in.web.dto.response.AuthResponse;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
+import com.afico.infrastructure.security.JwtTokenProvider;
+import com.afico.infrastructure.security.RateLimitService;
+import com.afico.infrastructure.security.RefreshTokenService;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+
+/** Inicio, renovación y cierre de sesión, y cambio de contraseña. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final UserRepository users;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider tokens;
+    private final RefreshTokenService refreshTokens;
+    private final RateLimitService attempts;
+
+    public AuthResponse login(String email, String password, HttpServletRequest request) {
+        if (attempts.isAccountLocked(email, request)) {
+            throw new TooManyRequestsException("Cuenta bloqueada por múltiples intentos fallidos. Intente nuevamente en "
+                    + attempts.getRemainingLockoutTime(email, request) + " minutos.");
+        }
+        // Mismo resultado si la cuenta no existe o la clave es errónea: no se revela qué correos están registrados
+        User user = users.findByEmail(email).orElse(null);
+        if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
+            attempts.recordFailedLoginAttempt(email, request);
+            throw new InvalidTokenException("Credenciales inválidas. Intentos restantes: "
+                    + attempts.getRemainingAttempts(email, request));
+        }
+        requireActive(user);
+        attempts.recordSuccessfulLogin(email, request);
+        return openSession(user, refreshTokens.createRefreshToken(user, request), "Login exitoso");
+    }
+
+    /** El token de renovación sirve una sola vez: cada uso entrega otro. */
+    public AuthResponse refresh(String value, HttpServletRequest request) {
+        RefreshToken current = refreshTokens.findByToken(value)
+                .orElseThrow(() -> new InvalidTokenException("Refresh token inválido"));
+        requireActive(current.getUser());
+        return openSession(current.getUser(), refreshTokens.rotateToken(current, request), "Token renovado exitosamente");
+    }
+
+    public AuthResponse.UserData me(String email) {
+        return AuthResponse.UserData.of(account(email));
+    }
+
+    public void logout(String refreshToken) {
+        refreshTokens.revokeToken(refreshToken);
+    }
+
+    public void logoutEverywhere(String email) {
+        refreshTokens.revokeAllUserTokens(account(email));
+    }
+
+    /** Desde el enlace del correo. Quita también el bloqueo por intentos fallidos de quien acaba de demostrar que es suyo. */
+    public void changePasswordWithLink(String token, String newPassword, HttpServletRequest request) {
+        User user = users.findByMagicLinkToken(token)
+                .filter(found -> found.getStatus() == User.UserStatus.ACTIVE)
+                .orElseThrow(() -> new InvalidTokenException("El enlace es inválido o ya se usó"));
+        if (user.isMagicLinkExpired()) {
+            throw new InvalidTokenException("El enlace ya venció");
+        }
+        user.setMagicLinkToken(null);
+        user.setMagicLinkExpiresAt(null);
+        savePassword(user, newPassword);
+        attempts.recordSuccessfulLogin(user.getEmail(), request);
+    }
+
+    public void changeOwnPassword(String email, String currentPassword, String newPassword) {
+        User user = account(email);
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new InvalidTokenException("Contraseña actual incorrecta");
+        }
+        savePassword(user, newPassword);
+    }
+
+    private AuthResponse openSession(User user, RefreshToken refreshToken, String message) {
+        user.setLastLogin(LocalDateTime.now());
+        users.save(user);
+        return new AuthResponse(true, message, tokens.generateToken(user), AuthResponse.UserData.of(user), refreshToken.getToken());
+    }
+
+    /** Cambiar la clave cierra las sesiones abiertas con la anterior. */
+    private void savePassword(User user, String newPassword) {
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setRequiresPasswordChange(false);
+        users.save(user);
+        refreshTokens.revokeAllUserTokens(user);
+        log.info("Contraseña cambiada: usuario {}", user.getId());
+    }
+
+    private User account(String email) {
+        return users.findByEmail(email).orElseThrow(() -> new InvalidTokenException("La sesión ya no es válida"));
+    }
+
+    private static void requireActive(User user) {
+        if (user.getStatus() != User.UserStatus.ACTIVE) {
+            throw new ForbiddenOperationException("Usuario inactivo");
+        }
+    }
+}

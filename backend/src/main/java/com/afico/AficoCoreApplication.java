@@ -3,23 +3,13 @@ package com.afico;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.ComponentScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.TimeZone;
 
-/**
- * AficoCoreApplication - Main Spring Boot Application Entry Point
- * Afico Core Banking System - SRS v2.2
- * Stack: Java 17, Spring Boot 3.2, Maven, PostgreSQL 15, Lombok
- * Architecture: Hexagonal (Ports & Adapters)
- * 
- * @EnableScheduling - Habilita tareas programadas (@Scheduled)
- */
 @SpringBootApplication
-@ComponentScan(basePackages = {"com.afico"})
 @EnableScheduling
 public class AficoCoreApplication {
 

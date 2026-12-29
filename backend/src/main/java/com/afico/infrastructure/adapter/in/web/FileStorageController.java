@@ -1,6 +1,6 @@
 package com.afico.infrastructure.adapter.in.web;
 
-import com.afico.infrastructure.application.service.FileStorageService;
+import com.afico.infrastructure.adapter.out.storage.FileStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.InputStreamResource;
@@ -38,7 +38,7 @@ public class FileStorageController {
     private static final int MAX_URL_MINUTES = 60;
 
     private final FileStorageService fileStorageService;
-    
+
     /**
      * Upload genérico de archivo (público para solicitudes)
      * POST /api/v1/files/upload

@@ -1,6 +1,6 @@
 package com.afico.infrastructure.adapter.in.web.dto;
 
-import com.afico.infrastructure.adapters.out.persistence.entity.Client;
+import com.afico.infrastructure.adapter.out.persistence.entity.Client;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;

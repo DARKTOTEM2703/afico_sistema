@@ -23,7 +23,7 @@ export function mockApi(handler: (path: string, init: RequestInit) => Response |
   const spy = vi.spyOn(globalThis, "fetch");
   spy.mockClear(); // si ya estaba sustituido, la cuenta empieza de cero
   return spy.mockImplementation(async (url, init = {}) => {
-    const path = String(url).split("/api/v1")[1];
+    const path = String(url).split("/api/v1")[1] ?? "";
     return handler(path, init);
   });
 }

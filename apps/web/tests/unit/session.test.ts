@@ -116,13 +116,13 @@ describe("cliente de la API", () => {
   it("lee el total de la paginación y omite los filtros vacíos", async () => {
     const api = mockApi(() => reply(200, [1, 2], { "X-Total-Count": "57" }));
     expect(await apiService.getPage("/loans", { search: "", status: undefined, page: 0 })).toEqual({ items: [1, 2], total: 57 });
-    expect(String(api.mock.calls[0][0])).toMatch(/\/loans\?page=0$/);
+    expect(String(api.mock.calls[0]![0])).toMatch(/\/loans\?page=0$/);
   });
 
   it("las rutas públicas no envían la sesión del personal", async () => {
     session.save(person());
     const api = mockApi(() => reply(200, {}));
     await apiService.public.get("/clients/magic-link/abc");
-    expect(api.mock.calls[0][1]!.credentials).toBe("omit");
+    expect(api.mock.calls[0]![1]!.credentials).toBe("omit");
   });
 });

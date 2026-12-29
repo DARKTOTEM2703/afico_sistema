@@ -4,14 +4,14 @@ import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.infrastructure.adapter.in.web.dto.InstallmentView;
 import com.afico.infrastructure.adapter.in.web.dto.LoanView;
 import com.afico.infrastructure.adapter.in.web.dto.PagedResponse;
-import com.afico.infrastructure.adapters.out.persistence.entity.Loan;
-import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
-import com.afico.infrastructure.adapters.out.persistence.repository.PaymentScheduleRepository;
-import com.afico.infrastructure.application.service.CollectionRouteService;
-import com.afico.infrastructure.application.service.CollectionRouteService.RouteStop;
-import com.afico.infrastructure.application.service.DashboardService;
-import com.afico.infrastructure.application.service.DashboardService.Dashboard;
-import com.afico.infrastructure.application.service.PortalAccessService;
+import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
+import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentScheduleRepository;
+import com.afico.infrastructure.service.CollectionRouteService;
+import com.afico.infrastructure.service.CollectionRouteService.RouteStop;
+import com.afico.infrastructure.service.DashboardService;
+import com.afico.infrastructure.service.DashboardService.Dashboard;
+import com.afico.infrastructure.service.PortalAccessService;
 import com.afico.infrastructure.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,11 +32,11 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 
-import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.assignedTo;
-import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.hasStatus;
-import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.loanMatches;
-import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.ofClient;
-import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.overdueAt;
+import static com.afico.infrastructure.adapter.out.persistence.repository.LoanSpecifications.assignedTo;
+import static com.afico.infrastructure.adapter.out.persistence.repository.LoanSpecifications.hasStatus;
+import static com.afico.infrastructure.adapter.out.persistence.repository.LoanSpecifications.loanMatches;
+import static com.afico.infrastructure.adapter.out.persistence.repository.LoanSpecifications.ofClient;
+import static com.afico.infrastructure.adapter.out.persistence.repository.LoanSpecifications.overdueAt;
 
 /** Consultas de la cartera. Un cobrador solo ve los préstamos que tiene asignados. */
 @RestController

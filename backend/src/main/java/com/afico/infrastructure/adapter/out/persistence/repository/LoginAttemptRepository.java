@@ -19,11 +19,6 @@ public interface LoginAttemptRepository extends JpaRepository<LoginAttempt, Long
     Optional<LoginAttempt> findByEmail(String email);
 
     /**
-     * Busca registro de intentos por IP
-     */
-    Optional<LoginAttempt> findByIpAddress(String ipAddress);
-
-    /**
      * Busca registro de intentos por email e IP (combinado)
      */
     Optional<LoginAttempt> findByEmailAndIpAddress(String email, String ipAddress);

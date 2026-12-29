@@ -1,6 +1,6 @@
 package com.afico.infrastructure.adapter.in.web.dto;
 
-import com.afico.infrastructure.adapters.out.persistence.entity.PaymentSchedule;
+import com.afico.infrastructure.adapter.out.persistence.entity.PaymentSchedule;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

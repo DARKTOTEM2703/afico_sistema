@@ -35,7 +35,7 @@ public class ProcessPaymentRequest {
     private LocalDate paymentDate;
 
     @NotBlank(message = "Payment method is required")
-    @Pattern(regexp = "CASH|BANK_TRANSFER|MERCADO_PAGO|STRIPE|OXXO", 
+    @Pattern(regexp = "CASH|BANK_TRANSFER|MERCADO_PAGO|STRIPE|OXXO",
              message = "Invalid payment method")
     private String paymentMethod;
 

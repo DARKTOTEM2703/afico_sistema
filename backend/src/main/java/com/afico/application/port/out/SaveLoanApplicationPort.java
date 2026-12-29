@@ -1,7 +1,9 @@
 package com.afico.application.port.out;
 
-import com.afico.infrastructure.adapter.out.persistence.LoanApplicationEntity;
+import com.afico.application.dto.request.LoanApplicationRequest;
 
 public interface SaveLoanApplicationPort {
-    LoanApplicationEntity save(LoanApplicationEntity entity);
+
+    /** Guarda la solicitud pendiente de revisión. */
+    void save(LoanApplicationRequest request);
 }

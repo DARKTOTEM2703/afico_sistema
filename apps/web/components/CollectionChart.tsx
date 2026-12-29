@@ -25,16 +25,17 @@ export function CollectionChart({ data }: { data: Dashboard["cobranzaDiaria"] })
             <YAxis tick={tick} axisLine={false} tickLine={false} width={64} tickFormatter={moneyCompact} />
             <Tooltip
               cursor={{ fill: "var(--muted)" }}
-              content={({ active, payload }) =>
-                active && payload?.length ? (
+              content={({ active, payload }) => {
+                const point = payload?.[0];
+                return active && point ? (
                   <div className="rounded-lg border border-border bg-card px-3 py-2 text-sm shadow-md">
-                    <p className="font-semibold text-foreground">{money(Number(payload[0].value))}</p>
+                    <p className="font-semibold text-foreground">{money(Number(point.value))}</p>
                     <p className="text-xs text-muted-foreground">
-                      {day(payload[0].payload.fecha, { weekday: "long", day: "numeric", month: "long" })}
+                      {day(point.payload.fecha, { weekday: "long", day: "numeric", month: "long" })}
                     </p>
                   </div>
-                ) : null
-              }
+                ) : null;
+              }}
             />
             <Bar dataKey="total" fill="var(--chart)" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
           </BarChart>

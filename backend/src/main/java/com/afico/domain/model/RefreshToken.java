@@ -94,23 +94,9 @@ public class RefreshToken {
     }
 
     /**
-     * Marca el token como usado (actualiza lastUsedAt)
-     */
-    public void markAsUsed() {
-        this.lastUsedAt = LocalDateTime.now();
-    }
-
-    /**
      * Revoca el token (no se puede usar más)
      */
     public void revoke() {
         this.revoked = true;
-    }
-
-    /**
-     * Genera un nuevo token UUID
-     */
-    public static String generateToken() {
-        return UUID.randomUUID().toString();
     }
 }

@@ -87,6 +87,7 @@ test("una cuenta nueva debe cambiar su contraseña antes de entrar", async ({ pa
   await dialog.getByLabel("Nombre completo").fill(person.name);
   await dialog.getByLabel("Correo").fill(person.email);
   await dialog.getByLabel("Rol").selectOption("OPERADOR");
+  await dialog.getByLabel("Acceso").selectOption({ label: "Asignar contraseña temporal" });
   await dialog.getByLabel("Contraseña temporal").fill(temporary);
   await dialog.getByRole("button", { name: "Crear usuario" }).click();
   await expect(page.getByRole("region", { name: "Usuarios" }).getByText(person.email)).toBeVisible();
@@ -125,4 +126,19 @@ test("quien olvidó su contraseña pide un enlace sin que se revele si la cuenta
   await expect(page.getByRole("alert").filter({ hasText: /inválido/ })).toBeVisible();
   await page.getByRole("link", { name: /Pide otro/ }).click();
   await expect(page).toHaveURL(/\/recuperar$/);
+});
+
+test("si la invitación por correo no sale, el administrador se entera", async ({ page }) => {
+  const person = unique(); // el servidor de prueba no tiene correo configurado
+  await loginAs(page, "admin", "/admin/usuarios");
+  await page.getByRole("button", { name: "Nuevo usuario" }).click();
+  await page.getByLabel("Nombre completo").fill(person.name);
+  await page.getByLabel("Correo").fill(person.email);
+  await page.getByRole("button", { name: "Crear usuario" }).click();
+  await expect(page.getByText(`La cuenta de ${person.name} ya existe, pero el correo no salió`)).toBeVisible();
+  await page.getByRole("button", { name: "Entendido" }).click();
+
+  await page.getByRole("button", { name: `Editar a ${person.name}` }).click();
+  await page.getByRole("button", { name: "Enviar enlace para crear contraseña" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "No se pudo enviar el correo" })).toBeVisible();
 });

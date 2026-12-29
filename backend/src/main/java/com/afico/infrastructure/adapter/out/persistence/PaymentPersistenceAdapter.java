@@ -3,9 +3,9 @@ package com.afico.infrastructure.adapter.out.persistence;
 import com.afico.application.port.out.SavePaymentPort;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.Payment;
-import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
-import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
-import com.afico.infrastructure.adapters.out.persistence.repository.PaymentRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,7 +22,7 @@ public class PaymentPersistenceAdapter implements SavePaymentPort {
 
     private final PaymentRepository repository;
     private final LoanRepository loanRepository;
-    private final UserJpaRepository userRepository;
+    private final UserRepository userRepository;
 
     @Override
     public Payment savePayment(Payment payment) {
@@ -45,13 +45,13 @@ public class PaymentPersistenceAdapter implements SavePaymentPort {
         return repository.findByAppTransactionId(appTransactionId).map(this::toDomain);
     }
 
-    private com.afico.infrastructure.adapters.out.persistence.entity.Payment newEntity(Payment p) {
+    private com.afico.infrastructure.adapter.out.persistence.entity.Payment newEntity(Payment p) {
         if (Payment.SOURCE_COLLECTOR.equals(p.getSource()) && p.getCollectorId() == null) {
             throw new IllegalArgumentException("Un pago de cobrador requiere collectorId");
         }
         var loan = loanRepository.getReferenceById(p.getLoanId());
         LocalDateTime now = LocalDateTime.now();
-        return com.afico.infrastructure.adapters.out.persistence.entity.Payment.builder()
+        return com.afico.infrastructure.adapter.out.persistence.entity.Payment.builder()
                 .paymentCode("PAY" + repository.nextPaymentNumber())
                 .appTransactionId(p.getAppTransactionId())
                 .paymentSource(p.getSource())
@@ -102,7 +102,7 @@ public class PaymentPersistenceAdapter implements SavePaymentPort {
         };
     }
 
-    private Payment toDomain(com.afico.infrastructure.adapters.out.persistence.entity.Payment e) {
+    private Payment toDomain(com.afico.infrastructure.adapter.out.persistence.entity.Payment e) {
         Payment p = new Payment(e.getLoan().getId(), e.getAmount(), e.getPaymentDate(), e.getPaymentMethod(),
                 number(e.getCollectorLatitude()), number(e.getCollectorLongitude()));
         p.setId(e.getId());

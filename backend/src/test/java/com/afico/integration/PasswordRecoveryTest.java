@@ -2,7 +2,7 @@ package com.afico.integration;
 
 import com.afico.domain.model.User;
 import com.afico.domain.model.User.UserRole;
-import com.afico.infrastructure.application.service.EmailService;
+import com.afico.infrastructure.adapter.out.email.EmailService;
 import com.afico.infrastructure.security.ClientIpResolver;
 import com.afico.support.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
@@ -97,6 +97,55 @@ class PasswordRecoveryTest extends IntegrationTest {
         long rejected = IntStream.range(0, 11)
                 .filter(i -> forgot(UUID.randomUUID() + "@prueba.local").status() == 429).count();
         assertThat(rejected).isPositive();
+    }
+
+    @Test
+    void alDarDeAltaSinContrasenaLaPersonaLaCreaDesdeElCorreo() {
+        when(email.sendWelcomeEmail(any(), any(), any())).thenReturn(true);
+        var admin = login(UserRole.ADMIN);
+        String address = UUID.randomUUID() + "@prueba.local";
+        var created = call(HttpMethod.POST, "/api/v1/users", admin.token(),
+                Map.of("email", address, "fullName", "Persona Nueva", "role", "COBRADOR"));
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(created.body().path("invitationSent").asBoolean()).isTrue();
+
+        ArgumentCaptor<String> token = ArgumentCaptor.forClass(String.class);
+        verify(email).sendWelcomeEmail(eq(address), eq("Persona Nueva"), token.capture());
+        String chosen = UUID.randomUUID().toString();
+        assertThat(call(HttpMethod.POST, "/api/v1/auth/change-password", null,
+                Map.of("token", token.getValue(), "newPassword", chosen)).status()).isEqualTo(200);
+        var session = signIn(address, chosen);
+        assertThat(session.status()).isEqualTo(200);
+        assertThat(session.body().path("user").path("requiresPasswordChange").asBoolean()).isFalse();
+    }
+
+    @Test
+    void siLaInvitacionNoSaleLaCuentaExisteYElAdministradorSeEntera() {
+        var admin = login(UserRole.ADMIN);
+        String address = UUID.randomUUID() + "@prueba.local";
+        var created = call(HttpMethod.POST, "/api/v1/users", admin.token(),
+                Map.of("email", address, "fullName", "Persona Nueva", "role", "OPERADOR"));
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(created.body().path("invitationSent").asBoolean(true)).isFalse();
+        assertThat(users.findByEmail(address).orElseThrow().getMagicLinkToken()).isNull();
+
+        when(email.sendPasswordResetEmail(eq(address), any(), any())).thenReturn(false, true);
+        String url = "/api/v1/users/" + created.body().path("id").asText() + "/access-link";
+        assertThat(call(HttpMethod.POST, url, admin.token(), null).status()).isEqualTo(503);
+        assertThat(call(HttpMethod.POST, url, admin.token(), null).status()).isEqualTo(200);
+        assertThat(call(HttpMethod.POST, url, login(UserRole.OPERADOR).token(), null).status()).isEqualTo(403);
+    }
+
+    @Test
+    void elEnlaceDeUnaCuentaSuspendidaNoSirve() {
+        User user = login(UserRole.OPERADOR).user();
+        forgot(user.getEmail());
+        String token = sentToken(user.getEmail());
+        user = users.findByEmail(user.getEmail()).orElseThrow();
+        user.setStatus(User.UserStatus.SUSPENDED);
+        users.save(user);
+        assertThat(call(HttpMethod.POST, "/api/v1/auth/change-password", null,
+                Map.of("token", token, "newPassword", UUID.randomUUID().toString())).status()).isEqualTo(401);
     }
 
     private String sentToken(String address) {

@@ -7,9 +7,9 @@ import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.User;
 import com.afico.infrastructure.adapter.in.web.dto.LoanView;
-import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
-import com.afico.infrastructure.adapters.out.persistence.entity.Loan;
-import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
+import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
+import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -43,7 +43,7 @@ public class LoanController {
     private final CreateLoanUseCase createLoan;
     private final RefinanceLoanUseCase refinanceLoan;
     private final LoanRepository loans;
-    private final UserJpaRepository users;
+    private final UserRepository users;
     private final Clock clock;
 
     @PostMapping

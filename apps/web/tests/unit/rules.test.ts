@@ -63,7 +63,7 @@ describe("ruta de cobro", () => {
       stop({ loanId: "hoy", amountDue: 0.1 }),
     ]);
     expect(plan.stops.map((s) => s.loanId)).toEqual(["tarde", "hoy"]);
-    expect(plan.stops[0].suggested).toBe(0.2);
+    expect(plan.stops[0]!.suggested).toBe(0.2);
     expect(plan.toCollect).toBe(0.3);
     expect(plan.late).toBe(1);
   });

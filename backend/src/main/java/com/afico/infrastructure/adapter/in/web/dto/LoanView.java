@@ -1,7 +1,7 @@
 package com.afico.infrastructure.adapter.in.web.dto;
 
 import com.afico.domain.service.DelinquencyPolicy;
-import com.afico.infrastructure.adapters.out.persistence.entity.Loan;
+import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;

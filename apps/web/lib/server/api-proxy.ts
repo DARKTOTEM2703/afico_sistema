@@ -38,7 +38,7 @@ function forwardedHeaders(request: NextRequest): Headers {
     if (value) headers.set(name, value);
   }
   // Vercel sobrescribe este encabezado con la IP real; fuera de ahí lo podría inventar quien llama
-  const ip = process.env.VERCEL ? request.headers.get("x-forwarded-for")?.split(",")[0].trim() : undefined;
+  const ip = process.env.VERCEL ? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
   if (ip && process.env.WEB_PROXY_KEY) {
     headers.set("X-Afico-Client-Ip", ip);
     headers.set("X-Afico-Web-Key", process.env.WEB_PROXY_KEY);
@@ -109,8 +109,6 @@ export async function proxyToApi(request: NextRequest): Promise<NextResponse> {
 
   const body = request.method === "GET" ? undefined : await request.arrayBuffer();
   if (path === `${PREFIX}/auth/login`) return startSession(request, await callApi(request, path, headers, body));
-  // Entrega un token en el cuerpo y la web no lo usa
-  if (path === `${PREFIX}/auth/verify-magic-link`) return reply(404, { message: "No encontrado" });
 
   const token = accessToken(request);
   if (token) headers.set("authorization", `Bearer ${token}`);

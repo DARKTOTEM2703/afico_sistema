@@ -1,31 +1,29 @@
 package com.afico.infrastructure.config;
 
+import lombok.RequiredArgsConstructor;
 import com.afico.domain.model.User;
 import com.afico.domain.model.User.UserRole;
 import com.afico.domain.model.User.UserStatus;
-import com.afico.infrastructure.repository.UserRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.LocalDateTime;
-
 /**
  * DataSeeder - Inicializa datos críticos del sistema
- * 
+ *
  * IMPORTANTE: Este script crea el primer usuario ADMIN si no existe.
  * Solo se ejecuta UNA VEZ durante el primer arranque del sistema.
- * 
+ *
  * FLUJO DE CUENTAS:
  * 1. Desarrollador: Ejecuta este script para crear la cuenta del dueño (ADMIN)
  * 2. Dueño/Admin: Hace login y DEBE cambiar su contraseña inmediatamente
  * 3. Dueño/Admin: Crea cuentas de empleados (gerentes, operadores, cobradores) desde el panel web
  * Las cuentas de prueba viven en DevDataSeeder y solo existen con el perfil dev.
- * 
+ *
  * SEGURIDAD:
  * - La contraseña inicial está en application.properties (CAMBIARLA EN PRODUCCIÓN)
  * - El sistema fuerza cambio de contraseña en el primer login del admin
@@ -33,13 +31,12 @@ import java.time.LocalDateTime;
  */
 @Slf4j
 @Configuration
+@RequiredArgsConstructor
 public class DataSeeder {
 
-    @Autowired
-    private UserRepository userRepository;
+    private final UserRepository userRepository;
 
-    @Autowired
-    private PasswordEncoder passwordEncoder;
+    private final PasswordEncoder passwordEncoder;
 
     // Credenciales iniciales del admin (desde application.properties)
     @Value("${afico.admin.initial-email:admin@example.com}")
@@ -70,7 +67,7 @@ public class DataSeeder {
 
             // Solo crear admin si NO hay ningún usuario en el sistema
             long userCount = userRepository.count();
-            
+
             if (userCount == 0) {
                 log.warn(" No se encontraron usuarios en el sistema. Creando usuario ADMIN inicial...");
                 createInitialAdmin();

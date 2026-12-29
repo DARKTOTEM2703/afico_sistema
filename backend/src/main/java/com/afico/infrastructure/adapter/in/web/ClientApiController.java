@@ -3,9 +3,9 @@ package com.afico.infrastructure.adapter.in.web;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.infrastructure.adapter.in.web.dto.ClientView;
 import com.afico.infrastructure.adapter.in.web.dto.PagedResponse;
-import com.afico.infrastructure.adapters.out.persistence.entity.Client;
-import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
-import com.afico.infrastructure.application.service.PortalAccessService;
+import com.afico.infrastructure.adapter.out.persistence.entity.Client;
+import com.afico.infrastructure.adapter.out.persistence.repository.ClientRepository;
+import com.afico.infrastructure.service.PortalAccessService;
 import com.afico.infrastructure.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,8 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.clientInPortfolioOf;
-import static com.afico.infrastructure.adapters.out.persistence.repository.LoanSpecifications.clientMatches;
+import static com.afico.infrastructure.adapter.out.persistence.repository.LoanSpecifications.clientInPortfolioOf;
+import static com.afico.infrastructure.adapter.out.persistence.repository.LoanSpecifications.clientMatches;
 
 /** Consultas de clientes. Un cobrador solo ve a los de su cartera, y sin el código QR que prueba la visita. */
 @RestController

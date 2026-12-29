@@ -19,7 +19,7 @@ function call(method: string, path: string, { headers = {}, body }: { headers?: 
 function mockUpstream(answer: () => Response | Promise<Response>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async () => answer());
 }
-const sent = (api: ReturnType<typeof mockUpstream>) => new Headers(api.mock.calls[0][1]!.headers);
+const sent = (api: ReturnType<typeof mockUpstream>) => new Headers(api.mock.calls[0]![1]!.headers);
 const setCookies = (response: Response) => response.headers.getSetCookie();
 
 afterEach(() => vi.unstubAllEnvs());
@@ -50,7 +50,7 @@ describe("puerta a la API", () => {
     const response = await call("GET", "/loans?page=2", {
       headers: { cookie: "__Host-afico_access=t1", authorization: "Bearer falso", "x-afico-client-ip": "1.1.1.1" },
     });
-    expect(String(api.mock.calls[0][0])).toBe("http://localhost:8888/afico-core/api/v1/loans?page=2");
+    expect(String(api.mock.calls[0]![0])).toBe("http://localhost:8888/afico-core/api/v1/loans?page=2");
     expect(sent(api).get("authorization")).toBe("Bearer t1");
     expect(sent(api).has("cookie")).toBe(false);
     expect(sent(api).has("x-afico-client-ip")).toBe(false);
@@ -80,7 +80,7 @@ describe("puerta a la API", () => {
     const headers = { cookie: "__Secure-afico_refresh=r1" };
     const api = mockUpstream(() => reply(200, { token: jwt(900), refreshToken: "r2", user: person() }));
     const renewed = await call("POST", "/auth/refresh", { headers });
-    expect(api.mock.calls[0][1]!.body).toBe(JSON.stringify({ refreshToken: "r1" }));
+    expect(api.mock.calls[0]![1]!.body).toBe(JSON.stringify({ refreshToken: "r1" }));
     expect(setCookies(renewed)[1]).toContain("__Secure-afico_refresh=r2");
 
     mockUpstream(() => reply(503));

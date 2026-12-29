@@ -20,6 +20,17 @@ class AccessTest extends IntegrationTest {
     @Autowired private JdbcTemplate jdbc;
 
     @Test
+    void unaSolicitudDePrestamoQuedaPendienteDeRevision() {
+        String phone = "999" + java.util.concurrent.ThreadLocalRandom.current().nextLong(1_000_000, 9_999_999);
+        var request = Map.of("fullName", "Persona Solicitante", "phone", phone, "address", "Calle 60, Centro",
+                "geoLat", 20.9674, "geoLng", -89.6237, "requestedAmount", 1500);
+        assertThat(call(HttpMethod.POST, "/api/v1/loans/applications", login(UserRole.OPERADOR).token(), request).status())
+                .isEqualTo(201);
+        assertThat(jdbc.queryForObject("SELECT status FROM loan_applications WHERE phone = ?", String.class, phone))
+                .isEqualTo("PENDING_REVIEW");
+    }
+
+    @Test
     void cadaCobradorSoloVeYCobraSuCartera() {
         var office = login(UserRole.OPERADOR);
         var mine = login(UserRole.COBRADOR);

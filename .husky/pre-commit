@@ -1,12 +1,6 @@
-#!/bin/sh
-. "$(dirname "$0")/_/husky.sh"
-
-echo "🔐 Scanning for secrets with ggshield..."
-/home/usuario/.local/share/pipx/venvs/ggshield/bin/ggshield secret scan pre-commit
-
-if [ $? -ne 0 ]; then
-  echo "❌ ggshield found issues. Commit aborted."
+# Busca secretos antes de cada commit. ggshield puede estar en el PATH o instalado con pipx.
+GGSHIELD="$(command -v ggshield || echo "$HOME/.local/share/pipx/venvs/ggshield/bin/ggshield")"
+"$GGSHIELD" secret scan pre-commit || {
+  echo "Commit cancelado: revisa lo que encontró ggshield."
   exit 1
-fi
-
-echo "✅ ggshield scan passed"
+}

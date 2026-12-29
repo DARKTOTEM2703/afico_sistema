@@ -14,6 +14,5 @@ public interface LoadClientPort {
 
     Optional<Client> loadClientByMagicLinkToken(java.util.UUID token);
 
-
     Optional<Client> loadClientByPhone(String phone);
 }

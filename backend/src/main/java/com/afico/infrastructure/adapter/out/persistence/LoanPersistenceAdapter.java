@@ -5,9 +5,9 @@ import com.afico.application.port.out.SaveLoanPort;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.Loan;
 import com.afico.domain.service.DelinquencyPolicy;
-import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
-import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
-import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.ClientRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,7 +22,7 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
 
     private final LoanRepository repository;
     private final ClientRepository clientRepository;
-    private final UserJpaRepository userRepository;
+    private final UserRepository userRepository;
     private final SaveAmortizationSchedulePort schedulePort;
     private final Clock clock;
 
@@ -68,8 +68,8 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
         return repository.findByClientIdOrderByCreatedAtDesc(clientId).stream().map(this::toDomain).toList();
     }
 
-    private com.afico.infrastructure.adapters.out.persistence.entity.Loan newEntity(Loan loan) {
-        return com.afico.infrastructure.adapters.out.persistence.entity.Loan.builder()
+    private com.afico.infrastructure.adapter.out.persistence.entity.Loan newEntity(Loan loan) {
+        return com.afico.infrastructure.adapter.out.persistence.entity.Loan.builder()
                 .loanCode("LOAN" + repository.nextLoanNumber())
                 .client(clientRepository.getReferenceById(loan.getClientId()))
                 .amount(loan.getPrincipalAmount())
@@ -87,7 +87,7 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
                 .build();
     }
 
-    private Loan toDomain(com.afico.infrastructure.adapters.out.persistence.entity.Loan e) {
+    private Loan toDomain(com.afico.infrastructure.adapter.out.persistence.entity.Loan e) {
         Loan loan = new Loan(e.getClient().getId(), e.getAmount(), e.getInterestRate(), e.getPaymentFrequency(),
                 e.getNumberOfInstallments() != null ? e.getNumberOfInstallments() : 1, e.getStartDate());
         loan.setId(e.getId());

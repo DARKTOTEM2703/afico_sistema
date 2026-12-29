@@ -1,271 +1,97 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.domain.exception.ServiceUnavailableException;
 import com.afico.domain.model.User;
 import com.afico.domain.model.User.UserRole;
 import com.afico.domain.model.User.UserStatus;
-import com.afico.domain.service.UserService;
+import com.afico.infrastructure.adapter.in.web.dto.request.CreateUserRequest;
+import com.afico.infrastructure.adapter.in.web.dto.response.MessageResponse;
+import com.afico.infrastructure.adapter.in.web.dto.response.UserResponse;
+import com.afico.infrastructure.service.AccessLinkService;
+import com.afico.infrastructure.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
-/**
- * User Management Controller
- */
+/** Cuentas del personal. SecurityConfig limita toda la ruta a ADMIN. */
 @RestController
 @RequestMapping("/api/v1/users")
-@Tag(name = "Users", description = "User management endpoints")
-@SecurityRequirement(name = "Bearer Authentication")
+@RequiredArgsConstructor
+@Tag(name = "Usuarios")
 public class UserController {
-    
-    @Autowired
-    private UserService userService;
-    
-    /**
-     * Listar todos los usuarios
-     */
+
+    private final UserService users;
+    private final AccessLinkService links;
+
     @GetMapping
-    @Operation(summary = "List all users", description = "Get all users in the system")
-    public ResponseEntity<List<UserResponse>> getAllUsers() {
-        List<User> users = userService.findAll();
-        List<UserResponse> response = users.stream()
-            .map(this::toUserResponse)
-            .collect(Collectors.toList());
-        return ResponseEntity.ok(response);
+    @Operation(summary = "Listar usuarios")
+    public List<UserResponse> list() {
+        return users.findAll().stream().map(UserResponse::of).toList();
     }
-    
-    /**
-     * Obtener usuario por ID
-     */
-    @GetMapping("/{id}")
-    @Operation(summary = "Get user by ID", description = "Get specific user details")
-    public ResponseEntity<?> getUserById(@PathVariable UUID id) {
-        return userService.findById(id)
-            .map(user -> ResponseEntity.ok(toUserResponse(user)))
-            .orElse(ResponseEntity.notFound().build());
-    }
-    
-    /**
-     * Listar usuarios por rol
-     */
-    @GetMapping("/role/{role}")
-    @Operation(summary = "List users by role", description = "Get all users with specific role")
-    public ResponseEntity<List<UserResponse>> getUsersByRole(@PathVariable String role) {
-        try {
-            UserRole userRole = UserRole.valueOf(role.toUpperCase());
-            List<User> users = userService.findByRole(userRole);
-            List<UserResponse> response = users.stream()
-                .map(this::toUserResponse)
-                .collect(Collectors.toList());
-            return ResponseEntity.ok(response);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
-    }
-    
-    /**
-     * Crear nuevo usuario
-     */
+
     @PostMapping
-    @Operation(summary = "Create user", description = "Create new user with hashed password")
-    public ResponseEntity<?> createUser(@Valid @RequestBody CreateUserRequest request) {
-        try {
-            UserRole role = UserRole.valueOf(request.getRole().toUpperCase());
-            User user = userService.createUser(
-                request.getEmail(),
-                request.getPassword(),
-                request.getFullName(),
-                role,
-                request.getPhoneNumber()
-            );
-            
-            return ResponseEntity.status(HttpStatus.CREATED)
-                .body(toUserResponse(user));
-        } catch (IllegalArgumentException e) {
-            Map<String, String> error = new HashMap<>();
-            error.put("error", e.getMessage());
-            return ResponseEntity.badRequest().body(error);
-        }
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Crear usuario", description = "Sin contraseña, envía por correo un enlace para que la persona cree la suya")
+    public UserResponse create(@Valid @RequestBody CreateUserRequest body) {
+        User user = users.createUser(body.email(), body.password(), body.fullName(), body.role(), body.phoneNumber());
+        return UserResponse.of(user, body.password() == null ? links.sendInvitation(user) : null);
     }
-    
-    /**
-     * Actualizar rol de usuario
-     */
+
+    @PostMapping("/{id}/access-link")
+    @Operation(summary = "Enviar enlace de acceso", description = "La persona crea otra contraseña; la actual sirve hasta que lo haga")
+    public MessageResponse sendAccessLink(@PathVariable UUID id) {
+        if (!links.sendPasswordReset(users.activeUser(id))) {
+            throw new ServiceUnavailableException("No se pudo enviar el correo. Revisa la configuración o asigna una contraseña temporal.", null);
+        }
+        return new MessageResponse("Enlace enviado");
+    }
+
     @PutMapping("/{id}/role")
-    @Operation(summary = "Update user role", description = "Change user role")
-    public ResponseEntity<?> updateUserRole(
-        @PathVariable UUID id,
-        @Valid @RequestBody UpdateRoleRequest request
-    ) {
-        try {
-            UserRole role = UserRole.valueOf(request.getRole().toUpperCase());
-            userService.updateRole(id, role);
-            return ResponseEntity.ok(Map.of("message", "Role updated successfully"));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", e.getMessage()));
-        }
+    @Operation(summary = "Cambiar rol")
+    public MessageResponse updateRole(@PathVariable UUID id, @Valid @RequestBody RoleChange body) {
+        users.updateRole(id, body.role());
+        return new MessageResponse("Rol actualizado");
     }
-    
-    /**
-     * Actualizar estado de usuario
-     */
+
     @PutMapping("/{id}/status")
-    @Operation(summary = "Update user status", description = "Change user status")
-    public ResponseEntity<?> updateUserStatus(
-        @PathVariable UUID id,
-        @Valid @RequestBody UpdateStatusRequest request
-    ) {
-        try {
-            UserStatus status = UserStatus.valueOf(request.getStatus().toUpperCase());
-            userService.updateStatus(id, status);
-            return ResponseEntity.ok(Map.of("message", "Status updated successfully"));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", e.getMessage()));
-        }
+    @Operation(summary = "Cambiar estado")
+    public MessageResponse updateStatus(@PathVariable UUID id, @Valid @RequestBody StatusChange body) {
+        users.updateStatus(id, body.status());
+        return new MessageResponse("Estado actualizado");
     }
-    
-    /**
-     * Cambiar contraseña
-     */
+
     @PutMapping("/{id}/password")
-    @Operation(summary = "Change password", description = "Change user password")
-    public ResponseEntity<?> changePassword(
-        @PathVariable UUID id,
-        @Valid @RequestBody ChangePasswordRequest request
-    ) {
-        try {
-            userService.changePassword(id, request.getNewPassword());
-            return ResponseEntity.ok(Map.of("message", "Password changed successfully"));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest()
-                .body(Map.of("error", e.getMessage()));
-        }
+    @Operation(summary = "Asignar contraseña temporal", description = "La persona debe cambiarla al entrar")
+    public MessageResponse updatePassword(@PathVariable UUID id, @Valid @RequestBody PasswordChange body) {
+        users.setTemporaryPassword(id, body.newPassword());
+        return new MessageResponse("Contraseña actualizada");
     }
-    
-    /**
-     * Estadísticas de usuarios por rol
-     */
-    @GetMapping("/stats")
-    @Operation(summary = "User statistics", description = "Get user counts by role")
-    public ResponseEntity<Map<String, Long>> getUserStats() {
-        Map<String, Long> stats = new HashMap<>();
-        for (UserRole role : UserRole.values()) {
-            stats.put(role.name(), userService.countActiveUsersByRole(role));
-        }
-        return ResponseEntity.ok(stats);
+
+    public record RoleChange(@NotNull(message = "El rol es requerido") UserRole role) {
     }
-    
-    // Helper methods
-    private UserResponse toUserResponse(User user) {
-        UserResponse response = new UserResponse();
-        response.setId(user.getId().toString());
-        response.setEmail(user.getEmail());
-        response.setFullName(user.getFullName());
-        response.setPhoneNumber(user.getPhoneNumber());
-        response.setRole(user.getRole().name());
-        response.setStatus(user.getStatus().name());
-        response.setCreatedAt(user.getCreatedAt().toString());
-        response.setLastLogin(user.getLastLogin() != null ? user.getLastLogin().toString() : null);
-        return response;
+
+    public record StatusChange(@NotNull(message = "El estado es requerido") UserStatus status) {
     }
-    
-    // DTOs
-    public static class CreateUserRequest {
-        @NotBlank(message = "Email is required")
-        @Email(message = "Invalid email format")
-        private String email;
-        
-        @NotBlank(message = "La contraseña es obligatoria")
-        @jakarta.validation.constraints.Size(min = 8, max = 72, message = "La contraseña debe tener de 8 a 72 caracteres")
-        private String password;
-        
-        @NotBlank(message = "Full name is required")
-        private String fullName;
-        
-        @NotBlank(message = "Role is required")
-        private String role;
-        
-        private String phoneNumber;
-        
-        // Getters and setters
-        public String getEmail() { return email; }
-        public void setEmail(String email) { this.email = email; }
-        public String getPassword() { return password; }
-        public void setPassword(String password) { this.password = password; }
-        public String getFullName() { return fullName; }
-        public void setFullName(String fullName) { this.fullName = fullName; }
-        public String getRole() { return role; }
-        public void setRole(String role) { this.role = role; }
-        public String getPhoneNumber() { return phoneNumber; }
-        public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
-    }
-    
-    public static class UpdateRoleRequest {
-        @NotBlank(message = "Role is required")
-        private String role;
-        
-        public String getRole() { return role; }
-        public void setRole(String role) { this.role = role; }
-    }
-    
-    public static class UpdateStatusRequest {
-        @NotBlank(message = "Status is required")
-        private String status;
-        
-        public String getStatus() { return status; }
-        public void setStatus(String status) { this.status = status; }
-    }
-    
-    public static class ChangePasswordRequest {
-        @NotBlank(message = "La contraseña es obligatoria")
-        @jakarta.validation.constraints.Size(min = 8, max = 72, message = "La contraseña debe tener de 8 a 72 caracteres")
-        private String newPassword;
-        
-        public String getNewPassword() { return newPassword; }
-        public void setNewPassword(String newPassword) { this.newPassword = newPassword; }
-    }
-    
-    public static class UserResponse {
-        private String id;
-        private String email;
-        private String fullName;
-        private String phoneNumber;
-        private String role;
-        private String status;
-        private String createdAt;
-        private String lastLogin;
-        
-        // Getters and setters
-        public String getId() { return id; }
-        public void setId(String id) { this.id = id; }
-        public String getEmail() { return email; }
-        public void setEmail(String email) { this.email = email; }
-        public String getFullName() { return fullName; }
-        public void setFullName(String fullName) { this.fullName = fullName; }
-        public String getPhoneNumber() { return phoneNumber; }
-        public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
-        public String getRole() { return role; }
-        public void setRole(String role) { this.role = role; }
-        public String getStatus() { return status; }
-        public void setStatus(String status) { this.status = status; }
-        public String getCreatedAt() { return createdAt; }
-        public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
-        public String getLastLogin() { return lastLogin; }
-        public void setLastLogin(String lastLogin) { this.lastLogin = lastLogin; }
+
+    public record PasswordChange(
+            @NotBlank(message = "La contraseña es obligatoria")
+            @Size(min = 8, max = 72, message = "La contraseña debe tener de 8 a 72 caracteres")
+            String newPassword) {
     }
 }

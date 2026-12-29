@@ -8,7 +8,7 @@ export const percent = (value: number) => `${(Number(value) || 0).toLocaleString
 
 /** "2026-01-31" es un día del calendario, no un instante: new Date() lo leería en UTC y en México mostraría el 30. */
 export function parseDay(day: string): Date {
-  const [year, month, date] = day.slice(0, 10).split("-").map(Number);
+  const [year = NaN, month = NaN, date = NaN] = day.slice(0, 10).split("-").map(Number);
   return new Date(year, month - 1, date);
 }
 

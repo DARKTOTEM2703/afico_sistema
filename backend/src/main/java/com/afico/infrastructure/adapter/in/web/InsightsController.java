@@ -1,7 +1,7 @@
 package com.afico.infrastructure.adapter.in.web;
 
-import com.afico.infrastructure.application.service.PortfolioSummaryService;
-import com.afico.infrastructure.application.service.PortfolioSummaryService.PortfolioSummary;
+import com.afico.infrastructure.service.PortfolioSummaryService;
+import com.afico.infrastructure.service.PortfolioSummaryService.PortfolioSummary;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

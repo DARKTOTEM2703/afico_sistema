@@ -2,9 +2,9 @@ package com.afico.support;
 
 import com.afico.application.port.out.PaymentGatewayPort;
 import com.afico.domain.model.User;
-import com.afico.infrastructure.adapters.out.persistence.entity.Client;
-import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
-import com.afico.infrastructure.repository.UserRepository;
+import com.afico.infrastructure.adapter.out.persistence.entity.Client;
+import com.afico.infrastructure.adapter.out.persistence.repository.ClientRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Autowired;

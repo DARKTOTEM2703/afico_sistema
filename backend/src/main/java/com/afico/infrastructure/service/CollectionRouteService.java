@@ -1,0 +1,78 @@
+package com.afico.infrastructure.service;
+
+import com.afico.domain.service.CollectionPriority;
+import com.afico.domain.service.CollectionPriority.Priority;
+import com.afico.domain.service.DelinquencyPolicy;
+import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
+import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentRepository.LastPayment;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentScheduleRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentScheduleRepository.AmountDue;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** A quién visitar hoy, en qué orden y cuánto cobrarle: cuotas vencidas más la que vence hoy. */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class CollectionRouteService {
+
+    private final LoanRepository loans;
+    private final PaymentScheduleRepository schedules;
+    private final PaymentRepository payments;
+    private final Clock clock;
+
+    /** @param collectorId limita la ruta a la cartera de un cobrador; null devuelve la de toda la cartera */
+    public List<RouteStop> today(UUID collectorId) {
+        LocalDate today = LocalDate.now(clock);
+        List<Loan> due = loans.findDueUntil(today).stream()
+                .filter(l -> collectorId == null
+                        || l.getCollector() != null && collectorId.equals(l.getCollector().getId()))
+                .toList();
+        if (due.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = due.stream().map(Loan::getId).toList();
+        Map<Long, AmountDue> amounts = schedules.amountsDue(ids, today).stream()
+                .collect(Collectors.toMap(AmountDue::getLoanId, Function.identity()));
+        Map<Long, LocalDate> lastPayments = payments.lastPayments(ids).stream()
+                .collect(Collectors.toMap(LastPayment::getLoanId, p -> p.getPaidAt().toLocalDate()));
+        return due.stream()
+                .map(l -> stop(l, amounts.get(l.getId()), lastPayments.get(l.getId()), today))
+                .sorted(Comparator.comparingInt(RouteStop::priority).thenComparing(RouteStop::amountDue).reversed())
+                .toList();
+    }
+
+    /** @param due null en préstamos sin cronograma (anteriores al sistema): se cobra una cuota */
+    private static RouteStop stop(Loan loan, AmountDue due, LocalDate lastPayment, LocalDate today) {
+        var client = loan.getClient();
+        int days = DelinquencyPolicy.daysOverdue(loan.getNextPaymentDate(), today);
+        BigDecimal amountDue = due == null ? loan.getPaymentAmount() : due.getAmount();
+        Priority priority = CollectionPriority.of(days, due == null ? 1 : due.getInstallments(),
+                lastPayment == null ? null : Math.toIntExact(ChronoUnit.DAYS.between(lastPayment, today)));
+        return new RouteStop(loan.getId().toString(), loan.getLoanCode(), client.getId().toString(),
+                client.getFullName(), client.getPhone(), client.getAddress(), client.getLatitude(), client.getLongitude(),
+                loan.getCollector() == null ? null : loan.getCollector().getFullName(),
+                amountDue.min(loan.getBalance()), loan.getBalance(), days, DelinquencyPolicy.statusFor(days),
+                priority.score(), priority.reasons());
+    }
+
+    public record RouteStop(String loanId, String loanCode, String clientId, String clientName, String phone,
+                            String address, BigDecimal latitude, BigDecimal longitude, String collectorName,
+                            BigDecimal amountDue, BigDecimal balance, int daysOverdue, String paymentStatus,
+                            int priority, List<String> reasons) {
+    }
+}

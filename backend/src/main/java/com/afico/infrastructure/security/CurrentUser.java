@@ -3,9 +3,9 @@ package com.afico.infrastructure.security;
 import com.afico.domain.exception.ForbiddenOperationException;
 import com.afico.domain.exception.InvalidTokenException;
 import com.afico.domain.model.User;
-import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
-import com.afico.infrastructure.adapters.out.persistence.entity.Loan;
-import com.afico.infrastructure.adapters.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
+import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
+import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -17,7 +17,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CurrentUser {
 
-    private final UserJpaRepository users;
+    private final UserRepository users;
     private final LoanRepository loans;
 
     public User from(Authentication authentication) {

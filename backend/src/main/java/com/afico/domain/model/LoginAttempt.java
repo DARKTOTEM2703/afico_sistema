@@ -88,13 +88,13 @@ public class LoginAttempt {
     public boolean isCurrentlyLocked() {
         if (!isLocked) return false;
         if (lockedUntil == null) return false;
-        
+
         // Si el tiempo de bloqueo ya pasó, desbloquear automáticamente
         if (LocalDateTime.now().isAfter(lockedUntil)) {
             unlock();
             return false;
         }
-        
+
         return true;
     }
 

@@ -13,11 +13,11 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * OpenAPI/Swagger Configuration for Afico Core Banking System
- * 
+ *
  * This configuration generates an OpenAPI 3.0.3 specification that documents
  * all REST endpoints with proper metadata, authentication requirements, and
  * example payloads.
- * 
+ *
  * Access Swagger UI at: http://localhost:8888/swagger-ui.html
  * Access OpenAPI JSON at: http://localhost:8888/api-docs
  * Access OpenAPI YAML at: http://localhost:8888/api-docs.yaml

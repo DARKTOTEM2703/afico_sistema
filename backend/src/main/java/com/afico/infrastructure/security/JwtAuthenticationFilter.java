@@ -1,7 +1,7 @@
 package com.afico.infrastructure.security;
 
 import com.afico.domain.model.User;
-import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,7 +39,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/auth/logout-all");
 
     private final JwtTokenProvider tokens;
-    private final UserJpaRepository users;
+    private final UserRepository users;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

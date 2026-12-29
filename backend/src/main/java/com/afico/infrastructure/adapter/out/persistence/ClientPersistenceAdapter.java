@@ -2,7 +2,7 @@ package com.afico.infrastructure.adapter.out.persistence;
 
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.domain.model.Client;
-import com.afico.infrastructure.adapters.out.persistence.repository.ClientRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.ClientRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -34,7 +34,7 @@ public class ClientPersistenceAdapter implements LoadClientPort {
         return repository.findByPhone(phone).map(this::toDomain);
     }
 
-    private Client toDomain(com.afico.infrastructure.adapters.out.persistence.entity.Client e) {
+    private Client toDomain(com.afico.infrastructure.adapter.out.persistence.entity.Client e) {
         Client c = new Client();
         c.setId(e.getId());
         c.setFullName(e.getFullName());

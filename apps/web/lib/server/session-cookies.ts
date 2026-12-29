@@ -29,7 +29,7 @@ export const sessionRole = (request: NextRequest) => read(request, cookies(reque
 
 /** Segundos que le quedan al token, para que la cookie desaparezca con él. */
 function secondsLeft(jwt: string): number {
-  const { exp } = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString());
+  const { exp } = JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString());
   return Math.max(0, Math.floor(exp - Date.now() / 1000) - EXPIRY_MARGIN_SECONDS);
 }
 

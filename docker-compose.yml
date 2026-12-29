@@ -89,18 +89,3 @@ services:
 volumes:
   postgres_data:
   minio_data:
-
-# Environment Configuration:
-# - Core configuration via .env file
-# - Docker containers use fixed internal credentials
-# - Backend reads via application.properties from env vars
-#
-# Quick Start:
-# 1. docker compose up -d                           # Start all services
-# 2. docker compose ps                              # Check status
-# 3. Backend:  http://localhost:8888/swagger-ui.html
-# 4. pgAdmin:  http://localhost:8081 (credenciales en .env)
-# 5. MinIO:    http://localhost:9011 (credenciales en .env)
-#
-# Backend startup:
-# cd backend && mvn spring-boot:run -q

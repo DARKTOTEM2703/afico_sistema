@@ -3,13 +3,13 @@ package com.afico.infrastructure.adapter.in.web;
 import com.afico.application.port.out.PaymentGatewayPort.CardCharge;
 import com.afico.application.port.out.PaymentGatewayPort.Checkout;
 import com.afico.application.port.out.PaymentGatewayPort.CheckoutRequest;
-import com.afico.infrastructure.application.dto.request.MercadoPagoPreferenceRequest;
-import com.afico.infrastructure.application.dto.request.ProcessPaymentRequest;
-import com.afico.infrastructure.application.dto.response.MercadoPagoPreferenceResponse;
-import com.afico.infrastructure.application.dto.response.MessageResponse;
-import com.afico.infrastructure.application.dto.response.ProcessPaymentResponse;
-import com.afico.infrastructure.application.service.MercadoPagoService;
-import com.afico.infrastructure.application.service.WebhookSignatureValidator;
+import com.afico.infrastructure.adapter.in.web.dto.request.MercadoPagoPreferenceRequest;
+import com.afico.infrastructure.adapter.in.web.dto.request.OnlinePaymentRequest;
+import com.afico.infrastructure.adapter.in.web.dto.response.MercadoPagoPreferenceResponse;
+import com.afico.infrastructure.adapter.in.web.dto.response.MessageResponse;
+import com.afico.infrastructure.adapter.in.web.dto.response.ProcessPaymentResponse;
+import com.afico.infrastructure.service.MercadoPagoService;
+import com.afico.infrastructure.adapter.out.payment.WebhookSignatureValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -60,7 +60,7 @@ public class MercadoPagoController {
     @PostMapping("/process-payment")
     @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE', 'OPERADOR')")
     @Operation(summary = "Cobrar una tarjeta tokenizada", description = "Repetir la misma idempotencyKey no vuelve a cobrar")
-    public ProcessPaymentResponse processPayment(@Valid @RequestBody ProcessPaymentRequest request) {
+    public ProcessPaymentResponse processPayment(@Valid @RequestBody OnlinePaymentRequest request) {
         return mercadoPago.chargeCard(new CardCharge(request.getLoanId(), request.getAmount(), request.getCardToken(),
                 request.getPaymentMethodId(), request.getInstallments() == null ? 1 : request.getInstallments(),
                 request.getCardholderEmail(), request.getCardholderName()), request.getIdempotencyKey());

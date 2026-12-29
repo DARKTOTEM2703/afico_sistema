@@ -1,7 +1,7 @@
 package com.afico.infrastructure.adapter.in.web;
 
-import com.afico.infrastructure.application.service.MercadoPagoService;
-import com.afico.infrastructure.application.service.WebhookSignatureValidator;
+import com.afico.infrastructure.service.MercadoPagoService;
+import com.afico.infrastructure.adapter.out.payment.WebhookSignatureValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
