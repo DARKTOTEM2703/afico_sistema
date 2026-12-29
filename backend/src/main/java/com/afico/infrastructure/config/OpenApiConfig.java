@@ -43,7 +43,6 @@ public class OpenApiConfig {
                             "- Procesamiento de pagos con auditoría\n" +
                             "- Solicitudes de préstamo (proceso KYC)\n" +
                             "- Seguimiento GPS en tiempo real para cobradores\n" +
-                            "- Soporte WebSocket para actualizaciones en vivo\n" +
                             "- Almacenamiento de documentos (MinIO compatible S3)\n" +
                             "- Control de acceso basado en roles (RBAC)\n\n" +
                             "## Arquitectura\n" +

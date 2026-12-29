@@ -2,7 +2,6 @@ package com.afico;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -18,12 +17,10 @@ import java.util.TimeZone;
  * Architecture: Hexagonal (Ports & Adapters)
  * 
  * @EnableScheduling - Habilita tareas programadas (@Scheduled)
- * @EnableCaching - Habilita Redis cache (@Cacheable)
  */
 @SpringBootApplication
 @ComponentScan(basePackages = {"com.afico"})
 @EnableScheduling
-@EnableCaching
 public class AficoCoreApplication {
 
     /** Zona del negocio: "hoy" y los vencimientos no pueden depender de la zona del servidor (UTC en la nube). */
