@@ -7,11 +7,14 @@ import com.afico.domain.model.User;
 import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
 import com.afico.infrastructure.application.dto.request.LoginRequest;
 import com.afico.infrastructure.application.dto.request.ChangePasswordRequest;
+import com.afico.infrastructure.application.dto.request.ForgotPasswordRequest;
 import com.afico.infrastructure.application.dto.request.RefreshTokenRequest;
 import com.afico.infrastructure.application.dto.response.AuthResponse;
 import com.afico.infrastructure.application.dto.response.MessageResponse;
+import com.afico.infrastructure.application.service.PasswordRecoveryService;
 import com.afico.infrastructure.application.service.RefreshTokenService;
 import com.afico.infrastructure.application.service.RateLimitService;
+import com.afico.infrastructure.security.ClientIpResolver;
 import com.afico.infrastructure.security.JwtTokenProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -44,6 +47,12 @@ public class AuthController {
 
     @Autowired
     private RateLimitService rateLimitService;
+
+    @Autowired
+    private PasswordRecoveryService passwordRecovery;
+
+    @Autowired
+    private ClientIpResolver clientIp;
 
     /**
      * Login tradicional (email + contraseña) con Rate Limiting y Refresh Token
@@ -347,12 +356,27 @@ public class AuthController {
     }
 
     /**
+     * "Olvidé mi contraseña": envía un enlace de un uso. Responde lo mismo exista o no la cuenta.
+     * POST /api/auth/forgot-password
+     */
+    @PostMapping("/forgot-password")
+    public ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+                                                          HttpServletRequest httpRequest) {
+        if (!passwordRecovery.request(request.email(), clientIp.resolve(httpRequest))) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "60")
+                .body(new MessageResponse(false, "Demasiadas solicitudes. Espera un minuto e inténtalo de nuevo."));
+        }
+        return ResponseEntity.ok(new MessageResponse(true,
+            "Si el correo pertenece a una cuenta activa, recibirás un enlace para crear una nueva contraseña."));
+    }
+
+    /**
      * Cambiar contraseña (usado después de magic link)
      * POST /api/auth/change-password
      */
     @PostMapping("/change-password")
     public ResponseEntity<MessageResponse> changePassword(
-            @Valid @RequestBody ChangePasswordRequest request) {
+            @Valid @RequestBody ChangePasswordRequest request, HttpServletRequest httpRequest) {
 
         try {
             // Buscar usuario por magic link token
@@ -386,6 +410,7 @@ public class AuthController {
             user.setRequiresPasswordChange(false); // Marcar como completado
             userRepository.save(user);
             refreshTokenService.revokeAllUserTokens(user); // cierra las sesiones abiertas con la clave anterior
+            rateLimitService.recordSuccessfulLogin(user.getEmail(), httpRequest); // quita el bloqueo por intentos fallidos
 
             log.info("Contraseña cambiada: {} ({})", user.getFullName(), user.getEmail());
 

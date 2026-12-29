@@ -35,6 +35,11 @@ function Activation() {
       ) : (
         <Alert>El enlace está incompleto. Ábrelo directamente desde el correo que recibiste.</Alert>
       )}
+      <p className="text-center text-sm">
+        <Link href="/recuperar" className="inline-block py-2 font-medium underline underline-offset-4">
+          ¿El enlace ya no sirve? Pide otro
+        </Link>
+      </p>
     </AccessPage>
   );
 }

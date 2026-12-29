@@ -106,3 +106,23 @@ test("una cuenta nueva debe cambiar su contraseña antes de entrar", async ({ pa
   await expect(fresh.getByRole("heading", { name: "Resumen financiero" })).toBeVisible();
   await other.close();
 });
+
+test("quien olvidó su contraseña pide un enlace sin que se revele si la cuenta existe", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("link", { name: "¿Olvidaste tu contraseña?" }).click();
+  await expect(page.getByRole("heading", { name: "Recupera tu acceso" })).toBeVisible();
+
+  for (const email of [unique().email, "operador@demo.afico.local"]) {
+    await page.getByLabel("Correo electrónico").fill(email);
+    await page.getByRole("button", { name: "Enviar enlace" }).click();
+    await expect(page.getByRole("status").filter({ hasText: `Si ${email} pertenece a una cuenta activa` })).toBeVisible();
+  }
+
+  await page.goto("/activar?token=enlace-que-no-existe");
+  await page.getByLabel("Nueva contraseña", { exact: true }).fill(accountPassword);
+  await page.getByLabel("Repite la nueva contraseña").fill(accountPassword);
+  await page.getByRole("button", { name: "Guardar contraseña" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: /inválido/ })).toBeVisible();
+  await page.getByRole("link", { name: /Pide otro/ }).click();
+  await expect(page).toHaveURL(/\/recuperar$/);
+});

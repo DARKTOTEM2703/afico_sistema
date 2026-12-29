@@ -1,0 +1,8 @@
+# Lo que no se sube a Google Cloud al publicar
+.env
+.env.*
+target/
+*.log
+.idea/
+.vscode/
+.git

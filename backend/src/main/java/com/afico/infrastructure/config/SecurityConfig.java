@@ -78,6 +78,7 @@ public class SecurityConfig {
                     "/api/v1/auth/login",
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/logout", // el refresh token del cuerpo es la credencial
+                    "/api/v1/auth/forgot-password",
                     "/api/v1/auth/verify-magic-link",
                     "/api/v1/auth/change-password"
                 ).permitAll()

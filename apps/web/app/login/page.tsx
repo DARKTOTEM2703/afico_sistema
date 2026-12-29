@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
@@ -153,6 +154,12 @@ function LoginForm() {
               )}
             </button>
           </form>
+
+          <p className="text-center text-sm">
+            <Link href="/recuperar" className="inline-block py-2 font-medium text-foreground underline underline-offset-4">
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </p>
         </div>
       </main>
     </div>

@@ -24,7 +24,10 @@ export const authService = {
     return login(email, newPassword);
   },
 
-  /** Activación de cuenta desde el enlace del correo. */
+  /** Pide el enlace para crear otra contraseña. La respuesta es igual exista o no la cuenta. */
+  forgotPassword: (email: string) => apiService.public.post<void>("/auth/forgot-password", { email: email.trim() }),
+
+  /** Activación de cuenta o nueva contraseña desde el enlace del correo. */
   activate: (token: string, newPassword: string) =>
     apiService.public.post<void>("/auth/change-password", { token, newPassword }),
 };

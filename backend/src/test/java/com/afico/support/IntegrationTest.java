@@ -57,6 +57,7 @@ public abstract class IntegrationTest {
         registry.add("app.minio.secret-key", () -> UUID.randomUUID().toString());
         registry.add("mercadopago.webhook.secret-key", () -> WEBHOOK_SECRET);
         registry.add("app.security.rate-limit.requests-per-minute", () -> "100000");
+        registry.add("app.security.password-recovery.min-response-ms", () -> "0");
         registry.add("app.ai.google-project", () -> ""); // aunque la máquina lo tenga: sin llamadas con costo
     }
 
