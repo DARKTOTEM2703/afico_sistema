@@ -2,12 +2,15 @@ package com.afico.infrastructure.application.service;
 
 import com.afico.application.port.out.PortfolioNarratorPort;
 import com.afico.application.port.out.PortfolioNarratorPort.Narrative;
+import com.afico.application.port.out.SummaryStorePort;
 import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.ConflictException;
 import com.afico.domain.exception.ServiceUnavailableException;
 import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.infrastructure.application.service.DashboardService.Dashboard;
 import com.afico.infrastructure.application.service.DashboardService.DayTotal;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -19,8 +22,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -43,16 +46,16 @@ public class PortfolioSummaryService {
     private final Clock clock;
     private final int dailyLimit;
 
-    private final ReentrantLock generating = new ReentrantLock();
-    private Dashboard lastFigures;
-    private PortfolioSummary lastSummary;
-    private LocalDate countedDay;
-    private int generatedToday;
+    private final SummaryStorePort store;
+    private final ObjectMapper json;
 
-    public PortfolioSummaryService(PortfolioNarratorPort narrator, DashboardService dashboard, Clock clock,
+    public PortfolioSummaryService(PortfolioNarratorPort narrator, DashboardService dashboard,
+                                   SummaryStorePort store, ObjectMapper json, Clock clock,
                                    @Value("${app.ai.max-summaries-per-day}") int dailyLimit) {
         this.narrator = narrator;
         this.dashboard = dashboard;
+        this.store = store;
+        this.json = json;
         this.clock = clock;
         this.dailyLimit = dailyLimit;
     }
@@ -66,40 +69,48 @@ public class PortfolioSummaryService {
         if (!isEnabled()) {
             throw new BusinessRuleException("El resumen con IA no está activado");
         }
-        if (!generating.tryLock()) {
+        Dashboard current = dashboard.current();
+        if (current.prestamosActivos() == 0) {
+            throw new BusinessRuleException("Aún no hay préstamos activos que resumir");
+        }
+        String figures = describe(current);
+        Optional<String> saved = store.findFor(figures);
+        if (saved.isPresent()) {
+            return read(saved.get());
+        }
+        if (!store.tryStart()) {
             throw new ConflictException("Ya se está generando un resumen. Espere un momento.");
         }
         try {
-            Dashboard figures = dashboard.current();
-            if (figures.prestamosActivos() == 0) {
-                throw new BusinessRuleException("Aún no hay préstamos activos que resumir");
+            if (!store.consumeQuota(LocalDate.now(clock), dailyLimit)) {
+                throw new BusinessRuleException("Se alcanzó el límite de " + dailyLimit + " resúmenes con IA por día");
             }
-            if (!figures.equals(lastFigures)) {
-                consumeQuota();
-                lastSummary = verified(describe(figures));
-                lastFigures = figures;
-            }
-            return lastSummary;
+            PortfolioSummary summary = verified(figures, narrator.describe(figures));
+            store.save(figures, write(summary));
+            return summary;
         } finally {
-            generating.unlock();
+            store.finish();
         }
     }
 
-    private void consumeQuota() {
-        LocalDate today = LocalDate.now(clock);
-        if (!today.equals(countedDay)) {
-            countedDay = today;
-            generatedToday = 0;
+    private String write(PortfolioSummary summary) {
+        try {
+            return json.writeValueAsString(summary);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("No se pudo guardar el resumen", e);
         }
-        if (generatedToday >= dailyLimit) {
-            throw new BusinessRuleException("Se alcanzó el límite de " + dailyLimit + " resúmenes con IA por día");
-        }
-        generatedToday++;
     }
 
-    private PortfolioSummary verified(Described described) {
-        Narrative text = described.narrative();
-        Set<BigDecimal> known = numbersIn(described.figures());
+    private PortfolioSummary read(String saved) {
+        try {
+            return json.readValue(saved, PortfolioSummary.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("No se pudo leer el resumen guardado", e);
+        }
+    }
+
+    private PortfolioSummary verified(String figures, Narrative text) {
+        Set<BigDecimal> known = numbersIn(figures);
         if (!known.containsAll(numbersIn(text.headline()))) {
             throw new ServiceUnavailableException(
                     "El resumen traía cifras que no coinciden con los datos y se descartó. Intente de nuevo.", null);
@@ -120,10 +131,10 @@ public class PortfolioSummaryService {
                 .collect(Collectors.toSet());
     }
 
-    private Described describe(Dashboard d) {
+    private String describe(Dashboard d) {
         List<DayTotal> days = d.cobranzaDiaria();
         int lastWeek = days.size() - WEEK;
-        String figures = """
+        return """
                 Indicadores al %s (el día de hoy aún no termina)
 
                 Préstamos activos: %d
@@ -147,7 +158,6 @@ public class PortfolioSummaryService {
                 money(total(days.subList(lastWeek, days.size()))),
                 money(total(days.subList(lastWeek - WEEK, lastWeek))),
                 d.cobradoresActivos());
-        return new Described(figures, narrator.describe(figures));
     }
 
     private static BigDecimal total(List<DayTotal> days) {
@@ -160,9 +170,6 @@ public class PortfolioSummaryService {
 
     private static String percent(BigDecimal value) {
         return value.stripTrailingZeros().toPlainString() + "%";
-    }
-
-    private record Described(String figures, Narrative narrative) {
     }
 
     /** @param omitted frases descartadas por citar cifras que no están en los datos */

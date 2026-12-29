@@ -25,16 +25,57 @@ test("cada rol ve solo lo suyo", async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/dashboard$/);
 });
 
-test("la sesión sigue abierta cuando vence el token de acceso", async ({ page }) => {
+test("ningún script de la página puede leer los tokens de la sesión", async ({ page, context }) => {
+  const bodies: Promise<string>[] = [];
+  page.on("response", (response) => {
+    if (response.url().includes("/api/v1/auth/")) bodies.push(response.text());
+  });
   await loginAs(page, "gerente");
   await expect(page.getByText("Saldo por cobrar")).toBeVisible();
-  const before = await page.evaluate(() => {
-    localStorage.setItem("token", `x.${btoa(JSON.stringify({ exp: 1 }))}.x`);
-    return localStorage.getItem("refreshToken");
-  });
+
+  const cookies = (await context.cookies()).filter((cookie) => cookie.name.startsWith("afico_"));
+  expect(cookies.map((cookie) => cookie.name).sort()).toEqual(["afico_access", "afico_refresh", "afico_role"]);
+  expect(cookies.every((cookie) => cookie.httpOnly)).toBe(true);
+  const tokens = cookies.filter((cookie) => cookie.name !== "afico_role");
+  expect(tokens.every((cookie) => cookie.sameSite === "Strict")).toBe(true);
+
+  const visible = await page.evaluate(() => document.cookie + JSON.stringify({ ...localStorage, ...sessionStorage }));
+  for (const text of [visible, ...(await Promise.all(bodies))]) {
+    for (const token of tokens) expect(text).not.toContain(token.value);
+    expect(text).not.toMatch(/refreshToken|eyJ/);
+  }
+  expect(bodies.length).toBeGreaterThan(0);
+});
+
+test("la sesión sigue abierta cuando vence el token de acceso y cerrar sesión la termina", async ({ page, context }) => {
+  const refreshValue = async () =>
+    (await context.cookies(new URL("/api/v1/auth", page.url()).href)).find((cookie) => cookie.name === "afico_refresh")?.value;
+  await loginAs(page, "gerente");
+  await expect(page.getByText("Saldo por cobrar")).toBeVisible();
+  const before = await refreshValue();
+  expect(before).toBeTruthy();
+  await context.clearCookies({ name: "afico_access" }); // el navegador la borra al vencer
   await page.goto("/admin/prestamos");
   await expect(page.getByRole("region", { name: "Préstamos" })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("refreshToken"))).not.toBe(before);
+  expect(await refreshValue()).not.toBe(before);
+
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect.poll(async () => (await context.cookies()).filter((c) => c.name.startsWith("afico_")).length).toBe(0);
+  expect(await refreshValue()).toBeUndefined();
+});
+
+test("sin red la sesión se cierra en pantalla y se termina al volver la conexión", async ({ page, context }) => {
+  await loginAs(page, "operador");
+  await expect(page.getByText("Saldo por cobrar")).toBeVisible();
+  await page.route("**/api/v1/auth/logout", (route) => route.abort());
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect((await context.cookies()).some((cookie) => cookie.name === "afico_access")).toBe(true);
+
+  await page.unroute("**/api/v1/auth/logout");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await context.cookies()).some((cookie) => cookie.name === "afico_access")).toBe(false);
 });
 
 test("una cuenta nueva debe cambiar su contraseña antes de entrar", async ({ page, browser }) => {

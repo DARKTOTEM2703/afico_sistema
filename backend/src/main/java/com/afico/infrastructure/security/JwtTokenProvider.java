@@ -86,19 +86,6 @@ public class JwtTokenProvider {
     }
 
     /**
-     * Extract roles from JWT token
-     */
-    public String getRolesFromToken(String token) {
-        Claims claims = Jwts.parser()
-                .verifyWith(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-
-        return claims.get("roles", String.class);
-    }
-
-    /**
      * Validate JWT token
      */
     public boolean validateToken(String token) {

@@ -1,13 +1,13 @@
-/** Sesión del navegador: guarda los tokens, los renueva una sola vez a la vez y avisa a la interfaz de los cambios. */
-import { envConfig } from "@/lib/config/env.config";
-import { ROLE_COOKIE } from "@/lib/roles";
-import type { AuthResponse, SessionUser, UserRole } from "@/lib/types/auth.types";
+/**
+ * Sesión vista desde el navegador. Los tokens viven en cookies httpOnly que solo maneja el servidor web; aquí queda
+ * quién es la persona, para pintar la interfaz, y la coordinación entre pestañas.
+ */
+import type { SessionUser } from "@/lib/types/auth.types";
 
-const TOKEN = "token";
-const REFRESH = "refreshToken";
+export const API_PATH = "/api/v1";
 const USER = "user";
-const COOKIE_DAYS = 7;
-const EXPIRY_MARGIN_MS = 30_000;
+const OPENED_AT = "sessionOpenedAt";
+const LOGOUT_PENDING = "logoutPending";
 
 export class SessionExpiredError extends Error {
   constructor() {
@@ -18,22 +18,6 @@ export class SessionExpiredError extends Error {
 
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
-
-/** El middleware solo necesita el rol para decidir la navegación; el token nunca viaja al servidor web. */
-function writeRoleCookie(role: UserRole | null) {
-  const secure = window.location.protocol === "https:" ? "; Secure" : "";
-  const maxAge = role ? COOKIE_DAYS * 86_400 : 0;
-  document.cookie = `${ROLE_COOKIE}=${role ?? ""}; path=/; max-age=${maxAge}; SameSite=Lax${secure}`;
-}
-
-export function isExpired(token: string, now = Date.now()): boolean {
-  try {
-    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(payload)).exp * 1000 - EXPIRY_MARGIN_MS <= now;
-  } catch {
-    return true;
-  }
-}
 
 export const session = {
   subscribe(listener: () => void) {
@@ -47,63 +31,71 @@ export const session = {
 
   /** Texto crudo para que useSyncExternalStore compare por valor. */
   userSnapshot: () => localStorage.getItem(USER),
-  refreshToken: () => localStorage.getItem(REFRESH),
 
-  save(auth: AuthResponse) {
-    const user: SessionUser = auth.user;
-    localStorage.setItem(TOKEN, auth.token);
-    localStorage.setItem(REFRESH, auth.refreshToken);
+  save(user: SessionUser) {
     localStorage.setItem(USER, JSON.stringify(user));
-    writeRoleCookie(user.role);
+    localStorage.setItem(OPENED_AT, String(Date.now()));
+    localStorage.removeItem(LOGOUT_PENDING);
     notify();
   },
 
   clear() {
-    [TOKEN, REFRESH, USER].forEach((key) => localStorage.removeItem(key));
-    writeRoleCookie(null);
+    localStorage.removeItem(USER);
+    notify();
+  },
+
+  /** La API avisó que la contraseña es temporal: la interfaz lleva a cambiarla. */
+  requirePasswordChange() {
+    const user = localStorage.getItem(USER);
+    if (!user) return;
+    localStorage.setItem(USER, JSON.stringify({ ...JSON.parse(user), requiresPasswordChange: true }));
     notify();
   },
 };
 
-let renewal: Promise<string> | null = null;
+/** Abrir, renovar y cerrar sesión cambian las mismas cookies: nunca dos a la vez, ni en pestañas distintas. */
+export function withSessionLock<T>(task: () => Promise<T>): Promise<T> {
+  return navigator.locks ? (navigator.locks.request("afico-session", task) as Promise<T>) : task();
+}
 
-/** Devuelve un token vigente. `rejected` es el token que la API acaba de rechazar. */
-export async function validToken(rejected?: string): Promise<string | null> {
-  const token = localStorage.getItem(TOKEN);
-  if (!token) return null;
-  if (token !== rejected && !isExpired(token)) return token;
-  renewal ??= withTabLock(() => renew(token)).finally(() => {
+let renewal: Promise<void> | null = null;
+
+/** Renueva la sesión tras un 401. `since` es cuándo salió la petición rechazada. */
+export function renewSession(since: number): Promise<void> {
+  renewal ??= withSessionLock(() => renew(since)).finally(() => {
     renewal = null;
   });
   return renewal;
 }
 
-/** El refresh token es de un solo uso: dos pestañas no deben gastarlo a la vez. */
-function withTabLock<T>(task: () => Promise<T>): Promise<T> {
-  return navigator.locks ? (navigator.locks.request("afico-session", task) as Promise<T>) : task();
-}
-
-async function renew(stale: string): Promise<string> {
-  const current = localStorage.getItem(TOKEN);
-  if (current && current !== stale && !isExpired(current)) return current; // otra pestaña ya la renovó
-
-  const refreshToken = localStorage.getItem(REFRESH);
-  if (refreshToken) {
-    const response = await fetch(`${envConfig.apiUrl}/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
-    if (response.ok) {
-      const auth: AuthResponse = await response.json();
-      session.save(auth);
-      return auth.token;
-    }
-    // Un 5xx o un 429 es pasajero: no se cierra la sesión por una falla del servidor
-    if (response.status >= 500 || response.status === 429) {
-      throw new Error("El servidor no respondió. Inténtalo de nuevo en un momento.");
-    }
+async function renew(since: number): Promise<void> {
+  if (Number(localStorage.getItem(OPENED_AT)) > since) return; // ya la renovó otra petición u otra pestaña
+  const response = await fetch(`${API_PATH}/auth/refresh`, { method: "POST" });
+  if (response.ok) {
+    session.save((await response.json()).user);
+    return;
+  }
+  // Un 5xx o un 429 es pasajero: no se cierra la sesión por una falla del servidor
+  if (response.status >= 500 || response.status === 429) {
+    throw new Error("El servidor no respondió. Inténtalo de nuevo en un momento.");
   }
   session.clear();
   throw new SessionExpiredError();
+}
+
+/** Cierra la sesión en pantalla de inmediato. Sin red las cookies no se pueden borrar: queda anotado para después. */
+export function endSession(): Promise<void> {
+  localStorage.setItem(LOGOUT_PENDING, "1");
+  session.clear();
+  return finishPendingLogout();
+}
+
+/** Completa un cierre de sesión que se quedó sin red. */
+export function finishPendingLogout(): Promise<void> {
+  if (!localStorage.getItem(LOGOUT_PENDING)) return Promise.resolve();
+  return withSessionLock(async () => {
+    if (!localStorage.getItem(LOGOUT_PENDING)) return; // entretanto alguien inició sesión
+    const response = await fetch(`${API_PATH}/auth/logout`, { method: "POST" }).catch(() => null);
+    if (response?.ok) localStorage.removeItem(LOGOUT_PENDING);
+  });
 }

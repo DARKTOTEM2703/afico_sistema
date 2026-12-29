@@ -2,11 +2,13 @@ package com.afico.infrastructure.application.service;
 
 import com.afico.application.port.out.PortfolioNarratorPort;
 import com.afico.application.port.out.PortfolioNarratorPort.Narrative;
+import com.afico.application.port.out.SummaryStorePort;
 import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.ConflictException;
 import com.afico.domain.exception.ServiceUnavailableException;
 import com.afico.infrastructure.application.service.DashboardService.Dashboard;
 import com.afico.infrastructure.application.service.DashboardService.DayTotal;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -16,6 +18,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +36,9 @@ class PortfolioSummaryServiceTest {
 
     private final PortfolioNarratorPort narrator = mock(PortfolioNarratorPort.class);
     private final DashboardService dashboard = mock(DashboardService.class);
+    private final SummaryStorePort store = new MemoryStore();
     private final PortfolioSummaryService service = new PortfolioSummaryService(narrator, dashboard,
+            store, new ObjectMapper().findAndRegisterModules(),
             Clock.fixed(TODAY.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC), 2);
 
     @BeforeEach
@@ -92,7 +97,7 @@ class PortfolioSummaryServiceTest {
 
     @Test
     void siLaCarteraNoCambioReutilizaElResumen() {
-        assertThat(service.summarize()).isSameAs(service.summarize());
+        assertThat(service.summarize()).isEqualTo(service.summarize());
         verify(narrator, times(1)).describe(anyString());
     }
 
@@ -134,5 +139,50 @@ class PortfolioSummaryServiceTest {
         return new Dashboard(new BigDecimal("20000"), activeLoans, balance, new BigDecimal("8000"),
                 new BigDecimal("35.50"), 3, new BigDecimal("5000"), new BigDecimal("40.50"), 1,
                 new BigDecimal("1000"), 2, 4, new BigDecimal("100"), days);
+    }
+
+    @Test
+    void siElModeloFallaLiberaElTurno() {
+        when(narrator.describe(anyString())).thenThrow(new ServiceUnavailableException("caído", null))
+                .thenReturn(narrative("La cartera va bien"));
+
+        assertThatThrownBy(service::summarize).isInstanceOf(ServiceUnavailableException.class);
+        assertThat(service.summarize().headline()).isEqualTo("La cartera va bien");
+    }
+
+    /** Misma semántica que la tabla; el SQL real se prueba en SharedLimitsTest. */
+    private static class MemoryStore implements SummaryStorePort {
+        private boolean busy;
+        private int used;
+        private String figures;
+        private String summary;
+
+        @Override
+        public synchronized boolean tryStart() {
+            boolean free = !busy;
+            busy = true;
+            return free;
+        }
+
+        @Override
+        public synchronized void finish() {
+            busy = false;
+        }
+
+        @Override
+        public boolean consumeQuota(LocalDate day, int dailyLimit) {
+            return used++ < dailyLimit;
+        }
+
+        @Override
+        public Optional<String> findFor(String wanted) {
+            return wanted.equals(figures) ? Optional.of(summary) : Optional.empty();
+        }
+
+        @Override
+        public void save(String newFigures, String newSummary) {
+            figures = newFigures;
+            summary = newSummary;
+        }
     }
 }

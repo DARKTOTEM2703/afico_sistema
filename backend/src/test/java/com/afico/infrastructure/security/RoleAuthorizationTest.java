@@ -1,7 +1,9 @@
 package com.afico.infrastructure.security;
 
 import com.afico.infrastructure.adapter.in.web.UserController;
+import com.afico.domain.model.User;
 import com.afico.domain.service.UserService;
+import com.afico.infrastructure.adapter.out.persistence.repository.UserJpaRepository;
 import com.afico.infrastructure.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,7 +15,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Verifica que los roles del JWT se traducen a ROLE_* y que la política de rutas se aplica. */
+/** Verifica que el rol guardado de la persona se traduce a ROLE_* y que la política de rutas se aplica. */
 @WebMvcTest(controllers = UserController.class, properties = {
         "spring.web.cors.allowed-origins=http://localhost:3002"})
 @org.springframework.test.context.ContextConfiguration(classes = {UserController.class, SecurityConfig.class,
@@ -27,11 +29,14 @@ class RoleAuthorizationTest {
     @Autowired MockMvc mvc;
     @MockBean JwtTokenProvider tokenProvider;
     @MockBean UserService userService;
+    @MockBean UserJpaRepository users;
+    @MockBean RequestCounter requestCounter;
 
-    private void tokenWithRoles(String roles) {
+    private void tokenWithRoles(String role) {
         when(tokenProvider.validateToken("t")).thenReturn(true);
         when(tokenProvider.getUsernameFromToken("t")).thenReturn("u@test.mx");
-        when(tokenProvider.getRolesFromToken("t")).thenReturn(roles);
+        when(users.findByEmail("u@test.mx")).thenReturn(java.util.Optional.of(
+                new User("u@test.mx", "", "Persona", User.UserRole.valueOf(role))));
     }
 
     @Test

@@ -1,9 +1,9 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { authService } from "@/lib/services/auth.service";
-import { session } from "@/lib/session";
+import { finishPendingLogout, session } from "@/lib/session";
 import type { SessionUser } from "@/lib/types/auth.types";
 
 interface AuthContextType {
@@ -30,6 +30,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     session.userSnapshot,
     () => undefined
   );
+
+  useEffect(() => {
+    void finishPendingLogout();
+    window.addEventListener("online", finishPendingLogout);
+    return () => window.removeEventListener("online", finishPendingLogout);
+  }, []);
 
   const logout = useCallback(async () => {
     await authService.logout();

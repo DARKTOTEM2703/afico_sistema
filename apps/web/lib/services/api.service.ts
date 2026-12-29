@@ -1,6 +1,5 @@
-/** Único cliente HTTP de la app: token vigente, un reintento tras renovar la sesión y errores legibles. */
-import { envConfig } from "@/lib/config/env.config";
-import { SessionExpiredError, validToken } from "@/lib/session";
+/** Único cliente HTTP de la app: un reintento tras renovar la sesión y errores legibles. La sesión viaja en cookies. */
+import { API_PATH, SessionExpiredError, renewSession, session } from "@/lib/session";
 import type { Page } from "@/lib/types/api.types";
 
 /** Cloud Run escala a cero: el primer arranque puede tardar. */
@@ -24,6 +23,9 @@ const DEFAULT_MESSAGES: Record<number, string> = {
   429: "Demasiados intentos. Espera un momento.",
 };
 
+/** Aquí un 401 significa credenciales incorrectas, no una sesión por renovar. */
+const LOGIN = "/auth/login";
+
 type Params = Record<string, string | number | boolean | null | undefined>;
 
 export function queryString(params: Params = {}): string {
@@ -33,29 +35,29 @@ export function queryString(params: Params = {}): string {
 
 async function toApiError(response: Response): Promise<ApiError> {
   const body = await response.json().catch(() => ({}));
+  if (body.code === "PASSWORD_CHANGE_REQUIRED") session.requirePasswordChange();
   const message =
     body.message || body.error || DEFAULT_MESSAGES[response.status] || "El servidor no pudo completar la operación.";
   return new ApiError(response.status, message, body.fields);
 }
 
-async function send(method: string, path: string, body: unknown, token: string | null, timeoutMs: number): Promise<Response> {
-  const headers: Record<string, string> = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return fetch(`${envConfig.apiUrl}${path}`, {
+function send(method: string, path: string, body: unknown, credentials: RequestCredentials, timeoutMs: number): Promise<Response> {
+  return fetch(`${API_PATH}${path}`, {
     method,
-    headers,
+    credentials,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
   });
 }
 
-async function request(method: string, path: string, body?: unknown, anonymous = false, timeoutMs = TIMEOUT_MS): Promise<Response> {
+async function request(method: string, path: string, body?: unknown, credentials: RequestCredentials = "same-origin", timeoutMs = TIMEOUT_MS): Promise<Response> {
   try {
-    const token = anonymous ? null : await validToken();
-    let response = await send(method, path, body, token, timeoutMs);
-    if (response.status === 401 && token) {
-      response = await send(method, path, body, await validToken(token), timeoutMs);
+    const startedAt = Date.now();
+    let response = await send(method, path, body, credentials, timeoutMs);
+    if (response.status === 401 && credentials !== "omit" && path !== LOGIN && session.userSnapshot()) {
+      await renewSession(startedAt);
+      response = await send(method, path, body, credentials, timeoutMs);
     }
     if (!response.ok) throw await toApiError(response);
     return response;
@@ -72,7 +74,7 @@ async function json<T>(response: Response): Promise<T> {
 
 export const apiService = {
   get: async <T>(path: string, params?: Params) => json<T>(await request("GET", path + queryString(params))),
-  post: async <T>(path: string, body?: unknown, timeoutMs?: number) => json<T>(await request("POST", path, body, false, timeoutMs)),
+  post: async <T>(path: string, body?: unknown, timeoutMs?: number) => json<T>(await request("POST", path, body, undefined, timeoutMs)),
   put: async <T>(path: string, body?: unknown) => json<T>(await request("PUT", path, body)),
   delete: async <T = void>(path: string) => json<T>(await request("DELETE", path)),
 
@@ -83,10 +85,10 @@ export const apiService = {
     return { items, total: Number(response.headers.get("X-Total-Count") ?? items.length) };
   },
 
-  /** Rutas públicas (inicio de sesión, portal del cliente): nunca envían el token del personal. */
+  /** Portal del cliente y activación de cuenta: nunca envían la sesión del personal. */
   public: {
-    get: async <T>(path: string) => json<T>(await request("GET", path, undefined, true)),
-    post: async <T>(path: string, body?: unknown) => json<T>(await request("POST", path, body, true)),
+    get: async <T>(path: string) => json<T>(await request("GET", path, undefined, "omit")),
+    post: async <T>(path: string, body?: unknown) => json<T>(await request("POST", path, body, "omit")),
   },
 };
 

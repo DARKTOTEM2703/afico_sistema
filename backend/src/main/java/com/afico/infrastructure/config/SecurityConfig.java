@@ -115,8 +115,8 @@ public class SecurityConfig {
             )
             // Add JWT filter FIRST to authenticate the user
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-            // Add rate limiting filter after JWT filter
-            .addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class);
+            // El límite de peticiones va antes: abrir la sesión consulta la base
+            .addFilterBefore(rateLimitingFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

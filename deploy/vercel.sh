@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Despliega la app unificada (apps/web) en Vercel como proyecto afico-web.
-# Requisitos: `vercel login` hecho y backend ya desplegado.
+# Requisitos: `vercel login` hecho y backend ya desplegado con deploy/cloudrun.sh.
+# WEB_PROXY_KEY (la llave con la que la web informa a la API la IP real) se lee de Secret Manager o se pide por teclado.
 # Uso: API_URL=https://<servicio>.run.app/afico-core bash deploy/vercel.sh
 set -euo pipefail
 
@@ -19,6 +20,11 @@ set_env() {
   printf '%s' "$2" | vercel env add "$1" production --cwd "$DIR" >/dev/null
 }
 
+WEB_PROXY_KEY="${WEB_PROXY_KEY:-$(gcloud secrets versions access latest --secret=afico-WEB_PROXY_KEY 2>/dev/null || true)}"
+[ -n "$WEB_PROXY_KEY" ] || { read -r -s -p "WEB_PROXY_KEY (la misma del backend): " WEB_PROXY_KEY; echo; }
+[ -n "$WEB_PROXY_KEY" ] || { echo "WEB_PROXY_KEY es obligatoria"; exit 1; }
+
 vercel link --yes --project afico-web --cwd "$DIR"
-set_env NEXT_PUBLIC_API_URL "$API_URL/api/v1"
+set_env API_URL "$API_URL"
+set_env WEB_PROXY_KEY "$WEB_PROXY_KEY"
 vercel deploy --prod --yes --cwd "$DIR"

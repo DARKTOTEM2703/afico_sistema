@@ -8,11 +8,3 @@ export interface SessionUser {
   role: UserRole;
   requiresPasswordChange: boolean;
 }
-
-export interface AuthResponse {
-  success: boolean;
-  message: string;
-  token: string;
-  refreshToken: string;
-  user: SessionUser;
-}

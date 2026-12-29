@@ -14,7 +14,7 @@ Requiere Java 17 o superior, Maven, Node 22 y Docker.
 
 1. `cp .env.example .env` y `cp .env.example backend/.env`; rellena valores propios. `docker compose up -d postgres minio` levanta la base y el almacenamiento.
 2. API: `cd backend && set -a; source .env; set +a; SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run`
-3. Web: crea `apps/web/.env.local` con `NEXT_PUBLIC_API_URL` y luego `cd apps/web && npm ci && npm run dev`.
+3. Web: si la API no está en `http://localhost:8888/afico-core`, define `API_URL` en `apps/web/.env.local`. Luego `cd apps/web && npm ci && npm run dev`.
 
 ### Cuentas de prueba
 Con el perfil `dev` y `DEV_ACCOUNTS_PASSWORD` definida se crean `admin`, `gerente`, `operador`, `cobrador1` y `cobrador2`

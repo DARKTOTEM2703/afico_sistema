@@ -62,6 +62,9 @@ ask_secret ANTHROPIC_API_KEY "Enter = sin resumen con IA"
 # La llave de sesiones se crea una sola vez: cambiarla en cada despliegue cerraria todas las sesiones
 has_secret JWT_SECRET || put_secret afico-JWT_SECRET "$(openssl rand -base64 72 | tr -d '\n')"
 use_secret JWT_SECRET
+# Llave con la que la web demuestra ser ella al informar la IP real; deploy/vercel.sh lee la misma
+has_secret WEB_PROXY_KEY || put_secret afico-WEB_PROXY_KEY "$(openssl rand -hex 32)"
+use_secret WEB_PROXY_KEY
 
 # La cuenta de ejecucion de Cloud Run debe leer los secretos
 PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"

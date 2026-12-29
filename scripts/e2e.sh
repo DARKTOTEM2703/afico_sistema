@@ -40,7 +40,7 @@ docker run -d --rm --name "$DB_NAME" -e POSTGRES_PASSWORD -e POSTGRES_USER=afico
 DB_PORT="$(docker port "$DB_NAME" 5432/tcp | cut -d: -f2)"
 (cd "$ROOT/backend" && mvn -B -q -DskipTests package) &
 BUILD_API=$!
-(cd "$ROOT/apps/web" && NEXT_PUBLIC_API_URL="$API_URL/api/v1" npm run build >"$WORK/build.log" 2>&1) \
+(cd "$ROOT/apps/web" && npm run build >"$WORK/build.log" 2>&1) \
   || { tail -40 "$WORK/build.log"; exit 1; }
 wait "$BUILD_API"
 for _ in $(seq 30); do docker exec "$DB_NAME" pg_isready -q -h 127.0.0.1 -U afico && break; sleep 1; done
@@ -53,7 +53,7 @@ JAR="$(ls "$ROOT"/backend/target/afico-core-banking-*.jar)"
   CORS_ALLOWED_ORIGINS="$WEB_URL" APP_FRONTEND_URL="$WEB_URL" DEV_ACCOUNTS_PASSWORD="$DEV_ACCOUNTS_PASSWORD" \
   java -Xmx512m -jar "$JAR" >"$WORK/api.log" 2>&1) &
 API_PID=$!
-(cd "$ROOT/apps/web" && exec node node_modules/next/dist/bin/next start -p "$WEB_PORT" >"$WORK/web.log" 2>&1) &
+(cd "$ROOT/apps/web" && API_URL="$API_URL" exec node node_modules/next/dist/bin/next start -p "$WEB_PORT" >"$WORK/web.log" 2>&1) &
 WEB_PID=$!
 wait_for "La API" "$API_URL/actuator/health" "$API_PID" "$WORK/api.log"
 wait_for "La web" "$WEB_URL/login" "$WEB_PID" "$WORK/web.log"

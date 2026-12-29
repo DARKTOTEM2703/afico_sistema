@@ -1,85 +1,107 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiService, ApiError } from "@/lib/services/api.service";
 import { authService } from "@/lib/services/auth.service";
-import { session } from "@/lib/session";
-import { auth, bearer, jwt, mockApi, reply } from "./helpers";
+import { finishPendingLogout, session } from "@/lib/session";
+import { mockApi, person, reply } from "./helpers";
+
+const pause = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** API cuya sesión está vencida hasta que alguien la renueva. */
+function expiredUntilRenewed() {
+  let open = false;
+  const seen = { renewals: 0 };
+  mockApi(async (path) => {
+    if (path !== "/auth/refresh") return open ? reply(200, path) : reply(401);
+    seen.renewals++;
+    await pause();
+    open = true;
+    return reply(200, { user: person() });
+  });
+  return seen;
+}
 
 describe("sesión", () => {
-  beforeEach(() => session.clear());
-
-  it("usa el token guardado mientras sigue vigente", async () => {
-    const token = jwt(600);
-    session.save(auth(token, "r1"));
-    const api = mockApi((_, init) => reply(200, { sent: bearer(init) }));
-    expect(await apiService.get("/loans")).toEqual({ sent: `Bearer ${token}` });
-    expect(api).toHaveBeenCalledTimes(1);
+  beforeEach(async () => {
+    session.save(person());
+    await pause(2); // las peticiones salen después de abrir la sesión
   });
 
-  it("renueva una sola vez aunque haya varias peticiones a la vez con el token vencido", async () => {
-    session.save(auth(jwt(-10), "r1"));
-    const fresh = jwt(600, "nuevo");
-    let renewals = 0;
-    mockApi(async (path, init) => {
-      if (path !== "/auth/refresh") return reply(200, { sent: bearer(init) });
-      renewals++;
-      expect(JSON.parse(String(init.body))).toEqual({ refreshToken: "r1" });
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      return reply(200, auth(fresh, "r2"));
-    });
-    const results = await Promise.all([apiService.get("/a"), apiService.get("/b"), apiService.get("/c")]);
-    expect(renewals).toBe(1);
-    expect(results).toEqual(Array(3).fill({ sent: `Bearer ${fresh}` }));
-    expect(session.refreshToken()).toBe("r2");
+  it("renueva una sola vez aunque varias peticiones reciban 401 a la vez", async () => {
+    const seen = expiredUntilRenewed();
+    expect(await Promise.all([apiService.get("/a"), apiService.get("/b"), apiService.get("/c")])).toEqual(["/a", "/b", "/c"]);
+    expect(seen.renewals).toBe(1);
   });
 
-  it("renueva y reintenta si la API rechaza un token que parecía vigente (reloj del teléfono desajustado)", async () => {
-    const rejected = jwt(600, "viejo");
-    const fresh = jwt(600, "nuevo");
-    session.save(auth(rejected, "r1"));
-    mockApi((path, init) => {
-      if (path === "/auth/refresh") return reply(200, auth(fresh, "r2"));
-      return bearer(init) === `Bearer ${fresh}` ? reply(200, "ok") : reply(401);
-    });
-    expect(await apiService.get("/loans")).toBe("ok");
+  it("no gasta otra renovación si la sesión ya se renovó mientras la petición viajaba", async () => {
+    const seen = expiredUntilRenewed();
+    const api = globalThis.fetch;
+    let slow = true;
+    globalThis.fetch = async (url, init) => {
+      const response = await api(url, init);
+      if (slow && String(url).endsWith("/lenta")) {
+        slow = false;
+        await pause(30);
+      }
+      return response;
+    };
+    expect(await Promise.all([apiService.get("/lenta"), apiService.get("/rapida")])).toEqual(["/lenta", "/rapida"]);
+    expect(seen.renewals).toBe(1);
+    globalThis.fetch = api;
   });
 
   it("cierra la sesión solo cuando el servidor rechaza la renovación", async () => {
-    session.save(auth(jwt(-10), "r1"));
     mockApi(() => reply(401));
     await expect(apiService.get("/loans")).rejects.toMatchObject({ status: 401 });
     expect(session.userSnapshot()).toBeNull();
-    expect(document.cookie).not.toContain("COBRADOR");
   });
 
   it.each([
     ["una caída del servidor", () => reply(503)],
     ["la falta de red", () => Promise.reject(new TypeError("Failed to fetch"))],
-  ])("conserva la sesión ante %s", async (_, answer) => {
-    session.save(auth(jwt(-10), "r1"));
-    mockApi(answer);
+  ])("conserva la sesión ante %s al renovar", async (_, answer) => {
+    mockApi((path) => (path === "/auth/refresh" ? answer() : reply(401)));
     await expect(apiService.get("/loans")).rejects.toMatchObject({ status: 0 });
     expect(session.userSnapshot()).not.toBeNull();
   });
 
-  it("no guarda el token en la cookie", () => {
-    const token = jwt(600);
-    session.save(auth(token, "r1"));
-    expect(document.cookie).toContain("afico_role=COBRADOR");
-    expect(document.cookie).not.toContain(token);
-  });
-
-  it("cerrar sesión limpia el navegador aunque no haya red", async () => {
-    session.save(auth(jwt(600), "r1"));
+  it("si se cierra sin red, la termina al volver la conexión", async () => {
     mockApi(() => Promise.reject(new TypeError("Failed to fetch")));
     await authService.logout();
     expect(session.userSnapshot()).toBeNull();
-    expect(session.refreshToken()).toBeNull();
+
+    const api = mockApi(() => reply(204));
+    await finishPendingLogout();
+    await finishPendingLogout();
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  it("un cierre pendiente no termina la sesión de quien entró después", async () => {
+    mockApi(() => Promise.reject(new TypeError("Failed to fetch")));
+    await authService.logout();
+    const api = mockApi(() => reply(200, { user: person() }));
+    await authService.login("a@b.mx", "secreta-123");
+    await finishPendingLogout();
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(session.userSnapshot()).not.toBeNull();
+  });
+
+  it("credenciales incorrectas no intentan renovar la sesión", async () => {
+    const api = mockApi(() => reply(401, { message: "Credenciales inválidas" }));
+    await expect(authService.login("a@b.mx", "mala")).rejects.toMatchObject({ status: 401, message: "Credenciales inválidas" });
+    expect(api).toHaveBeenCalledTimes(1);
   });
 
   it("un cliente no entra a la zona del personal", async () => {
-    mockApi(() => reply(200, auth(jwt(600), "r1", "CLIENT")));
+    session.clear();
+    mockApi(() => reply(200, { user: person("CLIENT") }));
     await expect(authService.login("a@b.mx", "secreta-123")).rejects.toThrow(/enlace personal/);
     expect(session.userSnapshot()).toBeNull();
+  });
+
+  it("si la API exige cambiar la contraseña, la interfaz se entera", async () => {
+    mockApi(() => reply(403, { code: "PASSWORD_CHANGE_REQUIRED", message: "Debe cambiar su contraseña" }));
+    await expect(apiService.get("/loans")).rejects.toMatchObject({ status: 403 });
+    expect(JSON.parse(session.userSnapshot()!).requiresPasswordChange).toBe(true);
   });
 });
 
@@ -97,10 +119,10 @@ describe("cliente de la API", () => {
     expect(String(api.mock.calls[0][0])).toMatch(/\/loans\?page=0$/);
   });
 
-  it("las rutas públicas no envían el token del personal", async () => {
-    session.save(auth(jwt(600), "r1"));
+  it("las rutas públicas no envían la sesión del personal", async () => {
+    session.save(person());
     const api = mockApi(() => reply(200, {}));
     await apiService.public.get("/clients/magic-link/abc");
-    expect(bearer(api.mock.calls[0][1]!)).toBeUndefined();
+    expect(api.mock.calls[0][1]!.credentials).toBe("omit");
   });
 });

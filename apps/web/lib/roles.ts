@@ -2,7 +2,6 @@ import type { UserRole } from "@/lib/types/auth.types";
 
 export const OFFICE_ROLES: readonly UserRole[] = ["ADMIN", "GERENTE", "OPERADOR"];
 export const STAFF_ROLES: readonly UserRole[] = [...OFFICE_ROLES, "COBRADOR"];
-export const ROLE_COOKIE = "afico_role";
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   ADMIN: "Administrador",

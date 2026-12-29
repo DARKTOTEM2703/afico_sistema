@@ -4,104 +4,74 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * Rate Limiting Filter
- * Prevents DOS attacks by limiting requests per IP
- * Simple in-memory implementation - use Redis for production clusters
- */
+/** Límite de peticiones por IP y minuto, compartido entre instancias. */
+@Slf4j
 @Component
 public class RateLimitingFilter extends OncePerRequestFilter {
 
-    // Configuration
+    private static final long MINUTE_MS = 60_000;
+
     private final int maxRequestsPerMinute;
     private final ClientIpResolver clientIp;
-    private static final long WINDOW_SIZE_MS = 60000; // 1 minute
+    private final RequestCounter counter;
 
-    // In-memory storage: IP -> RequestCounter
-    private final Map<String, RequestCounter> requestCounts = new ConcurrentHashMap<>();
+    /** IP ya rechazada → minuto del rechazo: quien insiste no genera una escritura en la base por cada intento. */
+    private final Map<String, Long> blocked = new ConcurrentHashMap<>();
 
-    public RateLimitingFilter(
-            @org.springframework.beans.factory.annotation.Value("${app.security.rate-limit.requests-per-minute:300}") int maxRequestsPerMinute,
-            ClientIpResolver clientIp) {
+    public RateLimitingFilter(@Value("${app.security.rate-limit.requests-per-minute:300}") int maxRequestsPerMinute,
+                              ClientIpResolver clientIp, RequestCounter counter) {
         this.maxRequestsPerMinute = maxRequestsPerMinute;
         this.clientIp = clientIp;
+        this.counter = counter;
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
-        
-        String ip = clientIp.resolve(request);
-        
-        // Skip rate limiting for health checks
-        if (request.getRequestURI().contains("/actuator") || 
-            request.getRequestURI().contains("/health")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        RequestCounter counter = requestCounts.computeIfAbsent(
-            ip,
-            k -> new RequestCounter()
-        );
-
-        if (!counter.allowRequest(maxRequestsPerMinute)) {
-            response.setStatus(429); // Too Many Requests
-            response.setContentType("application/json");
-            response.getWriter().write(
-                "{\"error\": \"Too many requests\", " +
-                "\"message\": \"Rate limit exceeded. Please try again later.\", " +
-                "\"retryAfter\": 60}"
-            );
-            return;
-        }
-
-        filterChain.doFilter(request, response);
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().substring(request.getContextPath().length()).startsWith("/actuator/");
     }
 
-    /**
-     * Request counter with sliding window
-     */
-    private static class RequestCounter {
-        private final AtomicInteger count = new AtomicInteger(0);
-        private volatile long windowStart = System.currentTimeMillis();
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        if (allows(clientIp.resolve(request))) {
+            chain.doFilter(request, response);
+            return;
+        }
+        response.setStatus(429);
+        response.setHeader("Retry-After", "60");
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write("{\"message\": \"Demasiadas solicitudes. Espere un minuto e intente de nuevo.\"}");
+    }
 
-        public synchronized boolean allowRequest(int max) {
-            long now = System.currentTimeMillis();
-            
-            // Reset counter if window expired
-            if (now - windowStart > WINDOW_SIZE_MS) {
-                count.set(0);
-                windowStart = now;
+    private boolean allows(String ip) {
+        long minute = System.currentTimeMillis() / MINUTE_MS;
+        if (blocked.getOrDefault(ip, -1L) == minute) {
+            return false;
+        }
+        try {
+            if (counter.increment(ip) <= maxRequestsPerMinute) {
+                return true;
             }
-
-            // Check if limit exceeded
-            if (count.get() >= max) {
-                return false;
-            }
-
-            count.incrementAndGet();
+        } catch (DataAccessException e) {
+            // El límite es una protección adicional: si no se puede contar, no debe tirar el servicio
+            log.error("No se pudo contar la petición: {}", e.getMessage());
             return true;
         }
-    }
-
-    /**
-     * Cleanup old entries periodically
-     */
-    @org.springframework.scheduling.annotation.Scheduled(fixedRate = WINDOW_SIZE_MS)
-    public void cleanup() {
-        long now = System.currentTimeMillis();
-        requestCounts.entrySet().removeIf(entry -> 
-            now - entry.getValue().windowStart > WINDOW_SIZE_MS * 2
-        );
+        blocked.values().removeIf(blockedAt -> blockedAt < minute);
+        blocked.put(ip, minute);
+        return false;
     }
 }

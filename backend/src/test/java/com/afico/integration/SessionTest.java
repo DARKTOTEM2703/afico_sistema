@@ -6,6 +6,7 @@ import com.afico.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -97,6 +98,36 @@ class SessionTest extends IntegrationTest {
         assertThat(stored.getRequiresPasswordChange()).isTrue();
         assertThat(call(HttpMethod.POST, "/api/v1/users", admin.token(), Map.of("email", "b" + email, "password", PASSWORD.substring(0, 5),
                 "fullName", "Otra", "role", "GERENTE")).status()).isEqualTo(400);
+    }
+
+    @Test
+    void conContrasenaTemporalLaApiSoloPermiteCambiarla() {
+        var session = login(UserRole.OPERADOR);
+        User user = users.findByEmail(session.user().getEmail()).orElseThrow();
+        user.setRequiresPasswordChange(true); // p. ej. un administrador la restableció con la sesión ya abierta
+        users.save(user);
+
+        for (String path : List.of("/api/v1/loans", "/api/v1/clients", "/api/v1/dashboard", "/api/v1/users")) {
+            var blocked = call(HttpMethod.GET, path, session.token(), null);
+            assertThat(blocked.status()).as(path).isEqualTo(403);
+            assertThat(blocked.body().path("code").asText()).isEqualTo("PASSWORD_CHANGE_REQUIRED");
+        }
+        assertThat(call(HttpMethod.GET, "/api/v1/auth/me", session.token(), null).status()).isEqualTo(200);
+
+        String chosen = UUID.randomUUID().toString();
+        assertThat(call(HttpMethod.POST, "/api/v1/auth/change-password-authenticated", session.token(),
+                Map.of("currentPassword", PASSWORD, "newPassword", chosen)).status()).isEqualTo(200);
+        var again = call(HttpMethod.POST, "/api/v1/auth/login", null, Map.of("email", user.getEmail(), "password", chosen));
+        assertThat(call(HttpMethod.GET, "/api/v1/loans", again.body().path("token").asText(), null).status()).isEqualTo(200);
+    }
+
+    @Test
+    void cambiarElRolSurteEfectoSinEsperarAQueVenzaElToken() {
+        var admin = login(UserRole.ADMIN);
+        User user = users.findByEmail(admin.user().getEmail()).orElseThrow();
+        user.setRole(UserRole.OPERADOR);
+        users.save(user);
+        assertThat(call(HttpMethod.GET, "/api/v1/users", admin.token(), null).status()).isEqualTo(403);
     }
 
     private Response attempt(User user, String password, String fakeIp) {

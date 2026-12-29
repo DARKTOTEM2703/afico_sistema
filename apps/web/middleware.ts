@@ -1,23 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { envConfig } from "@/lib/config/env.config";
-import { ROLE_COOKIE, homeFor, rolesFor } from "@/lib/roles";
-import type { UserRole } from "@/lib/types/auth.types";
+import { homeFor, rolesFor } from "@/lib/roles";
+import { sessionRole } from "@/lib/server/session-cookies";
 
 const DEV = process.env.NODE_ENV === "development";
 
 /**
  * Política de contenido con nonce por petición: aunque alguien lograra inyectar HTML, el navegador no ejecutaría
- * sus scripts ni enviaría datos a otro servidor que no sea la API.
+ * sus scripts ni enviaría datos a otro servidor.
  */
 function contentSecurityPolicy(nonce: string): string {
-  const api = new URL(envConfig.apiUrl).origin;
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${DEV ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
-    `connect-src 'self' ${api}${DEV ? " ws:" : ""}`,
+    `connect-src 'self'${DEV ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -30,7 +28,7 @@ function redirectFor(request: NextRequest): URL | null {
   const { pathname, search } = request.nextUrl;
   const allowed = rolesFor(pathname);
   if (!allowed) return null;
-  const role = request.cookies.get(ROLE_COOKIE)?.value as UserRole | undefined;
+  const role = sessionRole(request);
   if (role && allowed.includes(role)) return null;
   const target = new URL(homeFor(role), request.url);
   if (target.pathname === "/login") target.searchParams.set("redirect", pathname + search);
@@ -50,5 +48,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|webmanifest)$).*)"],
+  matcher: ["/((?!api/|_next/static|_next/image|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|webmanifest)$).*)"],
 };
