@@ -1,0 +1,12 @@
+{{titulo}}
+
+Hola, {{nombre}}:
+
+{{intro}}
+
+{{accion}}: {{enlace}}
+
+El enlace vence en 24 horas y solo sirve una vez. No lo compartas.
+
+Si no esperabas este correo, no abras el enlace y avisa a tu administrador.
+AFICO nunca te pedirá tu contraseña por correo.

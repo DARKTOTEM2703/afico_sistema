@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{titulo}}</title>
+</head>
+<body style="margin:0; padding:0; background:#F1F5F9;">
+<div style="display:none; max-height:0; overflow:hidden;">{{intro}}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F1F5F9">
+<tr><td align="center" style="padding:32px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background:#FFFFFF; border:1px solid #E2E8F0; font-family:Arial, Helvetica, sans-serif; color:#0F172A;">
+    <tr><td bgcolor="#0B2B48" style="padding:20px 32px; border-bottom:4px solid #D99B4E;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td><img src="cid:logo" width="40" height="40" alt="" style="display:block; border:0;"></td>
+        <td style="padding-left:12px; font-size:20px; font-weight:bold; color:#FFFFFF;">AFICO</td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:32px;">
+      <h1 style="margin:0 0 16px; font-size:24px; line-height:32px; color:#0B2B48;">{{titulo}}</h1>
+      <p style="margin:0 0 8px; font-size:16px; line-height:24px;">Hola, <strong>{{nombre}}</strong>:</p>
+      <p style="margin:0 0 24px; font-size:16px; line-height:24px;">{{intro}}</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td bgcolor="#0B2B48" style="border-radius:8px;">
+          <a href="{{enlace}}" style="display:inline-block; padding:14px 28px; font-size:16px; font-weight:bold; color:#FFFFFF; text-decoration:none;">{{accion}}</a>
+        </td>
+      </tr></table>
+      <p style="margin:24px 0 0; font-size:14px; line-height:22px; color:#556274;">El enlace vence en 24 horas y solo sirve una vez. No lo compartas.</p>
+      <p style="margin:16px 0 0; font-size:14px; line-height:22px; color:#556274;">Si el botón no abre, copia esta dirección en tu navegador:<br>
+        <a href="{{enlace}}" style="color:#0B2B48; word-break:break-all;">{{enlace}}</a></p>
+    </td></tr>
+    <tr><td style="padding:20px 32px; border-top:1px solid #E2E8F0; font-size:13px; line-height:20px; color:#556274;">
+      Si no esperabas este correo, no abras el enlace y avisa a tu administrador. AFICO nunca te pedirá tu contraseña por correo.
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

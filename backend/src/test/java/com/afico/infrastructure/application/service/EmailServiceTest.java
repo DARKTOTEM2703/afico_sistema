@@ -33,9 +33,11 @@ class EmailServiceTest {
             context.withPropertyValues("spring.mail.host=127.0.0.1", "spring.mail.port=" + server.getLocalPort(),
                     "app.email.from=soporte@prueba.local").run(app -> {
                 assertThat(app.getBean(EmailService.class)
-                        .sendPasswordResetEmail("persona@prueba.local", "Persona", "enlace-de-prueba")).isTrue();
+                        .sendPasswordResetEmail("persona@prueba.local", "<b>Persona</b> $1", "enlace-de-prueba")).isTrue();
                 assertThat(received.get(10, TimeUnit.SECONDS))
-                        .contains("RCPT TO:<persona@prueba.local>", "enlace-de-prueba");
+                        .contains("RCPT TO:<persona@prueba.local>", "From: AFICO <", "enlace-de-prueba",
+                                "text/plain", "&lt;b&gt;Persona&lt;/b&gt; $1", "Content-ID: <logo>")
+                        .doesNotContain("{{");
             });
         }
     }
