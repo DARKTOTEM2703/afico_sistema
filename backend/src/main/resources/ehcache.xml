@@ -21,27 +21,6 @@
         <heap unit="entries">500</heap>
     </cache>
 
-    <cache alias="com.afico.infrastructure.adapter.out.persistence.entity.LoanJpaEntity" uses-template="default">
-        <expiry>
-            <ttl unit="minutes">15</ttl>
-        </expiry>
-        <heap unit="entries">1000</heap>
-    </cache>
-
-    <cache alias="com.afico.infrastructure.adapter.out.persistence.entity.ClientJpaEntity" uses-template="default">
-        <expiry>
-            <ttl unit="minutes">30</ttl>
-        </expiry>
-        <heap unit="entries">1000</heap>
-    </cache>
-
-    <cache alias="com.afico.infrastructure.adapter.out.persistence.entity.PaymentJpaEntity" uses-template="default">
-        <expiry>
-            <ttl unit="minutes">10</ttl>
-        </expiry>
-        <heap unit="entries">2000</heap>
-    </cache>
-
     <!-- Query cache -->
     <cache alias="org.hibernate.cache.internal.StandardQueryCache">
         <expiry>
