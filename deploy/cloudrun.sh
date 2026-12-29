@@ -52,6 +52,16 @@ ask_secret() { # nombre que_pasa_sin_el (vacio = obligatorio)
   use_secret "$1"
 }
 
+# --set-env-vars reemplaza todo: se conservan el correo y la IA que ya estaban activos
+current_env() {
+  gcloud run services describe "$SERVICE" --region "$REGION" --format=json 2>/dev/null |
+    python3 -c 'import json,sys; e=json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env",[]); print(next((x.get("value","") for x in e if x["name"]==sys.argv[1]),""))' "$1" 2>/dev/null || true
+}
+for v in MAIL_HOST MAIL_USERNAME APP_EMAIL_FROM AI_MODEL; do
+  [ -n "${!v:-}" ] || printf -v "$v" '%s' "$(current_env "$v")"
+done
+if [ -z "${ENABLE_AI:-}" ] && [ -n "$(current_env AI_GOOGLE_PROJECT)" ]; then ENABLE_AI=si; fi
+
 for s in DB_PASSWORD STORAGE_ACCESS_KEY STORAGE_SECRET_KEY ADMIN_INITIAL_PASSWORD; do
   ask_secret "$s"
 done
