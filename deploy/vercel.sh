@@ -16,8 +16,7 @@ read -r -p "Escribe SI para desplegar a PRODUCCION en Vercel: " ok
 [ "$ok" = "SI" ] || { echo "Cancelado."; exit 1; }
 
 set_env() {
-  vercel env rm "$1" production --yes --cwd "$DIR" >/dev/null 2>&1 || true
-  printf '%s' "$2" | vercel env add "$1" production --cwd "$DIR" >/dev/null
+  printf '%s' "$2" | vercel env add "$1" --environment production --force --cwd "$DIR" >/dev/null
 }
 
 WEB_PROXY_KEY="${WEB_PROXY_KEY:-$(gcloud secrets versions access latest --secret=afico-WEB_PROXY_KEY 2>/dev/null || true)}"
