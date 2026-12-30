@@ -4,6 +4,9 @@ import com.afico.domain.model.User;
 import com.afico.domain.model.User.UserRole;
 import com.afico.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpMethod;
 
 import java.util.List;
@@ -12,6 +15,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@ExtendWith(OutputCaptureExtension.class)
 class SessionTest extends IntegrationTest {
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -138,6 +142,20 @@ class SessionTest extends IntegrationTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void losRegistrosDeSesionIdentificanAlUsuarioSinEscribirSuCorreo(CapturedOutput output) {
+        var session = login(UserRole.OPERADOR);
+        var renewed = refresh(session.refreshToken());
+        assertThat(renewed.status()).isEqualTo(200);
+        call(HttpMethod.POST, "/api/v1/auth/logout", null,
+                Map.of("refreshToken", renewed.body().path("refreshToken").asText()));
+        call(HttpMethod.POST, "/api/v1/auth/logout-all", session.token(), null);
+
+        assertThat(output.getAll())
+                .contains("Rotating refresh token for user: " + session.user().getId())
+                .doesNotContain(session.user().getEmail());
     }
 
     @Test

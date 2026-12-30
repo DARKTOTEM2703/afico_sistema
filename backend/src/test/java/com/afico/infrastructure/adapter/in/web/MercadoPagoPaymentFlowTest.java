@@ -6,6 +6,7 @@ import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.port.out.PaymentGatewayPort;
 import com.afico.application.port.out.PaymentGatewayPort.CardCharge;
 import com.afico.application.port.out.SaveLoanPort;
+import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.PaymentGatewayException;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.Loan;
@@ -72,6 +73,18 @@ class MercadoPagoPaymentFlowTest {
     }
 
     @Test
+    void siElPrestamoSeLiquidoJustoAntesDeReservarNoSeCobra() {
+        Loan open = loan("ACTIVE");
+        Loan paid = loan("PAID");
+        when(loans.findById(1L)).thenReturn(Optional.of(open), Optional.of(paid));
+        when(idempotency.reserve("k", 1L, CHARGE.amount())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.chargeCard(CHARGE, "k")).isInstanceOf(BusinessRuleException.class);
+        verify(gateway, never()).charge(any(), any());
+        verify(idempotency).fail(eq("k"), any());
+    }
+
+    @Test
     void unaNotificacionDeUnPrestamoInexistenteNoProvocaReintentosSinFin() {
         when(gateway.findPayment("9")).thenReturn(Optional.of(payment(Status.APPROVED)));
         when(processPayment.syncGatewayPayment(any())).thenThrow(new ResourceNotFoundException("no existe"));
@@ -79,10 +92,14 @@ class MercadoPagoPaymentFlowTest {
         assertThatCode(() -> service.syncPayment("9")).doesNotThrowAnyException();
     }
 
-    private void payable() {
+    private static Loan loan(String status) {
         Loan loan = new Loan(1L, new BigDecimal("1000"), BigDecimal.ZERO, "DAILY", 10, LocalDate.of(2026, 1, 5));
-        loan.setStatus("ACTIVE");
-        when(loans.findById(1L)).thenReturn(Optional.of(loan));
+        loan.setStatus(status);
+        return loan;
+    }
+
+    private void payable() {
+        when(loans.findById(1L)).thenReturn(Optional.of(loan("ACTIVE")));
         when(idempotency.reserve("k", 1L, CHARGE.amount())).thenReturn(Optional.empty());
     }
 

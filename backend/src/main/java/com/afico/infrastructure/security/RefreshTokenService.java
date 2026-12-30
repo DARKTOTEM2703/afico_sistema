@@ -39,7 +39,7 @@ public class RefreshTokenService {
      */
     @Transactional
     public Issued createRefreshToken(User user, HttpServletRequest request) {
-        log.info("Creating refresh token for user: {}", user.getEmail());
+        log.info("Creating refresh token for user: {}", user.getId());
 
         String value = UUID.randomUUID().toString();
         RefreshToken refreshToken = RefreshToken.builder()
@@ -71,7 +71,7 @@ public class RefreshTokenService {
      */
     @Transactional
     public Issued rotateToken(RefreshToken oldToken, HttpServletRequest request) {
-        log.info("Rotating refresh token for user: {}", oldToken.getUser().getEmail());
+        log.info("Rotating refresh token for user: {}", oldToken.getUser().getId());
 
         if (refreshTokenRepository.revokeIfActive(oldToken.getId()) != 1) {
             throw new InvalidTokenException("Refresh token inválido");
@@ -87,7 +87,7 @@ public class RefreshTokenService {
         refreshTokenRepository.findByToken(TokenHash.of(token)).ifPresent(rt -> {
             rt.revoke();
             refreshTokenRepository.save(rt);
-            log.info("Refresh token revoked for user: {}", rt.getUser().getEmail());
+            log.info("Refresh token revoked for user: {}", rt.getUser().getId());
         });
     }
 
@@ -97,7 +97,7 @@ public class RefreshTokenService {
     @Transactional
     public void revokeAllUserTokens(User user) {
         refreshTokenRepository.revokeAllUserTokens(user);
-        log.info("All refresh tokens revoked for user: {}", user.getEmail());
+        log.info("All refresh tokens revoked for user: {}", user.getId());
     }
 
     /**

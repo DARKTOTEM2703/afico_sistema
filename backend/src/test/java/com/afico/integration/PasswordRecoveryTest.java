@@ -13,8 +13,14 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +66,34 @@ class PasswordRecoveryTest extends IntegrationTest {
         assertThat(call(HttpMethod.POST, "/api/v1/auth/change-password", null, change).status()).isEqualTo(200);
         assertThat(call(HttpMethod.POST, "/api/v1/auth/change-password", null, change).status()).isNotEqualTo(200);
         assertThat(signIn(address, chosen).status()).isEqualTo(200);
+    }
+
+    @Test
+    void elMismoEnlaceUsadoALaVezSoloCambiaLaContrasenaUnaVez() throws Exception {
+        String address = login(UserRole.OPERADOR).user().getEmail();
+        forgot(address);
+        String token = sentToken(address);
+
+        List<Callable<String>> attempts = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String chosen = UUID.randomUUID().toString();
+            attempts.add(() -> call(HttpMethod.POST, "/api/v1/auth/change-password", null,
+                    Map.of("token", token, "newPassword", chosen)).status() == 200 ? chosen : null);
+        }
+        List<String> accepted = new ArrayList<>();
+        ExecutorService pool = Executors.newFixedThreadPool(attempts.size());
+        try {
+            for (Future<String> result : pool.invokeAll(attempts)) {
+                if (result.get() != null) {
+                    accepted.add(result.get());
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(accepted).hasSize(1);
+        assertThat(signIn(address, accepted.get(0)).status()).isEqualTo(200);
     }
 
     @Test

@@ -50,7 +50,7 @@ Results for this copy (2026-12-30, local):
 
 | Check | Result |
 |---|---|
-| API (`mvn test`, Testcontainers) | 154/154 |
+| API (`mvn test`, Testcontainers) | 165/165 |
 | Web lint, types, build | Pass |
 | Web Vitest | 41/41 |
 | End to end (Playwright) | 16/16 |
@@ -71,9 +71,12 @@ Web app as API proxy; a single payment use case keyed by UUID; rate limits in Po
 ## Limitations
 
 - **Mercado Pago is not verified** (neither production nor sandbox).
-- Migration `V16` (token hashing) converts data and is irreversible: back up and stop older instances first. It has only run against test databases.
+- Migration `V16` (token hashing) converts data and is irreversible: back up and stop older instances first. Applied to production on 2026-12-30, after a backup.
 - A rotated refresh token is rejected, but reusing it does not revoke the other sessions.
-- Receipt file authorization still needs to be scoped per collector.
+- A loan allows only one unconfirmed card charge. If the gateway's answer never arrives (no webhook, no retry with the same key), card charges for that loan stay on hold until reviewed by hand.
+- Two consecutive partial charges are not flagged as duplicates; payment links and cash collection are not blocked while a card charge is in flight.
+- Partial refunds are logged and reconciled by hand.
+- A collector can only open receipts they uploaded; older receipts are office-only.
 - Access tokens stay valid up to 15 minutes after logout.
 - No offline mode; phone QR scanning untested; legal review required before real use.
 
@@ -84,6 +87,6 @@ Web app as API proxy; a single payment use case keyed by UUID; rate limits in Po
 | Loans, payments, roles, portal, routes | Implemented and tested locally |
 | Mercado Pago, AI summary, SMTP | Implemented; not verified |
 | Token hashing and online payment idempotency | Implemented and tested locally |
-| Deployment of this copy | Pending |
+| Deployment | Backend on Cloud Run (2026-12-30) |
 
 Part of the development was AI-assisted.

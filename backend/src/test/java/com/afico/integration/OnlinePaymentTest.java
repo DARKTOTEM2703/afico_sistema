@@ -2,6 +2,7 @@ package com.afico.integration;
 
 import com.afico.application.dto.GatewayPayment;
 import com.afico.application.dto.GatewayPayment.Status;
+import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.PaymentGatewayException;
 import com.afico.domain.model.User.UserRole;
 import com.afico.support.IntegrationTest;
@@ -186,12 +187,107 @@ class OnlinePaymentTest extends IntegrationTest {
     }
 
     @Test
-    void cobrosDistintosSimultaneosNoPierdenNingunAbono() throws Exception {
-        when(gateway.charge(any(), any())).thenAnswer(call -> new GatewayPayment(
-                String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000, 9_000_000_000L)), loan,
-                Status.APPROVED, "accredited", new BigDecimal("100"), BigDecimal.ZERO));
-        assertThat(atOnce(6, () -> charge(UUID.randomUUID().toString(), 100).status())).containsOnly(200);
+    void avisosDePagosDistintosALaVezNoPierdenNingunAbono() throws Exception {
+        List<Callable<Integer>> notices = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            String id = paymentId + i;
+            when(gateway.findPayment(id)).thenReturn(Optional.of(
+                    new GatewayPayment(id, loan, Status.APPROVED, "accredited", new BigDecimal("100"), BigDecimal.ZERO)));
+            String signature = sign(id);
+            notices.add(() -> notify(id, signature).status());
+        }
+        assertThat(allAtOnce(notices)).containsOnly(200);
         assertThat(balance(office, loan)).isEqualByComparingTo("600");
+    }
+
+    @Test
+    void dosClavesDistintasALaVezNoCobranDosVecesElMismoPrestamo() throws Exception {
+        chargesApprove("300");
+
+        List<Integer> statuses = atOnce(5, () -> charge(UUID.randomUUID().toString(), 300).status());
+
+        verify(gateway, times(1)).charge(any(), any());
+        assertThat(statuses).containsExactlyInAnyOrder(200, 409, 409, 409, 409);
+        assertThat(balance(office, loan)).isEqualByComparingTo("900");
+    }
+
+    @Test
+    void mientrasUnCobroSigaSinConfirmarNoSeAbreOtroDelMismoPrestamo() throws Exception {
+        String first = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(first))).thenReturn(payment(Status.PENDING, "300"));
+        assertThat(charge(first, 300).status()).isEqualTo(200);
+
+        assertThat(charge(UUID.randomUUID().toString(), 300).status()).isEqualTo(409);
+        verify(gateway, times(1)).charge(any(), any());
+
+        gatewayReports(Status.APPROVED, "300");
+        notify(paymentId, sign(paymentId));
+        String next = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(next))).thenReturn(new GatewayPayment(paymentId + "7", loan,
+                Status.APPROVED, "accredited", new BigDecimal("300"), BigDecimal.ZERO));
+        assertThat(charge(next, 300).status()).isEqualTo(200);
+        assertThat(balance(office, loan)).isEqualByComparingTo("600");
+    }
+
+    @Test
+    void siNoSeSabeSiSeCobroTampocoSeAbreOtroCobroConOtraClave() {
+        String first = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(first))).thenThrow(new PaymentGatewayException("sin respuesta", false, null));
+        assertThat(charge(first, 300).status()).isEqualTo(502);
+
+        assertThat(charge(UUID.randomUUID().toString(), 300).status()).isEqualTo(409);
+        verify(gateway, times(1)).charge(any(), any());
+    }
+
+    @Test
+    void elAvisoResuelveUnCobroCuyaRespuestaNuncaLlego() throws Exception {
+        String key = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(key))).thenThrow(new PaymentGatewayException("sin respuesta", false, null));
+        assertThat(charge(key, 300).status()).isEqualTo(502);
+
+        when(gateway.findPayment(paymentId)).thenReturn(Optional.of(new GatewayPayment(paymentId, loan,
+                Status.APPROVED, "accredited", new BigDecimal("300"), BigDecimal.ZERO, key)));
+        notify(paymentId, sign(paymentId));
+
+        var repeated = charge(key, 300);
+        assertThat(repeated.body().path("status").asText()).isEqualTo("APPROVED");
+        assertThat(repeated.body().path("paymentId").asText()).isEqualTo(paymentId);
+        String next = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(next))).thenReturn(new GatewayPayment(paymentId + "7", loan,
+                Status.APPROVED, "accredited", new BigDecimal("300"), BigDecimal.ZERO));
+        assertThat(charge(next, 300).status()).isEqualTo(200);
+        verify(gateway, times(1)).charge(any(), eq(key));
+    }
+
+    @Test
+    void unCobroQueNuncaSalioHaciaLaPasarelaNoBloqueaElPrestamo() {
+        String first = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(first))).thenThrow(new BusinessRuleException("Pagos en línea sin configurar"));
+        assertThat(charge(first, 300).status()).isEqualTo(422);
+
+        String next = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(next))).thenReturn(payment(Status.APPROVED, "300"));
+        assertThat(charge(next, 300).status()).isEqualTo(200);
+    }
+
+    @Test
+    void repetirLaClaveDeUnCobroPendienteRespondeLoQueYaConfirmoElWebhook() throws Exception {
+        for (Status confirmed : List.of(Status.APPROVED, Status.REJECTED)) {
+            String key = UUID.randomUUID().toString();
+            paymentId = String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000, 999_999_999));
+            when(gateway.charge(any(), eq(key))).thenReturn(payment(Status.PENDING, "300"));
+            assertThat(charge(key, 300).body().path("status").asText()).isEqualTo("PENDING");
+            assertThat(charge(key, 300).body().path("status").asText()).isEqualTo("PENDING");
+
+            gatewayReports(confirmed, "300");
+            notify(paymentId, sign(paymentId));
+
+            var repeated = charge(key, 300);
+            assertThat(repeated.body().path("status").asText()).isEqualTo(confirmed.name());
+            assertThat(repeated.body().path("success").asBoolean()).isEqualTo(confirmed == Status.APPROVED);
+            assertThat(repeated.body().path("paymentId").asText()).isEqualTo(paymentId);
+            verify(gateway, times(1)).charge(any(), eq(key));
+        }
     }
 
     @Test
@@ -214,11 +310,23 @@ class OnlinePaymentTest extends IntegrationTest {
         }
     }
 
+    private void chargesApprove(String amount) {
+        when(gateway.charge(any(), any())).thenAnswer(call -> {
+            Thread.sleep(300);
+            return new GatewayPayment(String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000, 9_000_000_000L)),
+                    loan, Status.APPROVED, "accredited", new BigDecimal(amount), BigDecimal.ZERO);
+        });
+    }
+
     private static <T> List<T> atOnce(int times, Callable<T> task) throws Exception {
-        ExecutorService pool = Executors.newFixedThreadPool(times);
+        return allAtOnce(Collections.nCopies(times, task));
+    }
+
+    private static <T> List<T> allAtOnce(List<Callable<T>> tasks) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(tasks.size());
         try {
             List<T> results = new ArrayList<>();
-            for (Future<T> result : pool.invokeAll(Collections.nCopies(times, task))) {
+            for (Future<T> result : pool.invokeAll(tasks)) {
                 results.add(result.get());
             }
             return results;
