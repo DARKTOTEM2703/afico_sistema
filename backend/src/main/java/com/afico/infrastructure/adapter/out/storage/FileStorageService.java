@@ -65,13 +65,18 @@ public class FileStorageService {
      * @return URL del archivo subido
      */
     public String uploadFile(MultipartFile file, String folder) throws IOException {
+        return uploadFile(file, folder, "");
+    }
+
+    /** @param namePrefix inicio del nombre generado; sirve para saber de quién es el archivo */
+    public String uploadFile(MultipartFile file, String folder, String namePrefix) throws IOException {
         try {
             // Generar nombre único
             String originalFilename = file.getOriginalFilename();
             String extension = originalFilename != null && originalFilename.contains(".")
                     ? originalFilename.substring(originalFilename.lastIndexOf("."))
                     : "";
-            String filename = UUID.randomUUID().toString() + extension;
+            String filename = namePrefix + UUID.randomUUID() + extension;
             String objectName = folder + "/" + filename;
 
             // Metadata
