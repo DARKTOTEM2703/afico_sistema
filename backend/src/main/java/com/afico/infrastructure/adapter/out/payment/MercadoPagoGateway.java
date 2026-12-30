@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -134,7 +135,13 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
         Object key = payment.getMetadata() == null ? null : payment.getMetadata().get(KEY_METADATA);
         return new GatewayPayment(String.valueOf(payment.getId()), loanId, statusFrom(payment.getStatus()),
                 payment.getStatusDetail(), payment.getTransactionAmount(), payment.getTransactionAmountRefunded(),
-                key == null ? null : key.toString());
+                key == null ? null : key.toString(),
+                payment.getDateApproved() == null ? null
+                        : payment.getDateApproved().atZoneSameInstant(ZoneId.systemDefault()).toLocalDate());
+    }
+
+    private static String maskEmails(String text) {
+        return text == null ? null : text.replaceAll("[\\w.+%-]+@[\\w.-]+", "[correo]");
     }
 
     private MPRequestOptions options(String idempotencyKey) {
@@ -153,8 +160,9 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
             return request.execute();
         } catch (MPApiException e) {
             int status = e.getStatusCode();
-            log.error("Mercado Pago respondió {}: {}", status,
-                    e.getApiResponse() != null ? e.getApiResponse().getContent() : e.getMessage());
+            // El cuerpo del error puede traer datos del pagador: los correos se ocultan antes de anotarlo
+            log.error("Mercado Pago respondió {}: {}", status, maskEmails(
+                    e.getApiResponse() != null ? e.getApiResponse().getContent() : e.getMessage()));
             throw new PaymentGatewayException("Mercado Pago rechazó la solicitud", isDefinitive(status), e);
         } catch (MPException e) {
             log.error("Sin respuesta de Mercado Pago", e);

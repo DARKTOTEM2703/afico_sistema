@@ -55,6 +55,11 @@ public class PaymentIdempotencyService {
         throw new ConflictException("Este pago ya se está procesando");
     }
 
+    /** @return true si hay un cobro con tarjeta de este préstamo cuyo resultado aún no se conoce */
+    public boolean hasOpenCharge(Long loanId) {
+        return repository.countOpenCharges(loanId, "") > 0;
+    }
+
     /** @return la respuesta original si la clave ya tiene resultado; vacío si es nueva o sigue sin él */
     public Optional<ProcessPaymentResponse> finished(String key, Long loanId, BigDecimal amount) {
         return repository.findByIdempotencyKey(key).flatMap(existing -> {

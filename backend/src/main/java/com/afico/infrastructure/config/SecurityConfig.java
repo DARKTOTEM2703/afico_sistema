@@ -86,6 +86,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                     "/api/v1/clients/magic-link/*",
                     "/api/v1/loans/by-magic-link/*",
+                    "/api/v1/loans/by-magic-link/*/payments/*/detail",
                     "/api/v1/payments/by-magic-link/*").permitAll()
                 // Listado general de pagos: sin cobradores
                 .requestMatchers(HttpMethod.GET, "/api/v1/payments")

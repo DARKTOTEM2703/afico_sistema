@@ -2,6 +2,7 @@ package com.afico.infrastructure.adapter.in.web.dto;
 
 import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
+import com.afico.infrastructure.service.LoanFinanceService;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -34,11 +35,15 @@ public record LoanView(
         String paymentStatus,
         int daysOverdue,
         String previousLoanId,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        BigDecimal creditBalance,
+        BigDecimal moratoryDue,
+        BigDecimal totalDue,
+        boolean moratoryReviewPending) {
 
     private static final Set<String> COLLECTABLE = Set.of("ACTIVE", "OVERDUE", "DEFAULTED");
 
-    public static LoanView of(Loan loan, LocalDate today) {
+    public static LoanView of(Loan loan, LocalDate today, LoanFinanceService.Summary finance) {
         var client = loan.getClient();
         var collector = loan.getCollector();
         int daysOverdue = daysOverdue(loan, today);
@@ -51,7 +56,8 @@ public record LoanView(
                 loan.getPaymentFrequency(), loan.getPaymentAmount(), loan.getNumberOfInstallments(),
                 loan.getStartDate(), loan.getDueDate(), loan.getNextPaymentDate(), loan.getLastPaymentDate(),
                 loan.getStatus(), DelinquencyPolicy.statusFor(daysOverdue), daysOverdue,
-                loan.getPreviousLoanId() == null ? null : loan.getPreviousLoanId().toString(), loan.getCreatedAt());
+                loan.getPreviousLoanId() == null ? null : loan.getPreviousLoanId().toString(), loan.getCreatedAt(),
+                finance.credit(), finance.moratoryDue(), finance.totalDue(), finance.review());
     }
 
     public static int daysOverdue(Loan loan, LocalDate today) {

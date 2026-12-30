@@ -7,6 +7,7 @@ import com.afico.infrastructure.adapter.in.web.dto.PagedResponse;
 import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
 import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
 import com.afico.infrastructure.adapter.out.persistence.repository.PaymentScheduleRepository;
+import com.afico.infrastructure.service.LoanFinanceService;
 import com.afico.infrastructure.service.CollectionRouteService;
 import com.afico.infrastructure.service.CollectionRouteService.RouteStop;
 import com.afico.infrastructure.service.DashboardService;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -49,6 +51,7 @@ public class LoanApiController {
     private final LoanRepository loans;
     private final PaymentScheduleRepository schedules;
     private final DashboardService dashboard;
+    private final LoanFinanceService finance;
     private final CollectionRouteService route;
     private final PortalAccessService portal;
     private final CurrentUser currentUser;
@@ -72,14 +75,16 @@ public class LoanApiController {
                 overdueAt(overdue ? today : null),
                 assignedTo(currentUser.portfolioScope(authentication)));
         Sort order = overdue ? Sort.by("nextPaymentDate", "id") : Sort.by(Sort.Direction.DESC, "createdAt", "id");
-        return PagedResponse.of(loans.findAll(filter, PagedResponse.pageable(page, size, order)),
-                loan -> LoanView.of(loan, today));
+        var found = loans.findAll(filter, PagedResponse.pageable(page, size, order));
+        var summaries = finance.summaries(found.getContent());
+        return PagedResponse.of(found, loan -> LoanView.of(loan, today, summaries.get(loan.getId())));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Detalle de un préstamo")
     public LoanView get(@PathVariable Long id, Authentication authentication) {
-        return LoanView.of(accessible(id, authentication), LocalDate.now(clock));
+        Loan loan = accessible(id, authentication);
+        return LoanView.of(loan, LocalDate.now(clock), finance.summary(loan));
     }
 
     @GetMapping("/{id}/schedule")
@@ -87,8 +92,10 @@ public class LoanApiController {
     public List<InstallmentView> schedule(@PathVariable Long id, Authentication authentication) {
         accessible(id, authentication);
         LocalDate today = LocalDate.now(clock);
+        var moratory = finance.moratoryByInstallment(id);
         return schedules.findByLoanIdOrderByPaymentNumberAsc(id).stream()
-                .map(installment -> InstallmentView.of(installment, today))
+                .map(installment -> InstallmentView.of(installment, today,
+                        moratory.getOrDefault(installment.getPaymentNumber(), BigDecimal.ZERO.setScale(2))))
                 .toList();
     }
 
@@ -109,8 +116,10 @@ public class LoanApiController {
     @Operation(summary = "Portal: préstamos del cliente", description = "El token del enlace es la credencial")
     public List<LoanView> byMagicLink(@PathVariable String token) {
         LocalDate today = LocalDate.now(clock);
-        return loans.findByClientIdOrderByCreatedAtDesc(portal.clientFor(token).getId()).stream()
-                .map(loan -> LoanView.of(loan, today))
+        List<Loan> found = loans.findByClientIdOrderByCreatedAtDesc(portal.clientFor(token).getId());
+        var summaries = finance.summaries(found);
+        return found.stream()
+                .map(loan -> LoanView.of(loan, today, summaries.get(loan.getId())))
                 .toList();
     }
 

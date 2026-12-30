@@ -5,8 +5,6 @@ import com.afico.application.dto.GatewayPayment;
 import com.afico.application.dto.PaymentReceipt;
 import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.port.out.LoadClientPort;
-import com.afico.application.port.out.SaveAmortizationSchedulePort;
-import com.afico.application.port.out.SaveLoanPort;
 import com.afico.application.port.out.SavePaymentPort;
 import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.ConflictException;
@@ -16,7 +14,7 @@ import com.afico.domain.model.Client;
 import com.afico.domain.model.Loan;
 import com.afico.domain.model.Payment;
 import com.afico.domain.service.GeoDistance;
-import com.afico.domain.service.LoanService;
+import com.afico.domain.service.LoanLedger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -42,16 +41,16 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
     private static final double MAX_DISTANCE_METERS = 100;
 
     private final SavePaymentPort savePaymentPort;
-    private final SaveLoanPort saveLoanPort;
-    private final SaveAmortizationSchedulePort schedulePort;
     private final LoadClientPort loadClientPort;
-    private final LoanService loanService;
+    private final LoanAccounts accounts;
+    private final AdjustmentService adjustments;
     private final Clock clock;
 
     @Override
     public PaymentReceipt registerCollectorPayment(CollectorPayment command) {
         BigDecimal amount = validAmount(command.amount());
-        Loan loan = lockLoan(command.loanId());
+        LoanLedger ledger = accounts.lock(command.loanId(), command.registeredBy());
+        Loan loan = ledger.loan();
         if (command.onlyOwnPortfolio() && !command.registeredBy().equals(loan.getCollectorId())) {
             throw new ForbiddenOperationException("Este préstamo no está asignado a usted");
         }
@@ -65,8 +64,11 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
         if (!loan.acceptsPayments()) {
             throw new BusinessRuleException("El préstamo no admite pagos (estado " + loan.getStatus() + ")");
         }
-        if (amount.compareTo(loan.getOutstandingBalance()) > 0) {
-            throw new BusinessRuleException("El monto excede el saldo pendiente de $" + loan.getOutstandingBalance());
+        LocalDate today = accounts.today();
+        ledger.applyDueAdvance(today);
+        BigDecimal due = ledger.totalDue(today);
+        if (amount.compareTo(due) > 0) {
+            throw new BusinessRuleException("El monto excede el saldo pendiente de $" + due);
         }
 
         Payment payment = new Payment(loan.getId(), amount, LocalDateTime.now(clock), command.method(),
@@ -78,39 +80,42 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
         payment.setStatus(Payment.STATUS_COMPLETED);
         verifyVisit(payment, command, loan.getClientId());
 
-        return settle(payment, loan, amount);
+        return settle(payment, ledger, amount, today);
     }
 
     @Override
     public PaymentReceipt syncGatewayPayment(GatewayPayment gateway) {
-        Loan loan = lockLoan(gateway.loanId());
+        LoanLedger ledger = accounts.lock(gateway.loanId(), null);
+        Loan loan = ledger.loan();
         UUID transactionId = UUID.nameUUIDFromBytes(("mercadopago:" + gateway.id()).getBytes(StandardCharsets.UTF_8));
         Payment existing = savePaymentPort.findByAppTransactionId(transactionId).orElse(null);
         String current = existing == null ? null : existing.getStatus();
-
-        if (gateway.status() == GatewayPayment.Status.APPROVED && gateway.refundedAmount() != null
-                && gateway.refundedAmount().signum() > 0) {
-            log.error("Reembolso parcial en la pasarela, requiere conciliación manual: pago={} préstamo={} reembolsado={}",
-                    gateway.id(), loan.getId(), gateway.refundedAmount());
-        }
 
         Payment payment = existing != null ? existing : newGatewayPayment(gateway, loan, transactionId);
         payment.setMetadata(metadata(gateway));
 
         return switch (gateway.status()) {
             case APPROVED -> {
+                PaymentReceipt receipt;
                 // Un reembolso es definitivo: una notificación atrasada de "aprobado" no lo revive
                 if (Payment.STATUS_COMPLETED.equals(current) || Payment.STATUS_REFUNDED.equals(current)) {
-                    yield new PaymentReceipt(existing, loan, true);
+                    receipt = new PaymentReceipt(existing, loan, true);
+                } else {
+                    payment.setStatus(Payment.STATUS_COMPLETED);
+                    receipt = settle(payment, ledger, gateway.amount(), approvedOn(gateway));
                 }
-                payment.setStatus(Payment.STATUS_COMPLETED);
-                yield settle(payment, loan, applicable(gateway, loan, payment));
+                // Un reembolso parcial no mueve el préstamo hasta que una persona lo autorice
+                if (gateway.refundedAmount() != null && gateway.refundedAmount().signum() > 0
+                        && !Payment.STATUS_REFUNDED.equals(current)) {
+                    adjustments.detected(ledger, receipt.payment().getId(), gateway.refundedAmount());
+                }
+                yield receipt;
             }
             case REFUNDED -> {
                 if (Payment.STATUS_REFUNDED.equals(current)) {
                     yield new PaymentReceipt(existing, loan, true);
                 }
-                yield refund(payment, loan);
+                yield refund(payment, ledger);
             }
             case PENDING, REJECTED -> {
                 String target = gateway.status() == GatewayPayment.Status.PENDING
@@ -128,56 +133,58 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
 
     // ==================== Núcleo compartido ====================
 
-    private PaymentReceipt settle(Payment payment, Loan loan, BigDecimal applied) {
-        payment.setAppliedAmount(applied);
+    private PaymentReceipt settle(Payment payment, LoanLedger ledger, BigDecimal amount, LocalDate on) {
+        Loan loan = ledger.loan();
+        payment.setAppliedAmount(BigDecimal.ZERO);
         Payment saved = savePaymentPort.savePayment(payment);
-        if (applied.signum() > 0) {
-            loan.applyPayment(applied, saved.getPaymentDate().toLocalDate());
-            persist(loan);
+
+        ledger.applyDueAdvance(on);
+        BigDecimal surplusBefore = ledger.surplus();
+        ledger.receive(saved.getId(), amount, on);
+        // Lo que no tiene destino (la pasarela cobró de más) no cuenta como aplicado al préstamo
+        BigDecimal surplus = ledger.surplus().subtract(surplusBefore).max(BigDecimal.ZERO);
+        saved.setAppliedAmount(amount.subtract(surplus));
+        if (surplus.signum() > 0) {
+            saved.setDescription(saved.getDescription() + ". Saldo a favor por devolver: $" + surplus);
+            log.warn("Pago con dinero sin destino: préstamo={} importe={}", loan.getId(), surplus);
         }
+        saved = savePaymentPort.savePayment(saved);
+        accounts.save(ledger);
+
         log.info("Pago {} registrado: préstamo={} monto={} aplicado={} saldo={}",
-                saved.getPaymentCode(), loan.getId(), saved.getAmount(), applied, loan.getOutstandingBalance());
+                saved.getPaymentCode(), loan.getId(), saved.getAmount(), saved.getAppliedAmount(),
+                loan.getOutstandingBalance());
         return new PaymentReceipt(saved, loan, false);
     }
 
-    private PaymentReceipt refund(Payment payment, Loan loan) {
+    /** Reembolso total confirmado por la pasarela: se deshace lo aplicado, sin borrar nada. */
+    private PaymentReceipt refund(Payment payment, LoanLedger ledger) {
+        Loan loan = ledger.loan();
+        boolean received = Payment.STATUS_COMPLETED.equals(payment.getStatus());
         BigDecimal applied = payment.getAppliedAmount() != null ? payment.getAppliedAmount() : BigDecimal.ZERO;
-        boolean wasApplied = Payment.STATUS_COMPLETED.equals(payment.getStatus()) && applied.signum() > 0;
         payment.setStatus(Payment.STATUS_REFUNDED);
         payment.setAppliedAmount(BigDecimal.ZERO);
         Payment saved = savePaymentPort.savePayment(payment);
-        if (wasApplied) {
-            if (loan.acceptsPayments() || "PAID".equals(loan.getStatus())) {
-                loan.revertPayment(applied);
-                persist(loan);
-            } else {
-                // Refinanciado o cancelado: su saldo ya vive en otro préstamo
-                log.error("Reembolso sobre préstamo {} en estado {}: requiere conciliación manual (pago {})",
-                        loan.getId(), loan.getStatus(), saved.getPaymentCode());
+        if (received) {
+            BigDecimal remaining = saved.getAmount().subtract(ledger.refunded(saved.getId()));
+            if (remaining.signum() > 0) {
+                if (applied.signum() > 0 && !loan.acceptsPayments() && !"PAID".equals(loan.getStatus())) {
+                    // Refinanciado o cancelado: su saldo ya vive en otro préstamo
+                    log.error("Reembolso sobre préstamo {} en estado {}: requiere conciliación manual (pago {})",
+                            loan.getId(), loan.getStatus(), saved.getPaymentCode());
+                }
+                ledger.refund(saved.getId(), remaining, applied, null, accounts.today());
+                accounts.save(ledger);
             }
+            adjustments.closeRequestsFor(loan.getId(), saved.getId());
         }
         return new PaymentReceipt(saved, loan, false);
     }
 
-    private void persist(Loan loan) {
-        schedulePort.saveSchedules(loan.getSchedule());
-        saveLoanPort.saveLoan(loan);
-    }
-
-    private Loan lockLoan(Long loanId) {
-        Loan loan = saveLoanPort.findByIdForUpdate(loanId)
-                .orElseThrow(() -> new ResourceNotFoundException("Préstamo no encontrado"));
-        if (loan.getSchedule().isEmpty() && loan.acceptsPayments()) {
-            // Préstamos anteriores al cronograma: se reconstruye y se refleja lo ya pagado
-            LocalDateTime now = LocalDateTime.now(clock);
-            BigDecimal alreadyPaid = loan.getTotalPaid();
-            var endDate = loan.getEndDate();
-            loanService.generateAmortizationSchedule(loan);
-            loan.setEndDate(endDate);
-            com.afico.domain.service.InstallmentAllocator.apply(loan.getSchedule(), alreadyPaid, now.toLocalDate());
-            loan.refreshNextPaymentDate();
-        }
-        return loan;
+    /** La mora se corta el día en que la pasarela aprobó el cargo, aunque el aviso llegue después. */
+    private LocalDate approvedOn(GatewayPayment gateway) {
+        LocalDate today = accounts.today();
+        return gateway.approvedOn() == null || gateway.approvedOn().isAfter(today) ? today : gateway.approvedOn();
     }
 
     // ==================== Reglas de cada origen ====================
@@ -198,18 +205,6 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
             throw new ConflictException("El identificador de la operación ya se usó en otro pago");
         }
         return new PaymentReceipt(original, loan, true);
-    }
-
-    /** El dinero de la pasarela ya se cobró: siempre se registra, y lo que exceda el saldo queda por conciliar. */
-    private static BigDecimal applicable(GatewayPayment gateway, Loan loan, Payment payment) {
-        BigDecimal applied = loan.acceptsPayments()
-                ? gateway.amount().min(loan.getOutstandingBalance()) : BigDecimal.ZERO;
-        BigDecimal excess = gateway.amount().subtract(applied);
-        if (excess.signum() > 0) {
-            payment.setDescription(payment.getDescription() + ". Excedente por conciliar: $" + excess);
-            log.error("Pago de pasarela con excedente: pago={} préstamo={} excedente={}", gateway.id(), loan.getId(), excess);
-        }
-        return applied;
     }
 
     private Payment newGatewayPayment(GatewayPayment gateway, Loan loan, UUID transactionId) {

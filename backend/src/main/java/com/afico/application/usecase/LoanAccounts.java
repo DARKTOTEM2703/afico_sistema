@@ -1,0 +1,86 @@
+package com.afico.application.usecase;
+
+import com.afico.application.port.out.LedgerPort;
+import com.afico.application.port.out.SaveAmortizationSchedulePort;
+import com.afico.application.port.out.SaveLoanPort;
+import com.afico.domain.exception.ResourceNotFoundException;
+import com.afico.domain.model.Loan;
+import com.afico.domain.service.LoanLedger;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.UUID;
+
+/** Abre y guarda el libro de un préstamo. Todo cambio de dinero pasa por aquí con el préstamo bloqueado. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class LoanAccounts {
+
+    private final SaveLoanPort loans;
+    private final SaveAmortizationSchedulePort schedules;
+    private final LedgerPort ledgers;
+    private final PlatformTransactionManager transactions;
+    private final Clock clock;
+
+    public LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
+    /** Bloquea el préstamo hasta el fin de la transacción. */
+    public LoanLedger lock(Long loanId, UUID actor) {
+        return open(loans.findByIdForUpdate(loanId)
+                .orElseThrow(() -> new ResourceNotFoundException("Préstamo no encontrado")), actor);
+    }
+
+    /** Copia sin bloqueo para consultar o previsualizar: lo que se haga con ella no se guarda. */
+    public LoanLedger read(Long loanId) {
+        Loan loan = loans.findById(loanId)
+                .orElseThrow(() -> new ResourceNotFoundException("Préstamo no encontrado"));
+        loan.setSchedule(schedules.findByLoanId(loanId));
+        return open(loan, null);
+    }
+
+    /** Guarda una sola vez los cambios de un libro abierto con {@link #lock}. */
+    @Transactional
+    public void save(LoanLedger ledger) {
+        Loan loan = ledger.loan();
+        ledgers.append(ledger.added());
+        ledgers.saveCharges(loan.getId(), ledger.terms().id(), ledger.charges());
+        schedules.saveSchedules(loan.getSchedule());
+        loans.saveLoan(loan);
+    }
+
+    /** Lo máximo que se puede cobrar hoy: saldo más mora. */
+    @Transactional(readOnly = true)
+    public BigDecimal totalDue(Long loanId) {
+        LoanLedger ledger = read(loanId);
+        ledger.applyDueAdvance(today());
+        return ledger.totalDue(today());
+    }
+
+    /** Aplica el saldo a favor a las cuotas que ya vencieron, cada préstamo en su propia transacción. */
+    public void applyDueAdvances() {
+        for (Long id : ledgers.loansWithDueAdvance(today())) {
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                LoanLedger ledger = lock(id, null);
+                ledger.applyDueAdvance(today());
+                if (!ledger.added().isEmpty()) {
+                    save(ledger);
+                    log.info("Saldo a favor aplicado a cuotas vencidas: préstamo={}", id);
+                }
+            });
+        }
+    }
+
+    private LoanLedger open(Loan loan, UUID actor) {
+        return new LoanLedger(loan, ledgers.movements(loan.getId()), ledgers.terms(loan.getId()), actor, today());
+    }
+}

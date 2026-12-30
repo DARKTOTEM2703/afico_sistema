@@ -41,6 +41,11 @@ public class PaymentPersistenceAdapter implements SavePaymentPort {
     }
 
     @Override
+    public Optional<Payment> findById(Long id) {
+        return repository.findById(id).map(this::toDomain);
+    }
+
+    @Override
     public Optional<Payment> findByAppTransactionId(UUID appTransactionId) {
         return repository.findByAppTransactionId(appTransactionId).map(this::toDomain);
     }

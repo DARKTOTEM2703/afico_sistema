@@ -21,7 +21,7 @@ public class Loan {
     private Long clientId;
     private BigDecimal principalAmount;
     private BigDecimal approvedAmount;
-    private BigDecimal interestRate; // Annual interest rate (%)
+    private BigDecimal interestRate; // % fijo sobre el capital por TODO el plazo (no es una tasa anual)
     private String frequency; // DAILY, WEEKLY, MONTHLY
     private int numberOfInstallments;
     private LocalDate startDate;
@@ -42,6 +42,7 @@ public class Loan {
     private java.util.UUID collectorId; // cobrador asignado
     private LocalDate lastPaymentDate;
     private LocalDate nextPaymentDate; // vencimiento de la primera cuota sin cubrir
+    private BigDecimal advanceAmount = BigDecimal.ZERO.setScale(2); // saldo a favor, todavía sin aplicar
 
     // Constructors
     public Loan() {
@@ -238,27 +239,18 @@ public class Loan {
         return "ACTIVE".equals(status) || "OVERDUE".equals(status) || "DEFAULTED".equals(status);
     }
 
-    /** Aplica un pago ya validado (applied <= saldo) a las cuotas y al saldo. */
-    public void applyPayment(BigDecimal applied, LocalDate paidOn) {
-        InstallmentAllocator.apply(schedule, applied, paidOn);
-        totalPaid = totalPaid.add(applied);
-        outstandingBalance = outstandingBalance.subtract(applied);
-        lastPaymentDate = paidOn;
-        if (outstandingBalance.signum() <= 0) {
-            status = "PAID";
-        }
-        refreshNextPaymentDate();
+    /** Suma (o resta, si es negativo) dinero que cuenta contra el saldo. Solo lo usa LoanLedger. */
+    public void credit(BigDecimal amount) {
+        totalPaid = totalPaid.add(amount);
+        outstandingBalance = outstandingBalance.subtract(amount);
     }
 
-    /** Deshace un pago aplicado (reembolso o contracargo); un préstamo liquidado vuelve a estar activo. */
-    public void revertPayment(BigDecimal applied) {
-        InstallmentAllocator.revert(schedule, applied);
-        totalPaid = totalPaid.subtract(applied);
-        outstandingBalance = outstandingBalance.add(applied);
-        if ("PAID".equals(status) && outstandingBalance.signum() > 0) {
-            status = "ACTIVE";
-        }
-        refreshNextPaymentDate();
+    public BigDecimal getAdvanceAmount() {
+        return advanceAmount;
+    }
+
+    public void setAdvanceAmount(BigDecimal advanceAmount) {
+        this.advanceAmount = advanceAmount;
     }
 
     public void refreshNextPaymentDate() {
@@ -275,13 +267,13 @@ public class Loan {
 
     /**
      * Calculates the total payable amount including principal and interest
-     * Formula: Principal + (Principal × Annual Interest Rate / 100)
+     * Formula: Principal + (Principal × Rate / 100), sin importar la duración
      *
      * @return Total amount to be paid over the loan lifetime
      */
     public BigDecimal getTotalPayableAmount() {
         // Total Payable = Principal + Interest
-        // Interest = Principal × (Annual Rate / 100)
+        // Interest = Principal × (Rate / 100)
         BigDecimal interest = principalAmount
                 .multiply(interestRate)
                 .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
@@ -290,7 +282,7 @@ public class Loan {
 
     /**
      * Calculates the total interest amount
-     * Formula: Principal × (Annual Interest Rate / 100)
+     * Formula: Principal × (Rate / 100)
      *
      * @return Total interest to be charged over the loan lifetime
      */
