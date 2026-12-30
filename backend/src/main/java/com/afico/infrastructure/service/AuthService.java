@@ -10,6 +10,7 @@ import com.afico.infrastructure.adapter.out.persistence.repository.UserRepositor
 import com.afico.infrastructure.security.JwtTokenProvider;
 import com.afico.infrastructure.security.RateLimitService;
 import com.afico.infrastructure.security.RefreshTokenService;
+import com.afico.infrastructure.security.TokenHash;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -82,7 +83,7 @@ public class AuthService {
 
     /** Desde el enlace del correo. Quita también el bloqueo por intentos fallidos de quien acaba de demostrar que es suyo. */
     public void changePasswordWithLink(String token, String newPassword, HttpServletRequest request) {
-        User user = users.findByMagicLinkToken(token)
+        User user = users.findByMagicLinkToken(TokenHash.of(token))
                 .filter(found -> found.getStatus() == User.UserStatus.ACTIVE)
                 .orElseThrow(() -> new InvalidTokenException("El enlace es inválido o ya se usó"));
         if (user.isMagicLinkExpired()) {
@@ -102,10 +103,10 @@ public class AuthService {
         savePassword(user, newPassword);
     }
 
-    private AuthResponse openSession(User user, RefreshToken refreshToken, String message) {
+    private AuthResponse openSession(User user, RefreshTokenService.Issued refreshToken, String message) {
         user.setLastLogin(LocalDateTime.now());
         users.save(user);
-        return new AuthResponse(true, message, tokens.generateToken(user), AuthResponse.UserData.of(user), refreshToken.getToken());
+        return new AuthResponse(true, message, tokens.generateToken(user), AuthResponse.UserData.of(user), refreshToken.value());
     }
 
     /** Cambiar la clave cierra las sesiones abiertas con la anterior. */

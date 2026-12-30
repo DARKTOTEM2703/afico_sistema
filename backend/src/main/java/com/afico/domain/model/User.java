@@ -52,7 +52,7 @@ public class User {
     private LocalDateTime lastLogin;
 
     // Magic Link para autenticación y recuperación de contraseña
-    @Column(name = "magic_link_token", unique = true, length = 36)
+    @Column(name = "magic_link_token", unique = true, length = 64)
     private String magicLinkToken;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")

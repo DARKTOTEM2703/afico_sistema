@@ -17,7 +17,7 @@ public interface ClientRepository extends JpaRepository<Client, Long>, JpaSpecif
 
     Optional<Client> findByPhone(String phone);
 
-    Optional<Client> findByMagicLinkToken(UUID magicLinkToken);
+    Optional<Client> findByMagicLinkToken(String magicLinkToken);
 
     boolean existsByPhone(String phone);
 

@@ -38,4 +38,14 @@ class MercadoPagoGatewayTest {
         assertThat(gateway.isConfigured()).isFalse();
         assertThatThrownBy(() -> gateway.findPayment("1")).isInstanceOf(BusinessRuleException.class);
     }
+
+    @Test
+    void soloUnRechazoDefinitivoAseguraQueNoHuboCargo() {
+        for (int status : new int[]{400, 401, 422}) {
+            org.junit.jupiter.api.Assertions.assertTrue(MercadoPagoGateway.isDefinitive(status));
+        }
+        for (int status : new int[]{408, 409, 500, 503}) {
+            org.junit.jupiter.api.Assertions.assertFalse(MercadoPagoGateway.isDefinitive(status));
+        }
+    }
 }

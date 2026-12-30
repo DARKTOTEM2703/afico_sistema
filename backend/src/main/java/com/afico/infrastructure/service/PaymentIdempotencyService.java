@@ -37,18 +37,26 @@ public class PaymentIdempotencyService {
         if (repository.insertIfAbsent(key, loanId, amount, now) == 1) {
             return Optional.empty();
         }
-        IdempotentPayment existing = repository.findByIdempotencyKey(key).orElseThrow();
-        if (!existing.getLoanId().equals(loanId) || existing.getAmount().compareTo(amount) != 0) {
-            throw new ConflictException("La clave de idempotencia ya se usó en otro pago");
-        }
-        if (existing.getStatus() != PaymentStatus.PENDING || existing.getMercadoPagoPaymentId() != null) {
-            return Optional.of(toResponse(existing));
+        Optional<ProcessPaymentResponse> finished = finished(key, loanId, amount);
+        if (finished.isPresent()) {
+            return finished;
         }
         // La misma clave viaja a la pasarela, así que retomar una reserva abandonada no duplica el cargo
         if (repository.takeOver(key, now, now.minus(ABANDONED_AFTER)) == 1) {
             return Optional.empty();
         }
         throw new ConflictException("Este pago ya se está procesando");
+    }
+
+    /** @return la respuesta original si la clave ya tiene resultado; vacío si es nueva o sigue sin él */
+    public Optional<ProcessPaymentResponse> finished(String key, Long loanId, BigDecimal amount) {
+        return repository.findByIdempotencyKey(key).flatMap(existing -> {
+            if (!existing.getLoanId().equals(loanId) || existing.getAmount().compareTo(amount) != 0) {
+                throw new ConflictException("La clave de idempotencia ya se usó en otro pago");
+            }
+            boolean hasResult = existing.getStatus() != PaymentStatus.PENDING || existing.getMercadoPagoPaymentId() != null;
+            return hasResult ? Optional.of(toResponse(existing)) : Optional.empty();
+        });
     }
 
     public void complete(String key, String gatewayPaymentId, ProcessPaymentResponse response) {

@@ -1,5 +1,6 @@
 package com.afico.infrastructure.service;
 
+import com.afico.infrastructure.security.TokenHash;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.infrastructure.adapter.out.persistence.entity.Client;
 import com.afico.infrastructure.adapter.out.persistence.repository.ClientRepository;
@@ -30,6 +31,7 @@ public class PortalAccessService {
     @Transactional(readOnly = true)
     public Client clientFor(String token) {
         return parse(token)
+                .map(uuid -> TokenHash.of(uuid.toString()))
                 .flatMap(clients::findByMagicLinkToken)
                 .filter(c -> c.getMagicLinkExpiresAt() == null
                         || c.getMagicLinkExpiresAt().isAfter(LocalDateTime.now(clock)))
@@ -40,9 +42,10 @@ public class PortalAccessService {
     @Transactional
     public PortalLink issue(Long clientId) {
         Client client = find(clientId);
-        client.setMagicLinkToken(UUID.randomUUID());
+        String token = UUID.randomUUID().toString();
+        client.setMagicLinkToken(TokenHash.of(token));
         client.setMagicLinkExpiresAt(LocalDateTime.now(clock).plusDays(linkDays));
-        return new PortalLink(frontendUrl + "/portal?token=" + client.getMagicLinkToken(), client.getMagicLinkExpiresAt());
+        return new PortalLink(frontendUrl + "/portal?token=" + token, client.getMagicLinkExpiresAt());
     }
 
     @Transactional

@@ -9,7 +9,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 /**
  * Refresh Token Entity para extender la sesión del usuario
@@ -34,7 +33,8 @@ public class RefreshToken {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 36)
+    /** SHA-256 del token; el valor real solo lo tiene quien inició sesión. */
+    @Column(nullable = false, unique = true, length = 64)
     private String token;
 
     @JsonIgnore
@@ -70,9 +70,6 @@ public class RefreshToken {
     protected void onCreate() {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
-        }
-        if (token == null) {
-            token = UUID.randomUUID().toString();
         }
         if (revoked == null) {
             revoked = false;

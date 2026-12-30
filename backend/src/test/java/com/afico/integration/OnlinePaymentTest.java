@@ -144,6 +144,89 @@ class OnlinePaymentTest extends IntegrationTest {
         assertThat(balance(office, loan)).isEqualByComparingTo("1200");
     }
 
+    @Test
+    void repetirElCobroQueLiquidoElPrestamoDevuelveLaRespuestaOriginal() {
+        String key = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(key))).thenReturn(payment(Status.APPROVED, "1200"));
+        assertThat(charge(key, 1200).status()).isEqualTo(200);
+
+        var repeated = charge(key, 1200);
+        assertThat(repeated.status()).as(repeated.body().toString()).isEqualTo(200);
+        assertThat(repeated.body().path("paymentId").asText()).isEqualTo(paymentId);
+        verify(gateway, times(1)).charge(any(), eq(key));
+    }
+
+    @Test
+    void sinSaberElResultadoNoSeCobraDeNuevoConLaMismaClave() {
+        String key = UUID.randomUUID().toString();
+        when(gateway.charge(any(), eq(key))).thenThrow(new PaymentGatewayException("sin respuesta", false, null));
+        assertThat(charge(key, 300).status()).isEqualTo(502);
+        assertThat(charge(key, 300).status()).isEqualTo(409);
+        verify(gateway, times(1)).charge(any(), eq(key));
+    }
+
+    @Test
+    void elAvisoDeAprobadoYLaRespuestaDelCobroAbonanUnaSolaVez() throws Exception {
+        String key = UUID.randomUUID().toString();
+        gatewayReports(Status.APPROVED, "300");
+        when(gateway.charge(any(), eq(key))).thenAnswer(call -> {
+            notify(paymentId, sign(paymentId)); // el webhook llega antes que la respuesta del cobro
+            return payment(Status.APPROVED, "300");
+        });
+        assertThat(charge(key, 300).status()).isEqualTo(200);
+        assertThat(balance(office, loan)).isEqualByComparingTo("900");
+    }
+
+    @Test
+    void avisosAprobadosSimultaneosAbonanUnaSolaVez() throws Exception {
+        gatewayReports(Status.APPROVED, "300");
+        String signature = sign(paymentId);
+        assertThat(atOnce(8, () -> notify(paymentId, signature).status())).containsOnly(200);
+        assertThat(balance(office, loan)).isEqualByComparingTo("900");
+    }
+
+    @Test
+    void cobrosDistintosSimultaneosNoPierdenNingunAbono() throws Exception {
+        when(gateway.charge(any(), any())).thenAnswer(call -> new GatewayPayment(
+                String.valueOf(ThreadLocalRandom.current().nextLong(1_000_000_000, 9_000_000_000L)), loan,
+                Status.APPROVED, "accredited", new BigDecimal("100"), BigDecimal.ZERO));
+        assertThat(atOnce(6, () -> charge(UUID.randomUUID().toString(), 100).status())).containsOnly(200);
+        assertThat(balance(office, loan)).isEqualByComparingTo("600");
+    }
+
+    @Test
+    void unReembolsoQueLlegaAntesQueLaAprobacionNoAbona() throws Exception {
+        gatewayReports(Status.REFUNDED, "300");
+        assertThat(notify(paymentId, sign(paymentId)).status()).isEqualTo(200);
+        gatewayReports(Status.APPROVED, "300");
+        assertThat(notify(paymentId, sign(paymentId)).status()).isEqualTo(200);
+        assertThat(balance(office, loan)).isEqualByComparingTo("1200");
+    }
+
+    @Test
+    void unAvisoAtrasadoDePendienteORechazadoNoDeshaceElAbono() throws Exception {
+        gatewayReports(Status.APPROVED, "300");
+        notify(paymentId, sign(paymentId));
+        for (Status late : List.of(Status.PENDING, Status.REJECTED)) {
+            gatewayReports(late, "300");
+            assertThat(notify(paymentId, sign(paymentId)).status()).isEqualTo(200);
+            assertThat(balance(office, loan)).isEqualByComparingTo("900");
+        }
+    }
+
+    private static <T> List<T> atOnce(int times, Callable<T> task) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(times);
+        try {
+            List<T> results = new ArrayList<>();
+            for (Future<T> result : pool.invokeAll(Collections.nCopies(times, task))) {
+                results.add(result.get());
+            }
+            return results;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private Response charge(String key, int amount) {
         return call(HttpMethod.POST, "/api/v1/payments/mercadopago/process-payment", office.token(), Map.of(
                 "loanId", loan, "amount", amount, "description", "Pago", "cardToken", "tok_prueba",

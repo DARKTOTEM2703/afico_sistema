@@ -106,6 +106,11 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
         return loanIdFrom(payment.getExternalReference()).map(loanId -> toGatewayPayment(payment, loanId));
     }
 
+    /** Un 408 o un 409 no aseguran que no hubo cargo: se tratan como resultado desconocido. */
+    static boolean isDefinitive(int httpStatus) {
+        return httpStatus >= 400 && httpStatus < 500 && httpStatus != 408 && httpStatus != 409;
+    }
+
     static Optional<Long> loanIdFrom(String externalReference) {
         if (externalReference == null || !externalReference.matches(REFERENCE_PREFIX + "\\d{1,18}")) {
             return Optional.empty();
@@ -146,7 +151,7 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
             int status = e.getStatusCode();
             log.error("Mercado Pago respondió {}: {}", status,
                     e.getApiResponse() != null ? e.getApiResponse().getContent() : e.getMessage());
-            throw new PaymentGatewayException("Mercado Pago rechazó la solicitud", status >= 400 && status < 500, e);
+            throw new PaymentGatewayException("Mercado Pago rechazó la solicitud", isDefinitive(status), e);
         } catch (MPException e) {
             log.error("Sin respuesta de Mercado Pago", e);
             throw new PaymentGatewayException("No hubo respuesta de Mercado Pago", false, e);

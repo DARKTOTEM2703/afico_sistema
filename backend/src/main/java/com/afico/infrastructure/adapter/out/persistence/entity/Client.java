@@ -77,8 +77,9 @@ public class Client {
     private UUID createdBy;
 
     /** Acceso al portal: el token es la credencial del cliente. */
-    @Column(name = "magic_link_token")
-    private UUID magicLinkToken;
+    /** SHA-256 del token del enlace. */
+    @Column(name = "magic_link_token", length = 64)
+    private String magicLinkToken;
 
     @Column(name = "magic_link_expires_at")
     private LocalDateTime magicLinkExpiresAt;

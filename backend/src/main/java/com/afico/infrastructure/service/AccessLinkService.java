@@ -1,5 +1,6 @@
 package com.afico.infrastructure.service;
 
+import com.afico.infrastructure.security.TokenHash;
 import com.afico.domain.model.User;
 import com.afico.infrastructure.adapter.out.email.EmailService;
 import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
@@ -40,7 +41,7 @@ public class AccessLinkService {
         String previousToken = user.getMagicLinkToken();
         LocalDateTime previousExpiry = user.getMagicLinkExpiresAt();
         String token = UUID.randomUUID().toString();
-        User saved = store(user, token, LocalDateTime.now().plus(LIFE));
+        User saved = store(user, TokenHash.of(token), LocalDateTime.now().plus(LIFE));
         if (sender.send(saved.getEmail(), saved.getFullName(), token)) {
             return true;
         }

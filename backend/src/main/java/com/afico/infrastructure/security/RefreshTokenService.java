@@ -1,5 +1,6 @@
 package com.afico.infrastructure.security;
 
+import com.afico.domain.exception.InvalidTokenException;
 import com.afico.domain.model.RefreshToken;
 import com.afico.domain.model.User;
 import com.afico.infrastructure.adapter.out.persistence.repository.RefreshTokenRepository;
@@ -37,12 +38,13 @@ public class RefreshTokenService {
      * Crea un nuevo refresh token para el usuario
      */
     @Transactional
-    public RefreshToken createRefreshToken(User user, HttpServletRequest request) {
+    public Issued createRefreshToken(User user, HttpServletRequest request) {
         log.info("Creating refresh token for user: {}", user.getEmail());
 
+        String value = UUID.randomUUID().toString();
         RefreshToken refreshToken = RefreshToken.builder()
                 .user(user)
-                .token(UUID.randomUUID().toString())
+                .token(TokenHash.of(value))
                 .expiresAt(LocalDateTime.now().plusSeconds(refreshTokenDurationMs / 1000))
                 .createdAt(LocalDateTime.now())
                 .revoked(false)
@@ -51,30 +53,29 @@ public class RefreshTokenService {
                 .deviceInfo(extractDeviceInfo(request))
                 .build();
 
-        return refreshTokenRepository.save(refreshToken);
+        refreshTokenRepository.save(refreshToken);
+        return new Issued(refreshToken, value);
     }
 
     /**
      * Busca un token por su valor y verifica si es válido
      */
     public Optional<RefreshToken> findByToken(String token) {
-        return refreshTokenRepository.findByToken(token)
+        return refreshTokenRepository.findByToken(TokenHash.of(token))
                 .filter(RefreshToken::isValid);
     }
 
     /**
-     * Rota el token: revoca el actual y crea uno nuevo
-     * Esta es la mejor práctica de seguridad
+     * Rota el token: revoca el actual y crea uno nuevo. La revocación es atómica: si dos solicitudes
+     * presentan el mismo token a la vez, solo una obtiene sesión.
      */
     @Transactional
-    public RefreshToken rotateToken(RefreshToken oldToken, HttpServletRequest request) {
+    public Issued rotateToken(RefreshToken oldToken, HttpServletRequest request) {
         log.info("Rotating refresh token for user: {}", oldToken.getUser().getEmail());
 
-        // Revoca el token anterior
-        oldToken.revoke();
-        refreshTokenRepository.save(oldToken);
-
-        // Crea un nuevo token
+        if (refreshTokenRepository.revokeIfActive(oldToken.getId()) != 1) {
+            throw new InvalidTokenException("Refresh token inválido");
+        }
         return createRefreshToken(oldToken.getUser(), request);
     }
 
@@ -83,7 +84,7 @@ public class RefreshTokenService {
      */
     @Transactional
     public void revokeToken(String token) {
-        refreshTokenRepository.findByToken(token).ifPresent(rt -> {
+        refreshTokenRepository.findByToken(TokenHash.of(token)).ifPresent(rt -> {
             rt.revoke();
             refreshTokenRepository.save(rt);
             log.info("Refresh token revoked for user: {}", rt.getUser().getEmail());
@@ -143,5 +144,8 @@ public class RefreshTokenService {
             if (userAgent.contains("Linux")) return "Linux PC";
             return "Desktop";
         }
+    }
+    /** El token recién creado: {@code value} es lo único que se entrega y no queda guardado. */
+    public record Issued(RefreshToken stored, String value) {
     }
 }

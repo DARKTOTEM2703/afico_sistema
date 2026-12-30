@@ -43,6 +43,12 @@ public class MercadoPagoService {
      * de modo que un doble clic o un reintento nunca genera dos cargos.
      */
     public ProcessPaymentResponse chargeCard(CardCharge charge, String idempotencyKey) {
+        // Antes de validar el préstamo: si este cobro ya terminó (quizá lo liquidó) se responde lo mismo que entonces
+        Optional<ProcessPaymentResponse> finished =
+                idempotency.finished(idempotencyKey, charge.loanId(), charge.amount());
+        if (finished.isPresent()) {
+            return finished.get();
+        }
         requirePayable(charge.loanId(), charge.amount());
         Optional<ProcessPaymentResponse> previous =
                 idempotency.reserve(idempotencyKey, charge.loanId(), charge.amount());

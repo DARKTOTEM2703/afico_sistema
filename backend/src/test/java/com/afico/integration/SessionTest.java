@@ -14,6 +14,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionTest extends IntegrationTest {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @Test
     void elTokenDeRenovacionSirveUnaSolaVez() {
         var session = login(UserRole.OPERADOR);
@@ -119,6 +122,42 @@ class SessionTest extends IntegrationTest {
         user.setRole(UserRole.OPERADOR);
         users.save(user);
         assertThat(call(HttpMethod.GET, "/api/v1/users", admin.token(), null).status()).isEqualTo(403);
+    }
+
+    @Test
+    void unTokenDeRenovacionUsadoALaVezSoloAbreUnaSesion() throws Exception {
+        String value = login(UserRole.OPERADOR).refreshToken();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            java.util.concurrent.Callable<Integer> renew = () -> refresh(value).status();
+            int opened = 0;
+            for (var result : pool.invokeAll(java.util.Collections.nCopies(8, renew))) {
+                opened += result.get() == 200 ? 1 : 0;
+            }
+            assertThat(opened).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void losTokensDeSesionNoSeGuardanEnClaro() {
+        var session = login(UserRole.OPERADOR);
+        List<String> stored = jdbc.queryForList("SELECT token FROM refresh_tokens WHERE user_id = ?", String.class,
+                session.user().getId());
+        assertThat(stored).containsExactly(sha256(session.refreshToken()));
+        // Quien lea la base no puede usar lo que encuentre
+        assertThat(refresh(stored.get(0)).status()).isEqualTo(401);
+        assertThat(refresh(session.refreshToken()).status()).isEqualTo(200);
+    }
+
+    private static String sha256(String value) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private Response attempt(User user, String password, String fakeIp) {

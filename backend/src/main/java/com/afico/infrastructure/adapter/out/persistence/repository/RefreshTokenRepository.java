@@ -20,6 +20,11 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "user") // se usa fuera de la transacción
     Optional<RefreshToken> findByToken(String token);
 
+    /** @return 1 si esta llamada lo revocó; 0 si ya lo estaba */
+    @Modifying
+    @Query("UPDATE RefreshToken rt SET rt.revoked = true WHERE rt.id = :id AND rt.revoked = false")
+    int revokeIfActive(@Param("id") Long id);
+
     /**
      * Revoca todos los tokens de un usuario
      */

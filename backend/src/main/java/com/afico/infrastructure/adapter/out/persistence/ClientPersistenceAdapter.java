@@ -1,5 +1,6 @@
 package com.afico.infrastructure.adapter.out.persistence;
 
+import com.afico.infrastructure.security.TokenHash;
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.domain.model.Client;
 import com.afico.infrastructure.adapter.out.persistence.repository.ClientRepository;
@@ -24,7 +25,7 @@ public class ClientPersistenceAdapter implements LoadClientPort {
     /** Un enlace vencido se comporta igual que uno inexistente. */
     @Override
     public Optional<Client> loadClientByMagicLinkToken(UUID token) {
-        return repository.findByMagicLinkToken(token)
+        return repository.findByMagicLinkToken(TokenHash.of(token.toString()))
                 .filter(c -> c.getMagicLinkExpiresAt() == null || c.getMagicLinkExpiresAt().isAfter(LocalDateTime.now()))
                 .map(this::toDomain);
     }
