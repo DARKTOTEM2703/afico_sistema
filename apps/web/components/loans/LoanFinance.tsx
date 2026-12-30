@@ -181,7 +181,7 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
   const [tone, label] = STATUS[item.status];
   const execute = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const reference = text(new FormData(event.currentTarget), "reference") ?? "";
+    const reference = text(new FormData(event.currentTarget), `reference-${item.id}`) ?? "";
     act.mutate(() => financeService.execute(loanId, item.id, reference));
   };
   return (
@@ -210,7 +210,7 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
       )}
       {item.status === "AUTHORIZED" && (
         <form onSubmit={execute} className="space-y-2">
-          <TextField id="reference" label="Comprobante de la devolución ya hecha" required maxLength={200} />
+          <TextField id={`reference-${item.id}`} label="Comprobante de la devolución ya hecha" required maxLength={200} />
           <Button type="submit" busy={act.isPending}>Registrar devolución</Button>
         </form>
       )}

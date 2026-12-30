@@ -120,7 +120,7 @@ public class AdjustmentService {
     // ==================== Interno ====================
 
     /** La pasarela reporta dinero devuelto que todavía no está registrado: se abre la solicitud. */
-    void detected(LoanLedger ledger, Long paymentId, BigDecimal reportedTotal) {
+    public void detected(LoanLedger ledger, Long paymentId, BigDecimal reportedTotal) {
         Long loanId = ledger.loan().getId();
         BigDecimal pending = reportedTotal.subtract(ledger.refunded(paymentId))
                 .subtract(requested(loanId, paymentId, Type.PAYMENT_REFUND, null));
@@ -131,7 +131,7 @@ public class AdjustmentService {
     }
 
     /** La pasarela devolvió el pago completo: las solicitudes abiertas sobre él ya no aplican. */
-    void closeRequestsFor(Long loanId, Long paymentId) {
+    public void closeRequestsFor(Long loanId, Long paymentId) {
         adjustments.findByLoanId(loanId).stream()
                 .filter(a -> a.open() && paymentId.equals(a.paymentId()))
                 .forEach(a -> adjustments.save(a.rejected("Cubierta por el reembolso total de la pasarela")));

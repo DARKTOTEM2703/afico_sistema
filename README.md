@@ -16,6 +16,8 @@ La cobranza en campo necesita saber a quién visitar primero, evitar cobros dupl
 | Cobrador (móvil) | Ruta del día por prioridad, cobro con ubicación y QR del cliente; reintentar un cobro no lo duplica |
 | Cliente | Portal con saldo y pagos mediante un enlace personal con vencimiento |
 
+Cada pago muestra a dónde fue cada peso (intereses, capital, mora, pago adelantado). Las reglas de aplicación, mora, devoluciones y conciliación, con ejemplos y validaciones legales pendientes, están en [docs/politica-financiera.md](docs/politica-financiera.md).
+
 ## Arquitectura
 
 ```mermaid
@@ -76,9 +78,9 @@ Resultado en esta copia (30-dic-2026, local):
 
 | Comprobación | Resultado |
 |---|---|
-| API (`mvn test`, Testcontainers) | 165/165 |
+| API (`mvn test`, Testcontainers) | 195/195 |
 | Web: lint, tipos, compilación | Correctos |
-| Web: Vitest | 41/41 |
+| Web: Vitest | 42/42 |
 | Punta a punta (Playwright) | 16/16 |
 | `npm audit --omit=dev` | 0 vulnerabilidades |
 
@@ -116,7 +118,9 @@ Reglas principales: ninguna cuota vence en domingo; hasta 7 días de atraso es `
 - Reutilizar un token de renovación ya rotado se rechaza, pero no cierra las demás sesiones.
 - Cada préstamo admite un solo cobro con tarjeta sin confirmar. Si la respuesta de la pasarela nunca llega, ni el aviso ni un reintento con la misma clave, los cobros con tarjeta de ese préstamo quedan detenidos hasta revisarlo a mano.
 - No se detectan dos cobros parciales seguidos y legítimos en apariencia; el enlace de pago y el cobro en efectivo no se bloquean mientras hay un cobro con tarjeta en curso.
-- Los reembolsos parciales se registran en el log y se concilian a mano.
+- Las devoluciones se registran y autorizan en el sistema, pero el dinero se devuelve fuera de él.
+- La figura jurídica está pendiente, no se calcula IVA y las reglas de excedentes y mora requieren validación legal ([detalle](docs/politica-financiera.md#8-pendiente-de-validar-legal-y-contractual)).
+- La migración `V17` requiere respaldo previo; tiene reversa manual probada. No se ha aplicado en producción.
 - Un cobrador solo abre los comprobantes que subió; los subidos antes de este cambio los abre la oficina.
 - Un token de acceso emitido sigue vigente hasta 15 minutos tras cerrar sesión.
 - Sin trabajo sin conexión; lectura de QR con cámara de teléfono sin probar.
