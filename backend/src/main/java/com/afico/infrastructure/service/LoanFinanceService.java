@@ -352,7 +352,9 @@ public class LoanFinanceService {
                 .filter(p -> Payment.STATUS_COMPLETED.equals(p.getStatus()))
                 .map(p -> p.getAmount().subtract(ledger.refunded(p.getId())))
                 .reduce(ZERO, BigDecimal::add);
-        BigDecimal reflected = entity.getPaidAmount().add(sum(movements, Movement.Concept.MORATORY))
+        // La mora condonada no es dinero recibido
+        BigDecimal reflected = entity.getPaidAmount().add(sum(movements.stream()
+                        .filter(m -> m.kind() != Movement.Kind.WAIVER).toList(), Movement.Concept.MORATORY))
                 .add(ledger.surplus());
         if (reflected.compareTo(money) > 0) {
             differences.add(new Difference("Pagado sin un pago registrado que lo respalde", reflected, money));

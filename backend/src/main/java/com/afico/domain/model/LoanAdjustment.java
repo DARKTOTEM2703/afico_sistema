@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Solicitud de devolver dinero: parte de un pago o saldo a favor sin usar. La pide una persona, la autoriza
+ * Solicitud de devolver dinero (parte de un pago o saldo a favor) o de condonar interés moratorio. La pide una persona, la autoriza
  * otra y solo al registrar el comprobante (conciliación) se mueve el historial.
  */
 public record LoanAdjustment(Long id, Long loanId, Long paymentId, Type type, BigDecimal amount, String reason,
@@ -13,7 +13,7 @@ public record LoanAdjustment(Long id, Long loanId, Long paymentId, Type type, Bi
                              LocalDateTime authorizedAt, UUID executedBy, LocalDateTime executedAt,
                              String reference, String closingNote) {
 
-    public enum Type { PAYMENT_REFUND, ADVANCE_RETURN }
+    public enum Type { PAYMENT_REFUND, ADVANCE_RETURN, MORATORY_WAIVER }
 
     public enum Status { REQUESTED, AUTHORIZED, EXECUTED, REJECTED }
 

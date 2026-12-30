@@ -51,7 +51,9 @@ public class LoanService {
 
         for (int i = 1; i <= count; i++) {
             if (i > 1) {
-                currentDate = calculateNextDueDate(currentDate, loan.getFrequency());
+                // La mensual se cuenta desde el inicio: un domingo o un febrero no recorre las siguientes
+                currentDate = "MONTHLY".equals(loan.getFrequency()) ? loan.getStartDate().plusMonths(i - 1L)
+                        : calculateNextDueDate(currentDate, loan.getFrequency());
             }
             // RN-01: Skip Sundays for ALL frequencies
             currentDate = skipSundays(currentDate);

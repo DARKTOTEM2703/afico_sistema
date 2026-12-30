@@ -227,6 +227,23 @@ public class LoanLedger {
         settle(on);
     }
 
+    /** Perdona mora, de la cuota más antigua a la más reciente. No mueve dinero. */
+    public void waiveMoratory(BigDecimal amount, Long adjustmentId, LocalDate on) {
+        if (amount.compareTo(moratoryDue(on)) > 0) {
+            throw new IllegalStateException("No hay tanta mora por condonar");
+        }
+        BigDecimal remaining = amount;
+        for (AmortizationSchedule installment : ordered()) {
+            BigDecimal part = remaining.min(MoratoryInterest.due(installment, history, terms, on));
+            if (part.signum() > 0) {
+                add(Kind.WAIVER, null, adjustmentId, Concept.MORATORY, null, installment.getInstallmentNumber(),
+                        part, on);
+                remaining = remaining.subtract(part);
+            }
+        }
+        settle(on);
+    }
+
     /** Devuelve saldo a favor que no se usó. */
     public void returnAdvance(BigDecimal amount, Long adjustmentId, LocalDate on) {
         if (amount.compareTo(loan.getAdvanceAmount()) > 0) {

@@ -67,7 +67,13 @@ class PoliticaFinancieraMigrationTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
                     + "WHERE table_name = 'loans' AND column_name = 'advance_amount'", Integer.class)).isZero();
 
-            migrate(source, "17"); // se puede volver a aplicar
+            migrate(source, "18"); // se puede volver a aplicar, y lo existente queda marcado como simulado
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loans WHERE simulated", Integer.class)).isEqualTo(2);
+
+            jdbc.execute(Files.readString(Path.of("db/rollback/V18__reversa.sql")));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
+                    + "WHERE column_name = 'simulated'", Integer.class)).isZero();
+            migrate(source, "18");
         }
     }
 

@@ -8,7 +8,7 @@ import java.util.UUID;
 public record Movement(Long id, Long loanId, Long paymentId, Long adjustmentId, Kind kind, Concept concept,
                        Allocation allocation, Integer installment, BigDecimal amount, LocalDate date, UUID actor) {
 
-    public enum Kind { OPENING, RECEIPT, APPLICATION, REVERSAL, REFUND }
+    public enum Kind { OPENING, RECEIPT, APPLICATION, REVERSAL, REFUND, WAIVER }
 
     /** BALANCE: abono al saldo sin desglose (préstamo sin calendario de cuotas). */
     public enum Concept { INTEREST, MORATORY, PRINCIPAL, BALANCE }

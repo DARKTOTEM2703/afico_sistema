@@ -36,7 +36,7 @@ public class CreateLoanRequest {
     private BigDecimal interestRate;
 
     @NotNull(message = "Frequency is required")
-    @Pattern(regexp = "DAILY|WEEKLY", message = "Frequency must be DAILY or WEEKLY")
+    @Pattern(regexp = "DAILY|WEEKLY|BIWEEKLY|MONTHLY", message = "Frecuencia no soportada")
     private String frequency;
 
     @NotNull(message = "Number of installments is required")

@@ -1,5 +1,6 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.domain.model.FinancialMode;
 import com.afico.application.port.out.PaymentGatewayPort.CardCharge;
 import com.afico.application.port.out.PaymentGatewayPort.Checkout;
 import com.afico.application.port.out.PaymentGatewayPort.CheckoutRequest;
@@ -93,6 +94,8 @@ public class MercadoPagoController {
     @GetMapping("/public-key")
     @Operation(summary = "Clave pública para tokenizar tarjetas en el navegador")
     public Map<String, Object> publicKey() {
-        return Map.of("configured", !publicKey.isBlank(), "publicKey", publicKey);
+        // Una clave que no sea de prueba no sale del servidor: con ella el navegador tokenizaría tarjetas reales
+        boolean test = FinancialMode.isTestCredential(publicKey);
+        return Map.of("configured", test, "publicKey", test ? publicKey : "");
     }
 }

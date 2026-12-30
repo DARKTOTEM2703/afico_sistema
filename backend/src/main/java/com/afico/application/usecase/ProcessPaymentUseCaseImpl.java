@@ -212,7 +212,7 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
         payment.setSource(Payment.SOURCE_AUTOMATIC);
         payment.setExternalReferenceId(gateway.id());
         payment.setAppTransactionId(transactionId);
-        payment.setDescription("Mercado Pago #" + gateway.id());
+        payment.setDescription("Mercado Pago #" + gateway.id() + " (sandbox, simulado)");
         return payment;
     }
 
