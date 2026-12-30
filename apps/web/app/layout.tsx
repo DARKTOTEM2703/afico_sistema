@@ -40,6 +40,10 @@ export default function RootLayout({
         >
           Saltar al contenido principal
         </a>
+        {/* El servidor no admite otro modo: ver FinancialMode */}
+        <p className="border-b border-amber-500/40 bg-amber-500/15 px-4 py-1 text-center text-xs font-medium">
+          Modo simulación: datos ficticios, no se mueve dinero
+        </p>
         <PreferencesProvider>
           <QueryProvider>
             <AuthProvider>{children}</AuthProvider>

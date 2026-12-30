@@ -104,6 +104,7 @@ class SimulacionTest extends IntegrationTest {
         assertThat(total(mine, "capitalPrestado")).isEqualByComparingTo("1000");
         assertThat(total(mine, "pagosSimulados")).isEqualByComparingTo("300");
         assertThat(total(mine, "interesesCobrados")).isPositive();
+        assertThat(total(mine, "capitalRecuperado")).isPositive();
         assertThat(total(mine, "capitalPendiente")).isLessThan(new BigDecimal("1000"));
         assertThat(mine.path("real").path("enabled").asBoolean()).isFalse();
         assertThat(mine.toString()).doesNotContain("rentabilidadEstimada");
@@ -148,6 +149,43 @@ class SimulacionTest extends IntegrationTest {
         JsonNode monthly = response.body().path("offers").path(1).path("schedule");
         assertThat(monthly.path(2).path("dueDate").asText()).isEqualTo("2027-03-31");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM loans", Long.class)).isEqualTo(before);
+    }
+
+    @Test
+    void lasCuotasPosterioresAlRefinanciamientoNoCuentanComoInteresCalculado() {
+        Session admin = login(User.UserRole.ADMIN);
+        Session collector = login(User.UserRole.COBRADOR);
+        long loan = createLoan(admin, client(), collector.user());
+        assertThat(call(HttpMethod.POST, "/api/v1/loans/" + loan + "/refinance", admin.token(), null).status())
+                .isBetween(200, 201);
+        // Simula que el refinanciamiento fue hace 10 días y que una cuota vieja venció después
+        jdbc.update("UPDATE loans SET rollover_date = CURRENT_DATE - 10 WHERE previous_loan_id = ?", loan);
+        jdbc.update("UPDATE payment_schedules SET due_date = CURRENT_DATE - 5 WHERE loan_id = ?", loan);
+        String url = "/api/v1/simulation/dashboard?from=" + LocalDate.now().minusDays(30) + "&to=" + LocalDate.now()
+                + "&collectorId=" + collector.user().getId();
+
+        // El préstamo nuevo sí aporta su cuota de hoy: se revisan solo las líneas del refinanciado
+        String old = jdbc.queryForObject("SELECT loan_code FROM loans WHERE id = ?", String.class, loan);
+        assertThat(indicator(call(HttpMethod.GET, url, admin.token(), null).body(), "interesesCalculados")
+                .path("lines").findValuesAsText("reference")).doesNotContain(old);
+
+        jdbc.update("UPDATE payment_schedules SET due_date = CURRENT_DATE - 15 WHERE loan_id = ?", loan);
+        assertThat(indicator(call(HttpMethod.GET, url, admin.token(), null).body(), "interesesCalculados")
+                .path("lines").findValuesAsText("reference")).contains(old);
+    }
+
+    @Test
+    void seCreanPrestamosQuincenalesYMensuales() {
+        Session admin = login(User.UserRole.ADMIN);
+        for (String frequency : List.of("BIWEEKLY", "MONTHLY")) {
+            var request = loanRequest(client(), null);
+            request.put("frequency", frequency);
+            Response created = call(HttpMethod.POST, "/api/v1/loans", admin.token(), request);
+
+            assertThat(created.status()).as(created.body().toString()).isEqualTo(201);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM payment_schedules WHERE loan_id = ?", Integer.class,
+                    created.body().path("id").asLong())).isEqualTo(7);
+        }
     }
 
     private static JsonNode indicator(JsonNode board, String key) {

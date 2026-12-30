@@ -8,7 +8,7 @@ export interface Page<T> {
 
 export type LoanStatus = "ACTIVE" | "OVERDUE" | "DEFAULTED" | "PAID" | "ROLLED_OVER" | "CANCELLED" | "PENDING";
 export type PaymentStatus = "AL_CORRIENTE" | "ATRASADO" | "MUY_ATRASADO";
-export type Frequency = "DAILY" | "WEEKLY";
+export type Frequency = "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY";
 
 export interface Loan {
   id: string;
@@ -273,7 +273,7 @@ export interface LoanFinance {
   legalFigure: string;
 }
 
-export type AdjustmentType = "PAYMENT_REFUND" | "ADVANCE_RETURN";
+export type AdjustmentType = "PAYMENT_REFUND" | "ADVANCE_RETURN" | "MORATORY_WAIVER";
 
 export interface AdjustmentInput {
   type: AdjustmentType;
@@ -303,6 +303,8 @@ export interface AdjustmentEffect {
   balanceAfter: number;
   creditBefore: number;
   creditAfter: number;
+  moratoryBefore: number;
+  moratoryAfter: number;
   reopenedInstallments: number[];
 }
 
@@ -312,4 +314,65 @@ export interface Reconciliation {
   moneyReceived: number;
   differences: { concept: string; recorded: number; expected: number }[];
   pending: string[];
+}
+
+export interface SimulationIndicator {
+  key: string;
+  label: string;
+  nature: "SIMULADO" | "PROYECTADO" | "ESTIMACION";
+  formula: string;
+  total: number;
+  lines: { reference: string; detail: string; date: string | null; amount: number }[];
+}
+
+export interface SimulationBoard {
+  mode: "SIMULATION";
+  from: string;
+  to: string;
+  asOf: string;
+  indicators: SimulationIndicator[];
+  notes: string[];
+  real: { enabled: boolean; note: string };
+}
+
+export interface EstimatedExpense {
+  id: number;
+  name: string;
+  category: "NEGOCIO" | "TECNICO";
+  monthlyAmount: number;
+}
+
+export interface SimulationInput {
+  offers: { principal: number; interestRate: number; frequency: Frequency; installments: number; startDate: string }[];
+  scenarios: { name: string; uncollectedPercent: number; operatingCost: number; delayDays: number }[];
+  moratory?: { rate: number; ratePeriod: RatePeriod; dayBasis: number | null; rounding: Rounding };
+  clientId?: number;
+}
+
+export interface SimulationResult {
+  nature: "ESTIMACION";
+  offers: {
+    offer: SimulationInput["offers"][number];
+    installmentAmount: number;
+    totalInterest: number;
+    totalPayable: number;
+    lastDueDate: string;
+    scenarios: {
+      scenario: string;
+      expectedCollected: number;
+      expectedLoss: number;
+      moratoryIncome: number;
+      operatingCost: number;
+      estimatedResult: number;
+    }[];
+  }[];
+  client: {
+    loans: number;
+    paidOff: number;
+    open: number;
+    openBalance: number;
+    overdueInstallments: number;
+    maxDaysOverdue: number;
+  } | null;
+  assumptions: string[];
 }

@@ -247,6 +247,22 @@ class PoliticaFinancieraTest extends IntegrationTest {
         assertThat(result.path("pending").toString()).contains("sin confirmar");
     }
 
+    @Test
+    void unPagoDeSandboxQuedaMarcadoComoSimulado() {
+        Session admin = login(User.UserRole.ADMIN);
+        long loan = createLoan(admin, client(), null);
+        String id = "171";
+
+        notify(id, loan, GatewayPayment.Status.APPROVED, "100", null);
+
+        Map<String, Object> payment = jdbc.queryForMap(
+                "SELECT simulated, notes FROM payments WHERE loan_id = ?", loan);
+        assertThat(payment.get("simulated")).isEqualTo(true);
+        assertThat((String) payment.get("notes")).contains("sandbox, simulado");
+        assertThat(jdbc.queryForObject("SELECT bool_and(simulated) FROM loan_movements WHERE loan_id = ?",
+                Boolean.class, loan)).isTrue();
+    }
+
     // ==================== Casos 15 y 16: devoluciones ====================
 
     @Test

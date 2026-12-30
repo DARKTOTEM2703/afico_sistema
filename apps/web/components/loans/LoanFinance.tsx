@@ -14,6 +14,7 @@ import { financeService } from "@/lib/services/finance.service";
 import type {
   Adjustment,
   AdjustmentInput,
+  AdjustmentType,
   LoanFinance,
   MoratoryTermsInput,
   Payment,
@@ -38,7 +39,13 @@ function useRefresh() {
     ]);
 }
 
-function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; paymentId?: number; max: number; onClose: () => void }) {
+const ADJUSTMENT: Record<AdjustmentType, [title: string, row: string]> = {
+  PAYMENT_REFUND: ["Solicitar reembolso", "Reembolso de un pago"],
+  ADVANCE_RETURN: [`Devolver ${MONEY_LABELS.credit.toLowerCase()}`, `Devolución de ${MONEY_LABELS.credit.toLowerCase()}`],
+  MORATORY_WAIVER: ["Condonar interés moratorio", "Condonación de mora"],
+};
+
+function RefundDialog({ loanId, type, paymentId, max, onClose }: { loanId: string; type: AdjustmentType; paymentId?: number; max: number; onClose: () => void }) {
   const refresh = useRefresh();
   const [input, setInput] = useState<AdjustmentInput | null>(null);
   const effect = useMutation({ mutationFn: (value: AdjustmentInput) => financeService.effect(loanId, value) });
@@ -53,7 +60,7 @@ function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; pay
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value: AdjustmentInput = {
-      type: paymentId ? "PAYMENT_REFUND" : "ADVANCE_RETURN",
+      type,
       paymentId,
       amount: Number(data.get("amount")),
       reason: text(data, "reason") ?? "",
@@ -62,7 +69,7 @@ function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; pay
     effect.mutate(value);
   };
   return (
-    <Dialog title={paymentId ? "Solicitar reembolso" : `Devolver ${MONEY_LABELS.credit.toLowerCase()}`} onClose={onClose}>
+    <Dialog title={ADJUSTMENT[type][0]} onClose={onClose}>
       <div className="space-y-4 text-sm">
         <form onSubmit={handleSubmit} onChange={() => { setInput(null); effect.reset(); }} className="space-y-4">
           <TextField id="amount" label="Importe" type="number" inputMode="decimal" required min={0.01} max={max} step="0.01" />
@@ -77,6 +84,8 @@ function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; pay
               {MONEY_LABELS.pending}: {money(effect.data.balanceBefore)} → <strong>{money(effect.data.balanceAfter)}</strong>
               <br />
               {MONEY_LABELS.credit}: {money(effect.data.creditBefore)} → <strong>{money(effect.data.creditAfter)}</strong>
+              <br />
+              Interés moratorio: {money(effect.data.moratoryBefore)} → <strong>{money(effect.data.moratoryAfter)}</strong>
               {effect.data.reopenedInstallments.length > 0 && (
                 <>
                   <br />
@@ -101,7 +110,8 @@ export function PaymentDetailDialog({ loanId, payment, onClose }: { loanId: stri
     queryFn: () => financeService.payment(loanId, payment.id),
   });
   if (refunding && detail.data) {
-    return <RefundDialog loanId={loanId} paymentId={payment.id} max={detail.data.received - detail.data.refunded} onClose={onClose} />;
+    const max = detail.data.received - detail.data.refunded;
+    return <RefundDialog loanId={loanId} type="PAYMENT_REFUND" paymentId={payment.id} max={max} onClose={onClose} />;
   }
   return (
     <Dialog title={`Pago ${payment.paymentCode}`} onClose={onClose}>
@@ -188,7 +198,7 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
     <div className="space-y-2 border-t border-border pt-3 text-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="font-medium tabular-nums">
-          {money(item.amount)} · {item.type === "PAYMENT_REFUND" ? "Reembolso de un pago" : MONEY_LABELS.credit}
+          {money(item.amount)} · {ADJUSTMENT[item.type][1]}
         </span>
         <Badge tone={tone}>{label}</Badge>
       </div>
@@ -210,8 +220,8 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
       )}
       {item.status === "AUTHORIZED" && (
         <form onSubmit={execute} className="space-y-2">
-          <TextField id={`reference-${item.id}`} label="Comprobante de la devolución ya hecha" required maxLength={200} />
-          <Button type="submit" busy={act.isPending}>Registrar devolución</Button>
+          <TextField id={`reference-${item.id}`} label={item.type === "MORATORY_WAIVER" ? "Referencia de la condonación" : "Comprobante de la devolución ya hecha"} required maxLength={200} />
+          <Button type="submit" busy={act.isPending}>{item.type === "MORATORY_WAIVER" ? "Aplicar condonación" : "Registrar devolución"}</Button>
         </form>
       )}
     </div>
@@ -222,7 +232,7 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
 export function LoanFinanceCard({ loanId }: { loanId: string }) {
   const { user } = useAuth();
   const refresh = useRefresh();
-  const [dialog, setDialog] = useState<"terms" | "return" | null>(null);
+  const [dialog, setDialog] = useState<"terms" | "return" | "waive" | null>(null);
   const finance = useQuery({ queryKey: ["loans", loanId, "finance"], queryFn: () => financeService.get(loanId) });
   const adjustments = useQuery({ queryKey: ["loans", loanId, "adjustments"], queryFn: () => financeService.adjustments(loanId) });
   const reconciliation = useMutation({ mutationFn: () => financeService.reconcile(loanId) });
@@ -254,6 +264,7 @@ export function LoanFinanceCard({ loanId }: { loanId: string }) {
             <div className="flex flex-wrap gap-2">
               {approver && <Button variant="outline" onClick={() => setDialog("terms")}>Condiciones de mora</Button>}
               {f.credit > 0 && <Button variant="outline" onClick={() => setDialog("return")}>Devolver adelanto</Button>}
+              {f.moratoryDue > 0 && <Button variant="outline" onClick={() => setDialog("waive")}>Condonar mora</Button>}
               <Button variant="outline" busy={reconciliation.isPending} onClick={() => reconciliation.mutate()}>Conciliar</Button>
             </div>
             {f.consent ? (
@@ -282,7 +293,8 @@ export function LoanFinanceCard({ loanId }: { loanId: string }) {
               </Alert>
             )}
             {dialog === "terms" && <TermsDialog loanId={loanId} finance={f} onClose={() => setDialog(null)} />}
-            {dialog === "return" && <RefundDialog loanId={loanId} max={f.credit} onClose={() => setDialog(null)} />}
+            {dialog === "return" && <RefundDialog loanId={loanId} type="ADVANCE_RETURN" max={f.credit} onClose={() => setDialog(null)} />}
+            {dialog === "waive" && <RefundDialog loanId={loanId} type="MORATORY_WAIVER" max={f.moratoryDue} onClose={() => setDialog(null)} />}
           </div>
         )}
       </QueryState>

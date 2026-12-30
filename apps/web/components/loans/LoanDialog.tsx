@@ -85,6 +85,8 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
           <SelectField id="frequency" label="Frecuencia" hint="La diaria no cobra domingos." required defaultValue="DAILY">
             <option value="DAILY">Diaria</option>
             <option value="WEEKLY">Semanal</option>
+            <option value="BIWEEKLY">Quincenal</option>
+            <option value="MONTHLY">Mensual</option>
           </SelectField>
           <TextField id="startDate" label="Fecha del primer pago" hint="Hoy o después." type="date" required min={isoDay()} defaultValue={isoDay()} error={errors.startDate} />
         </div>

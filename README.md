@@ -78,13 +78,15 @@ Resultado en esta copia (30-dic-2026, local):
 
 | Comprobación | Resultado |
 |---|---|
-| API (`mvn test`, Testcontainers) | 195/195 |
+| API (`mvn test`, Testcontainers) | 214/214 |
 | Web: lint, tipos, compilación | Correctos |
 | Web: Vitest | 42/42 |
-| Punta a punta (Playwright) | 16/16 |
+| Punta a punta (Playwright) | 17/17 |
 | `npm audit --omit=dev` | 0 vulnerabilidades |
 
 Mercado Pago, Gemini y el correo no se ejercitan contra los servicios reales.
+
+El sistema solo opera en **modo simulación** (datos ficticios, pasarela de pruebas). Candados y alcance en [docs/modo-simulacion.md](docs/modo-simulacion.md).
 
 ## Seguridad
 

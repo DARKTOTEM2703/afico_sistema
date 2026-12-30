@@ -83,19 +83,30 @@ public class SimulationDashboardService {
                  WHERE %1$s AND l.balance > 0
                    AND NOT EXISTS (SELECT 1 FROM payment_schedules s WHERE s.loan_id = l.id)""".formatted(OPEN),
                 params));
+        board.add(query("capitalRecuperado", "Capital recuperado", Nature.SIMULADO,
+                "Capital cubierto por pagos en el periodo, menos reversos. Para comparar con el capital prestado. "
+                        + "No incluye préstamos sin calendario", """
+                SELECT l.loan_code, 'Capital', m.effective_date, m.amount
+                  FROM loan_movements m JOIN loans l ON l.id = m.loan_id
+                 WHERE m.kind IN ('APPLICATION', 'REVERSAL') AND m.concept = 'PRINCIPAL'
+                   AND m.effective_date BETWEEN :from AND :to""", params));
         board.add(query("interesesProyectados", "Intereses proyectados", Nature.PROYECTADO,
-                "Interés ordinario aún no cubierto de las cuotas que vencen en el periodo, de hoy en adelante", """
+                "Interés ordinario aún no cubierto de las cuotas que vencen en el periodo, de hoy en adelante. "
+                        + "Para proyectar más, elija una fecha Hasta futura", """
                 SELECT l.loan_code, 'Cuota ' || s.payment_number, s.due_date,
                        s.interest_amount - LEAST(COALESCE(s.paid_amount, 0), s.interest_amount)
                   FROM loans l JOIN payment_schedules s ON s.loan_id = l.id
                  WHERE %s AND s.due_date BETWEEN GREATEST(CAST(:from AS date), CAST(:today AS date)) AND :to
                    AND s.interest_amount > COALESCE(s.paid_amount, 0)""".formatted(OPEN), params));
         board.add(query("interesesCalculados", "Intereses calculados", Nature.SIMULADO,
-                "Interés ordinario de las cuotas que vencieron en el periodo, se hayan cobrado o no", """
+                "Interés ordinario de las cuotas que vencieron en el periodo, se hayan cobrado o no. De un préstamo "
+                        + "refinanciado solo cuentan las vencidas hasta el refinanciamiento", """
                 SELECT l.loan_code, 'Cuota ' || s.payment_number, s.due_date, s.interest_amount
                   FROM loans l JOIN payment_schedules s ON s.loan_id = l.id
                  WHERE l.status <> 'CANCELLED' AND s.interest_amount > 0
-                   AND s.due_date BETWEEN :from AND LEAST(CAST(:to AS date), CAST(:today AS date))""", params));
+                   AND s.due_date BETWEEN :from AND LEAST(CAST(:to AS date), CAST(:today AS date))
+                   AND NOT EXISTS (SELECT 1 FROM loans n
+                                    WHERE n.previous_loan_id = l.id AND s.due_date > n.rollover_date)""", params));
         Indicator collected = query("interesesCobrados", "Intereses cobrados (simulados)", Nature.SIMULADO,
                 "Interés ordinario y moratorio aplicado en el periodo, menos reversos", """
                 SELECT l.loan_code, CASE m.concept WHEN 'MORATORY' THEN 'Moratorio' ELSE 'Ordinario' END,
@@ -106,10 +117,11 @@ public class SimulationDashboardService {
         board.add(collected);
         board.add(moratoryDue(collectorId, today));
         board.add(query("pagosSimulados", "Pagos simulados", Nature.SIMULADO,
-                "Pagos confirmados con fecha dentro del periodo", """
+                "Pagos confirmados con fecha dentro del periodo, incluidos los devueltos después "
+                        + "(la devolución se muestra aparte)", """
                 SELECT l.loan_code, p.payment_code, p.payment_date::date, p.amount
                   FROM payments p JOIN loans l ON l.id = p.loan_id
-                 WHERE p.status = 'COMPLETED' AND p.payment_date::date BETWEEN :from AND :to""", params));
+                 WHERE p.status IN ('COMPLETED', 'REFUNDED') AND p.payment_date::date BETWEEN :from AND :to""", params));
         board.add(query("carteraVencida", "Cartera vencida", Nature.SIMULADO,
                 "Lo pendiente de las cuotas cuyo vencimiento ya pasó, al día de hoy (sin mora)", """
                 SELECT l.loan_code, 'Cuota ' || s.payment_number || ' · ' || (CAST(:today AS date) - s.due_date)

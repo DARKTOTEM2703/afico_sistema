@@ -17,7 +17,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "oficina", testMatch: /office|session/, use: { ...devices["Desktop Chrome"] } },
+    { name: "oficina", testMatch: /office|session|simulation/, use: { ...devices["Desktop Chrome"] } },
     { name: "campo", testMatch: /field/, use: { ...devices["Pixel 7"] } },
   ],
 });

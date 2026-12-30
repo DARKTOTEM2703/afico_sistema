@@ -98,12 +98,12 @@ public class AdjustmentService {
     /** Registra la devolución ya hecha, con su comprobante. Solo se puede una vez. */
     public LoanAdjustment execute(Long loanId, Long id, UUID user, String reference) {
         if (reference == null || reference.isBlank()) {
-            throw new BusinessRuleException("Capture el comprobante de la devolución para conciliarla");
+            throw new BusinessRuleException("Capture el comprobante o la referencia para conciliar");
         }
         LoanLedger ledger = accounts.lock(loanId, user);
         LoanAdjustment adjustment = locked(ledger, id);
         if (adjustment.status() != LoanAdjustment.Status.AUTHORIZED) {
-            throw new BusinessRuleException("Solo se registra la devolución de una solicitud autorizada y pendiente");
+            throw new BusinessRuleException("Solo se aplica una solicitud autorizada y pendiente");
         }
         ledger.applyDueAdvance(accounts.today());
         check(ledger, adjustment.type(), adjustment.paymentId(), adjustment.amount(), id);

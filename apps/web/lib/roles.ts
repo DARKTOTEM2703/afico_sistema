@@ -14,6 +14,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 /** Reglas de navegación, de la más específica a la más general. La API vuelve a validar cada permiso. */
 const ROUTE_ROLES: [prefix: string, roles: readonly UserRole[]][] = [
   ["/admin/usuarios", ["ADMIN"]],
+  ["/admin/finanzas", ["ADMIN", "GERENTE"]],
   ["/admin", OFFICE_ROLES],
   ["/cobrador", STAFF_ROLES],
   ["/cambiar-contrasena", STAFF_ROLES],

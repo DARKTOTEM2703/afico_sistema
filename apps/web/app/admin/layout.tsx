@@ -12,6 +12,7 @@ import {
   UserCircle,
   LogOut,
   Menu,
+  Calculator,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { href: "/admin/clientes", label: "Clientes", icon: Users },
   { href: "/admin/prestamos", label: "Préstamos", icon: Wallet },
   { href: "/admin/pagos", label: "Pagos", icon: CreditCard },
+  { href: "/admin/finanzas", label: "Simulación", icon: Calculator },
   { href: "/admin/usuarios", label: "Usuarios", icon: UserCog },
   { href: "/admin/rastreo", label: "Rastreo GPS", icon: MapPin },
   { href: "/admin/perfil", label: "Mi perfil", icon: UserCircle },
