@@ -90,8 +90,6 @@ public class SecurityConfig {
                 // Listado general de pagos: sin cobradores
                 .requestMatchers(HttpMethod.GET, "/api/v1/payments")
                     .hasAnyRole("ADMIN", "GERENTE", "OPERADOR")
-                // Herramientas de desarrollo (además solo existen con perfil dev)
-                .requestMatchers("/api/v1/seed/**", "/api/v1/data-generator/**").hasRole("ADMIN")
                 // Usuarios: cambio de rol/estado/contraseña y listados solo ADMIN
                 .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
                 // Solicitudes de préstamo: clientes y personal
@@ -103,12 +101,6 @@ public class SecurityConfig {
                     "/api/v1/payments/**").hasAnyRole("ADMIN", "GERENTE", "OPERADOR", "COBRADOR")
                 // /me requires authentication
                 .requestMatchers("/api/v1/auth/me").authenticated()
-                // Admin endpoints require ADMIN role
-                .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
-                // Collector endpoints require COLLECTOR role
-                .requestMatchers("/api/v1/collector/**").hasRole("COBRADOR")
-                // Client endpoints require CLIENT role
-                .requestMatchers("/api/v1/client/**").hasRole("CLIENT")
                 // All other requests require authentication
                 .anyRequest().authenticated()
             )

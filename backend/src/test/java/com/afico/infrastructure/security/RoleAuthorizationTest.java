@@ -71,8 +71,7 @@ class RoleAuthorizationTest {
     }
 
     @Test
-    void seedYActuator_noSonPublicos() throws Exception {
-        mvc.perform(post("/api/v1/seed/create-test-data")).andExpect(status().is4xxClientError());
+    void actuator_noEsPublico() throws Exception {
         mvc.perform(get("/actuator/env")).andExpect(status().is4xxClientError());
     }
 }
