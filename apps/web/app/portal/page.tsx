@@ -3,17 +3,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { AccessPage } from "@/components/AccessPage";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
 import { Button } from "@/components/kit/controls";
-import { Alert, DelinquencyBadge } from "@/components/kit/feedback";
-import { Card } from "@/components/kit/layout";
+import { Alert, DelinquencyBadge, QueryState } from "@/components/kit/feedback";
+import { Card, Dialog } from "@/components/kit/layout";
+import { PaymentBreakdown } from "@/components/loans/PaymentBreakdown";
 import { FREQUENCY_LABELS, METHOD_LABELS, dateTime, day, money } from "@/lib/format";
+import { MONEY_LABELS } from "@/lib/payment-labels";
 import { ApiError } from "@/lib/services/api.service";
 import { portalService } from "@/lib/services/portal.service";
-import type { Loan } from "@/lib/types/api.types";
+import type { Loan, Payment } from "@/lib/types/api.types";
 
 function LoanSummary({ loan }: { loan: Loan }) {
   const progress = loan.totalAmount > 0 ? Math.min(100, Math.floor((loan.paidAmount / loan.totalAmount) * 100)) : 0;
@@ -23,7 +25,11 @@ function LoanSummary({ loan }: { loan: Loan }) {
         <h2 className="text-sm text-muted-foreground">Te falta pagar</h2>
         <DelinquencyBadge status={loan.paymentStatus} days={loan.daysOverdue} />
       </div>
-      <p className="text-4xl font-semibold">{money(loan.balance)}</p>
+      <p className="text-4xl font-semibold">{money(loan.totalDue)}</p>
+      {loan.moratoryDue > 0 && <p className="text-sm">Incluye {money(loan.moratoryDue)} de interés moratorio.</p>}
+      {loan.creditBalance > 0 && (
+        <p className="text-sm">{MONEY_LABELS.credit} a tu favor: {money(loan.creditBalance)} (ya descontado).</p>
+      )}
       <div className="space-y-2">
         <progress value={progress} max={100} aria-label="Avance del préstamo" className="loan-progress h-2.5 w-full" />
         <p className="flex justify-between text-sm text-muted-foreground">
@@ -45,8 +51,23 @@ function LoanSummary({ loan }: { loan: Loan }) {
   );
 }
 
+function PaymentDetailDialog({ token, payment, onClose }: { token: string; payment: Payment; onClose: () => void }) {
+  const detail = useQuery({
+    queryKey: ["portal", token, payment.id],
+    queryFn: () => portalService.paymentDetail(token, payment.id),
+  });
+  return (
+    <Dialog title={`Pago ${payment.paymentCode}`} onClose={onClose}>
+      <QueryState query={detail} loading="Cargando el detalle…">
+        {(breakdown) => <PaymentBreakdown breakdown={breakdown} />}
+      </QueryState>
+    </Dialog>
+  );
+}
+
 function Portal() {
   const token = useSearchParams().get("token");
+  const [selected, setSelected] = useState<Payment | null>(null);
   const portal = useQuery({
     queryKey: ["portal", token],
     queryFn: () => portalService.load(token!),
@@ -72,7 +93,7 @@ function Portal() {
   }
 
   const { client, loans, payments } = portal.data;
-  const open = loans.filter((loan) => loan.balance > 0 && loan.status !== "ROLLED_OVER" && loan.status !== "CANCELLED");
+  const open = loans.filter((loan) => loan.totalDue > 0 && loan.status !== "ROLLED_OVER" && loan.status !== "CANCELLED");
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <header className="border-b border-border bg-card">
@@ -111,12 +132,18 @@ function Portal() {
                     <span className="block font-medium tabular-nums">{money(p.amount)}</span>
                     <span className="text-xs text-muted-foreground">{dateTime(p.paymentDate)} · {METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}</span>
                   </span>
-                  <span className="text-xs text-muted-foreground">Folio {p.paymentCode}</span>
+                  <span className="text-right text-xs text-muted-foreground">
+                    <span className="block">Folio {p.paymentCode}</span>
+                    <button type="button" className="min-h-8 underline underline-offset-4" onClick={() => setSelected(p)}>
+                      Ver detalle
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </Card>
+        {selected && <PaymentDetailDialog token={token} payment={selected} onClose={() => setSelected(null)} />}
       </main>
     </div>
   );

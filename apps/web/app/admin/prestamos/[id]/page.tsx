@@ -9,12 +9,14 @@ import { Button } from "@/components/kit/controls";
 import { Alert, Badge, LoanBadge, QueryState, type Tone } from "@/components/kit/feedback";
 import { Card, DataTable, Dialog, PageHeader, Stat } from "@/components/kit/layout";
 import { CollectorSelect } from "@/components/loans/CollectorSelect";
+import { LoanFinanceCard, PaymentDetailDialog } from "@/components/loans/LoanFinance";
 import { FREQUENCY_LABELS, METHOD_LABELS, dateTime, day, money, percent } from "@/lib/format";
 import { text } from "@/lib/forms";
 import { useAuth } from "@/lib/hooks/useAuth";
+import { MONEY_LABELS } from "@/lib/payment-labels";
 import { loanService } from "@/lib/services/loan.service";
 import { paymentService } from "@/lib/services/payment.service";
-import type { Installment, Loan } from "@/lib/types/api.types";
+import type { Installment, Loan, Payment } from "@/lib/types/api.types";
 
 const INSTALLMENT: Record<Installment["status"], [Tone, string]> = {
   PENDING: ["neutral", "Pendiente"],
@@ -78,6 +80,7 @@ export default function LoanDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [refinancing, setRefinancing] = useState(false);
+  const [selected, setSelected] = useState<Payment | null>(null);
   const loan = useQuery({ queryKey: ["loans", id], queryFn: () => loanService.get(id) });
   const schedule = useQuery({ queryKey: ["loans", id, "schedule"], queryFn: () => loanService.schedule(id) });
   const payments = useQuery({ queryKey: ["payments", "loan", id], queryFn: () => paymentService.byLoan(id) });
@@ -99,7 +102,7 @@ export default function LoanDetailPage() {
               )}
             </PageHeader>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Stat label="Saldo" value={money(l.balance)} detail={`Pagado: ${money(l.paidAmount)}`} />
+              <Stat label={MONEY_LABELS.pending} value={money(l.balance)} detail={`Pagado: ${money(l.paidAmount)}`} />
               <Stat label="Total del préstamo" value={money(l.totalAmount)} detail={`${money(l.amount)} + ${percent(l.interestRate)} de interés`} />
               <Stat label="Cuota" value={money(l.paymentAmount)} detail={`${l.numberOfInstallments} cuotas · ${FREQUENCY_LABELS[l.paymentFrequency] ?? l.paymentFrequency}`} />
               <Stat label="Próximo pago" value={l.status === "ACTIVE" ? day(l.nextPaymentDate) : "—"} detail={`Termina el ${day(l.dueDate)}`} />
@@ -119,6 +122,7 @@ export default function LoanDetailPage() {
                           { header: "Vence", cell: (i) => day(i.dueDate) },
                           { header: "Cuota", numeric: true, cell: (i) => money(i.expectedAmount) },
                           { header: "Pagado", numeric: true, cell: (i) => money(i.paidAmount) },
+                          { header: "Mora", numeric: true, cell: (i) => (i.moratoryDue > 0 ? money(i.moratoryDue) : "—") },
                           { header: "Estado", cell: (i) => <Badge tone={INSTALLMENT[i.status][0]}>{INSTALLMENT[i.status][1]}</Badge> },
                         ]}
                       />
@@ -135,6 +139,7 @@ export default function LoanDetailPage() {
                   </div>
                   <AssignCollector key={l.collectorId ?? "ninguno"} loan={l} />
                 </Card>
+                {user?.role !== "COBRADOR" && <LoanFinanceCard loanId={l.id} />}
                 <Card className="overflow-hidden">
                   <h2 className="border-b border-border px-5 py-4 text-base font-semibold">Pagos</h2>
                   <QueryState query={payments} loading="Cargando pagos…" isEmpty={(rows) => rows.length === 0} empty="Sin pagos todavía.">
@@ -148,7 +153,12 @@ export default function LoanDetailPage() {
                                 {dateTime(p.paymentDate)} · {METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}
                               </span>
                             </span>
-                            <span className="text-xs text-muted-foreground">{p.collectorName ?? "En línea"}</span>
+                            <span className="text-right text-xs text-muted-foreground">
+                              <span className="block">{p.collectorName ?? "En línea"}</span>
+                              <button type="button" className="min-h-8 underline underline-offset-4" onClick={() => setSelected(p)}>
+                                Detalle
+                              </button>
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -158,6 +168,7 @@ export default function LoanDetailPage() {
               </div>
             </div>
             {refinancing && <RefinanceDialog loan={l} onClose={() => setRefinancing(false)} />}
+            {selected && <PaymentDetailDialog loanId={l.id} payment={selected} onClose={() => setSelected(null)} />}
           </div>
         )}
       </QueryState>

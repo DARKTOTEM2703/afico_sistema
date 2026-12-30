@@ -36,6 +36,13 @@ export interface Loan {
   daysOverdue: number;
   previousLoanId: string | null;
   createdAt: string;
+  /** Pago adelantado sin aplicar todavía. */
+  creditBalance: number;
+  moratoryDue: number;
+  /** Saldo pendiente más interés moratorio: lo máximo que se puede cobrar. */
+  totalDue: number;
+  /** No se puede determinar la mora: faltan datos del contrato o el calendario. */
+  moratoryReviewPending: boolean;
 }
 
 export interface NewLoan {
@@ -57,6 +64,7 @@ export interface Installment {
   paidAmount: number;
   paymentDate: string | null;
   status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
+  moratoryDue: number;
 }
 
 export interface RouteStop {
@@ -135,6 +143,7 @@ export interface NewPayment {
 export interface PaymentReceipt {
   success: boolean;
   duplicate: boolean;
+  paymentId: number;
   paymentCode: string;
   amount: number;
   newBalance: number;
@@ -202,4 +211,105 @@ export interface CollectorPosition {
   longitude: number;
   accuracy: number | null;
   updatedAt: string;
+}
+
+/** A dónde fue cada peso de un pago. */
+export interface Breakdown {
+  paymentId: number | null;
+  paymentCode: string | null;
+  status: string;
+  received: number;
+  toInterest: number;
+  toMoratory: number;
+  toPrincipal: number;
+  toBalance: number;
+  toCredit: number;
+  refunded: number;
+  installments: { number: number; dueDate: string; interest: number; moratory: number; principal: number; fullyPaid: boolean }[];
+  pendingInstallments: number[];
+  balance: number;
+  totalDue: number;
+  moratoryCalculations: MoratoryCalculation[];
+  notes: string[];
+}
+
+export interface MoratoryCalculation {
+  installment: number;
+  from: string;
+  to: string;
+  days: number;
+  principal: number;
+  amount: number;
+  installmentTotal: number;
+  charged: number;
+  rate: number;
+  ratePeriod: RatePeriod;
+  dayBasis: number | null;
+  rounding: Rounding;
+}
+
+export type RatePeriod = "ANNUAL" | "MONTHLY" | "DAILY";
+export type Rounding = "HALF_UP" | "HALF_EVEN" | "DOWN";
+
+export interface MoratoryTermsInput {
+  rate: number | null;
+  ratePeriod: RatePeriod | null;
+  dayBasis: number | null;
+  rounding: Rounding | null;
+  accrualStart: string | null;
+  contractReference: string | null;
+}
+
+export interface LoanFinance {
+  balance: number;
+  credit: number;
+  creditToReturn: number;
+  moratoryDue: number;
+  totalDue: number;
+  reviewReasons: string[];
+  terms: MoratoryTermsInput & { missing: string[] };
+  moratoryLines: { installment: number; from: string; to: string; days: number; principal: number; amount: number }[];
+  consent: { reference: string; recordedAt: string } | null;
+  legalFigure: string;
+}
+
+export type AdjustmentType = "PAYMENT_REFUND" | "ADVANCE_RETURN";
+
+export interface AdjustmentInput {
+  type: AdjustmentType;
+  paymentId?: number;
+  amount: number;
+  reason: string;
+}
+
+export interface Adjustment {
+  id: number;
+  type: AdjustmentType;
+  paymentId: number | null;
+  amount: number;
+  reason: string;
+  status: "REQUESTED" | "AUTHORIZED" | "EXECUTED" | "REJECTED";
+  requestedBy: string | null;
+  requestedAt: string;
+  authorizedBy: string | null;
+  executedBy: string | null;
+  reference: string | null;
+  /** La pidió quien consulta: no puede autorizarla. */
+  mine: boolean;
+}
+
+export interface AdjustmentEffect {
+  balanceBefore: number;
+  balanceAfter: number;
+  creditBefore: number;
+  creditAfter: number;
+  reopenedInstallments: number[];
+}
+
+export interface Reconciliation {
+  matches: boolean;
+  recordedPaid: number;
+  moneyReceived: number;
+  differences: { concept: string; recorded: number; expected: number }[];
+  pending: string[];
 }
