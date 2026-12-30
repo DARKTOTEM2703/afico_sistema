@@ -12,6 +12,16 @@ const nextConfig: NextConfig = {
   // El repositorio tiene otro package-lock.json en la raíz; la app vive aquí
   turbopack: { root: import.meta.dirname },
   outputFileTracingRoot: import.meta.dirname,
+  // La política de contenido, con su nonce, va en proxy.ts
+  headers: async () => [{
+    source: "/:path*",
+    headers: [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      // El enlace del portal lleva su llave en la dirección: no debe salir hacia otros sitios
+      { key: "Referrer-Policy", value: "same-origin" },
+      { key: "Permissions-Policy", value: "camera=(self), geolocation=(self), microphone=()" },
+    ],
+  }],
 };
 
 export default nextConfig;
