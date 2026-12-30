@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -82,12 +83,18 @@ public class AuthService {
     }
 
     /** Desde el enlace del correo. Quita también el bloqueo por intentos fallidos de quien acaba de demostrar que es suyo. */
+    @Transactional
     public void changePasswordWithLink(String token, String newPassword, HttpServletRequest request) {
-        User user = users.findByMagicLinkToken(TokenHash.of(token))
+        String hash = TokenHash.of(token);
+        User user = users.findByMagicLinkToken(hash)
                 .filter(found -> found.getStatus() == User.UserStatus.ACTIVE)
                 .orElseThrow(() -> new InvalidTokenException("El enlace es inválido o ya se usó"));
         if (user.isMagicLinkExpired()) {
             throw new InvalidTokenException("El enlace ya venció");
+        }
+        // De dos solicitudes simultáneas con el mismo enlace, solo una lo gasta
+        if (users.consumeMagicLink(hash) != 1) {
+            throw new InvalidTokenException("El enlace es inválido o ya se usó");
         }
         user.setMagicLinkToken(null);
         user.setMagicLinkExpiresAt(null);
