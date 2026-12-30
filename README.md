@@ -1,6 +1,34 @@
 # AFICO
 
-Sistema de préstamos y cobranza: API Spring Boot y una app web Next.js.
+Sistema de préstamos y cobranza en campo: otorga créditos, arma el cronograma de cuotas, traza la ruta diaria de cada
+cobrador y deja evidencia de cada cobro. API en Java (Spring Boot) y una app web en Next.js.
+
+## Qué resuelve
+| Quién | Qué hace |
+|---|---|
+| Oficina | Clientes, préstamos, refinanciamiento, pagos, usuarios, ubicación de cobradores y resumen de cartera con IA |
+| Cobrador (móvil) | Ruta del día por prioridad, cobro con ubicación y QR del cliente; reintentar un cobro no lo duplica |
+| Cliente | Portal con su saldo y sus pagos mediante un enlace personal con vencimiento |
+
+## Arquitectura
+```mermaid
+flowchart LR
+    N[Navegador] -->|cookies httpOnly| W["Web Next.js<br/>(Vercel)"]
+    W -->|JWT| A["API Spring Boot<br/>(Cloud Run)"]
+    A --> P[("Postgres + Flyway<br/>(Neon)")]
+    A --> S[("Archivos S3<br/>(Neon)")]
+    A -.opcional.-> MP[Mercado Pago]
+    A -.opcional.-> G[Gemini]
+    A -.opcional.-> C[Correo SMTP]
+```
+
+## Decisiones técnicas
+- Los tokens nunca llegan al JavaScript de la página: la web los guarda en cookies `httpOnly` y hace de intermediaria.
+- Cobros idempotentes y con bloqueo del préstamo; aviso de Mercado Pago aceptado solo con firma válida.
+- Límites de peticiones e intentos de acceso guardados en Postgres, válidos con varias instancias.
+- La IA recibe solo totales y se descarta toda frase con una cifra que no esté en los datos.
+- Pruebas de integración sobre Postgres real (Testcontainers) y de punta a punta con Playwright.
+
 
 | Parte | Ruta | Puerto local |
 |---|---|---|
