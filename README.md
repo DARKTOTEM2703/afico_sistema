@@ -112,7 +112,7 @@ Reglas principales: ninguna cuota vence en domingo; hasta 7 días de atraso es `
 ## Limitaciones y pendientes
 
 - **Mercado Pago no está verificado** (ni producción ni sandbox).
-- La migración `V16` (hash de tokens) convierte datos y no es reversible: requiere respaldo y detener las instancias anteriores. Solo se ha ejecutado contra bases de prueba.
+- La migración `V16` (hash de tokens) convierte datos y no es reversible: requiere respaldo y detener las instancias anteriores. Aplicada en producción el 30-dic-2026, con respaldo previo.
 - Reutilizar un token de renovación ya rotado se rechaza, pero no cierra las demás sesiones.
 - Cada préstamo admite un solo cobro con tarjeta sin confirmar. Si la respuesta de la pasarela nunca llega, ni el aviso ni un reintento con la misma clave, los cobros con tarjeta de ese préstamo quedan detenidos hasta revisarlo a mano.
 - No se detectan dos cobros parciales seguidos y legítimos en apariencia; el enlace de pago y el cobro en efectivo no se bloquean mientras hay un cobro con tarjeta en curso.
@@ -130,6 +130,6 @@ Reglas principales: ninguna cuota vence en domingo; hasta 7 días de atraso es `
 | Mercado Pago | Implementado; No verificado |
 | Resumen con IA y correo | Implementado; No verificado contra servicios reales |
 | Hash de tokens e idempotencia de cobros en línea | Implementado y probado en local |
-| Despliegue de esta copia | Pendiente |
+| Despliegue | Backend en Cloud Run (30-dic-2026) |
 
 Parte del desarrollo se hizo con asistencia de herramientas de IA.
