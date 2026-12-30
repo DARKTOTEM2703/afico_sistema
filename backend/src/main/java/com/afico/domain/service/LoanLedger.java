@@ -216,6 +216,14 @@ public class LoanLedger {
         }
         add(Kind.REFUND, paymentId, adjustmentId, null, null, null, amount.negate(), on);
         loan.credit(counted().subtract(before).subtract(unsplit));
+        // Si se reabrió una cuota vencida y queda saldo a favor, la cubre con fecha de hoy
+        if (loan.acceptsPayments() || "PAID".equals(loan.getStatus())) {
+            BigDecimal beforeCover = counted();
+            ordered().stream()
+                    .filter(i -> !i.getDueDate().isAfter(on))
+                    .forEach(i -> fromAdvance(i, Allocation.ADVANCE, on));
+            loan.credit(counted().subtract(beforeCover));
+        }
         settle(on);
     }
 

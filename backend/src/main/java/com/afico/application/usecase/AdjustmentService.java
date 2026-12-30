@@ -52,7 +52,11 @@ public class AdjustmentService {
         apply(ledger, type, paymentId, amount, null);
         List<Integer> reopened = ledger.added().stream().skip(before)
                 .filter(m -> m.kind() == Movement.Kind.REVERSAL && m.installment() != null)
-                .map(Movement::installment).distinct().sorted().toList();
+                .map(Movement::installment).distinct().sorted()
+                // Solo las que quedarían sin cubrir (el saldo a favor puede volver a cubrirlas)
+                .filter(number -> loan.getSchedule().stream().anyMatch(i -> i.getInstallmentNumber() == number
+                        && i.getPaidAmount().compareTo(i.getTotalAmount()) < 0))
+                .toList();
         return new Effect(balance, loan.getOutstandingBalance(), credit, loan.getAdvanceAmount(), reopened);
     }
 
