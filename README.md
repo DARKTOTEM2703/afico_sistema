@@ -1,68 +1,132 @@
 # AFICO
 
-Sistema de préstamos y cobranza en campo: otorga créditos, arma el cronograma de cuotas, traza la ruta diaria de cada
-cobrador y deja evidencia de cada cobro. API en Java (Spring Boot) y una app web en Next.js.
+[English](README.en.md)
 
-## Qué resuelve
+Sistema de préstamos y cobranza en campo: otorga créditos, arma el cronograma de cuotas, ordena la ruta diaria de cada cobrador y registra evidencia de cada cobro.
+
+## Problema
+
+La cobranza en campo necesita saber a quién visitar primero, evitar cobros duplicados y dejar rastro verificable de cada pago.
+
+## Funcionalidades
+
 | Quién | Qué hace |
 |---|---|
-| Oficina | Clientes, préstamos, refinanciamiento, pagos, usuarios, ubicación de cobradores y resumen de cartera con IA |
+| Oficina | Clientes, préstamos, refinanciamiento, pagos, usuarios, ubicación de cobradores y resumen de cartera con IA (opcional) |
 | Cobrador (móvil) | Ruta del día por prioridad, cobro con ubicación y QR del cliente; reintentar un cobro no lo duplica |
-| Cliente | Portal con su saldo y sus pagos mediante un enlace personal con vencimiento |
+| Cliente | Portal con saldo y pagos mediante un enlace personal con vencimiento |
 
 ## Arquitectura
+
 ```mermaid
 flowchart LR
-    N[Navegador] -->|cookies httpOnly| W["Web Next.js<br/>(Vercel)"]
-    W -->|JWT| A["API Spring Boot<br/>(Cloud Run)"]
-    A --> P[("Postgres + Flyway<br/>(Neon)")]
-    A --> S[("Archivos S3<br/>(Neon)")]
-    A -.opcional.-> MP[Mercado Pago]
-    A -.opcional.-> G[Gemini]
-    A -.opcional.-> C[Correo SMTP]
+  N[Navegador] -->|cookies httpOnly| W[Web Next.js]
+  W -->|JWT| A[API Spring Boot]
+  A --> P[(PostgreSQL + Flyway)]
+  A --> S[(Archivos S3)]
+  A -.opcional.-> MP[Mercado Pago]
+  A -.opcional.-> G[Gemini]
+  A -.opcional.-> C[Correo SMTP]
 ```
 
-## Decisiones técnicas
-- Los tokens nunca llegan al JavaScript de la página: la web los guarda en cookies `httpOnly` y hace de intermediaria.
-- Cobros idempotentes y con bloqueo del préstamo; aviso de Mercado Pago aceptado solo con firma válida.
-- Límites de peticiones e intentos de acceso guardados en Postgres, válidos con varias instancias.
-- La IA recibe solo totales y se descarta toda frase con una cifra que no esté en los datos.
-- Pruebas de integración sobre Postgres real (Testcontainers) y de punta a punta con Playwright.
+La API separa `domain`, `application` (casos de uso y puertos) e `infrastructure` (adaptadores).
 
+## Stack
 
-| Parte | Ruta | Puerto local |
-|---|---|---|
-| API (Flyway, Postgres) | `backend/` | 8888, context-path `/afico-core` |
-| Web: oficina `/admin`, cobrador `/cobrador`, portal del cliente `/portal` | `apps/web` | 3000 |
+Java 17+, Spring Boot 3.5, PostgreSQL, Flyway, Testcontainers, Next.js 16, React 19, TypeScript, Vitest, Playwright.
 
-Estado actual, decisiones y pendientes: [docs/ESTADO.md](docs/ESTADO.md).
+## Estructura
 
-## Desarrollo local
+| Ruta | Contenido |
+|---|---|
+| `backend/` | API (puerto 8888, context-path `/afico-core`) |
+| `apps/web/` | Web de oficina (`/admin`), cobrador (`/cobrador`) y portal (`/portal`) |
+| `deploy/` | Scripts para Cloud Run y Vercel (piden los secretos por teclado) |
+| `scripts/e2e.sh` | Entorno desechable de punta a punta |
+
+## Instalación y configuración
+
 Requiere Java 17 o superior, Maven, Node 22 y Docker.
 
-1. `cp .env.example .env` y `cp .env.example backend/.env`; rellena valores propios. `docker compose up -d postgres minio` levanta la base y el almacenamiento.
-2. API: `cd backend && set -a; source .env; set +a; SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run`
-3. Web: si la API no está en `http://localhost:8888/afico-core`, define `API_URL` en `apps/web/.env.local`. Luego `cd apps/web && npm ci && npm run dev`.
+```bash
+cp .env.example .env && cp .env.example backend/.env   # rellena valores propios
+docker compose up -d postgres minio
+```
 
-### Cuentas de prueba
-Con el perfil `dev` y `DEV_ACCOUNTS_PASSWORD` definida se crean `admin`, `gerente`, `operador`, `cobrador1` y `cobrador2`
-`@demo.afico.local`, todas con esa contraseña, junto con clientes, préstamos y pagos de ejemplo. No existen en producción.
+Si la API no está en `http://localhost:8888/afico-core`, define `API_URL` en `apps/web/.env.local`.
+
+## Ejecución
+
+```bash
+cd backend && set -a; source .env; set +a; SPRING_PROFILES_ACTIVE=dev mvn spring-boot:run
+cd apps/web && npm ci && npm run dev
+```
+
+Con el perfil `dev` y `DEV_ACCOUNTS_PASSWORD` se crean `admin`, `gerente`, `operador`, `cobrador1` y `cobrador2` `@demo.afico.local`, con datos ficticios.
 
 ## Pruebas
+
 | Qué | Comando | Necesita |
 |---|---|---|
-| API: unitarias e integración sobre Postgres real | `cd backend && mvn test` | Docker |
-| Web: lint, tipos y unitarias | `cd apps/web && npm run lint && npm run typecheck && npm test` | — |
-| Punta a punta (base, API, web y navegador desechables) | `bash scripts/e2e.sh` | Docker y `npx playwright install chromium` |
+| API | `cd backend && mvn test` | Docker |
+| Web | `cd apps/web && npm run lint && npm run typecheck && npm test` | — |
+| Punta a punta | `bash scripts/e2e.sh` | Docker y `npx playwright install chromium` |
 
-CI corre las tres en cada pull request a `main`.
+Resultado en esta copia (30-dic-2026, local):
 
-## Despliegue
-1. API en Cloud Run: `PROJECT_ID=… APP_FRONTEND_URL=https://… ADMIN_INITIAL_EMAIL=… bash deploy/cloudrun.sh`. Pide los secretos por teclado y los guarda en Secret Manager.
-2. Web en Vercel: `API_URL=https://<servicio>.run.app/afico-core bash deploy/vercel.sh`.
-3. Base de datos y archivos: Neon (Postgres y Object Storage). Flyway aplica las migraciones al arrancar.
+| Comprobación | Resultado |
+|---|---|
+| API (`mvn test`, Testcontainers) | 154/154 |
+| Web: lint, tipos, compilación | Correctos |
+| Web: Vitest | 41/41 |
+| Punta a punta (Playwright) | 16/16 |
+| `npm audit --omit=dev` | 0 vulnerabilidades |
 
-Correo, Mercado Pago y el resumen con IA son opcionales: sin sus variables la función queda apagada (ver `.env.example`).
+Mercado Pago, Gemini y el correo no se ejercitan contra los servicios reales.
 
-## Reglas
-Los secretos solo viven en variables de entorno o en Secret Manager; `.env` está ignorado por git.
+## Seguridad
+
+- Los tokens no llegan al JavaScript de la página: viven en cookies `httpOnly` con `SameSite=Strict`.
+- Cobros idempotentes y con bloqueo del préstamo; un error ambiguo de la pasarela queda como resultado desconocido.
+- Tokens de renovación y de enlaces de acceso guardados como SHA-256; cada token de renovación sirve una sola vez.
+- Avisos de Mercado Pago aceptados solo con firma válida.
+- Límites de peticiones e intentos de acceso guardados en PostgreSQL.
+- A la IA se le envían solo totales agregados; se descartan frases con cifras que no estén en los datos.
+
+## Demo
+
+Sin demo pública enlazada.
+
+## Decisiones técnicas
+
+| Decisión | Motivo / trade-off |
+|---|---|
+| La web como intermediaria de la API | Tokens fuera del navegador; un salto adicional |
+| Un solo caso de uso para todos los pagos, con UUID de idempotencia | Reintentos sin cobro doble |
+| Límites en PostgreSQL | Válidos con varias instancias; más escrituras en la base |
+| Semáforo de atraso calculado al consultar | Sin datos desactualizados; más cálculo por consulta |
+| Arquitectura hexagonal parcial | Completa en préstamos y pagos; el resto usa repositorios directamente |
+
+Reglas principales: ninguna cuota vence en domingo; hasta 7 días de atraso es `ATRASADO`, después `MUY_ATRASADO`; la ruta prioriza por atraso, cuotas acumuladas y tiempo sin pagar (pesos iniciales, ajustables); interés fijo.
+
+## Limitaciones y pendientes
+
+- **Mercado Pago no está verificado** (ni producción ni sandbox).
+- La migración `V16` (hash de tokens) convierte datos y no es reversible: requiere respaldo y detener las instancias anteriores. Solo se ha ejecutado contra bases de prueba.
+- Reutilizar un token de renovación ya rotado se rechaza, pero no cierra las demás sesiones.
+- La autorización de los archivos de comprobantes falta acotarla por cobrador.
+- Un token de acceso emitido sigue vigente hasta 15 minutos tras cerrar sesión.
+- Sin trabajo sin conexión; lectura de QR con cámara de teléfono sin probar.
+- Antes de usarse con clientes reales requiere revisión legal (presentación de la tasa, aviso de privacidad, ubicación de cobradores); debe verificarse con un especialista.
+
+## Estado real
+
+| Componente | Estado |
+|---|---|
+| Préstamos, cuotas, pagos manuales, roles, portal, ruta | Implementado y probado en local |
+| Mercado Pago | Implementado; No verificado |
+| Resumen con IA y correo | Implementado; No verificado contra servicios reales |
+| Hash de tokens e idempotencia de cobros en línea | Implementado y probado en local |
+| Despliegue de esta copia | Pendiente |
+
+Parte del desarrollo se hizo con asistencia de herramientas de IA.

@@ -1,9 +1,7 @@
 package com.afico.infrastructure.config;
 
 import io.swagger.v3.oas.models.OpenAPI;
-import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
-import io.swagger.v3.oas.models.info.License;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.Components;
@@ -56,14 +54,7 @@ public class OpenApiConfig {
                             "1. Usa el endpoint `/api-docs` para obtener la especificación OpenAPI\n" +
                             "2. Prueba los endpoints directamente desde esta UI de Swagger\n" +
                             "3. Consulta `/docs` para documentación completa\n"
-                        )
-                        .contact(new Contact()
-                                .name("Equipo de Desarrollo Afico")
-                                .url("https://example.com")
-                                .email("dev@example.com"))
-                        .license(new License()
-                                .name("Apache 2.0")
-                                .url("https://www.apache.org/licenses/LICENSE-2.0.html")))
+                        ))
                 .components(new Components()
                         .addSecuritySchemes("Bearer Authentication", new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)

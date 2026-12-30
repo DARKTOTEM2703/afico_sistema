@@ -3,7 +3,7 @@
 # Uso: bash deploy/configurar.sh correo | mercadopago
 set -euo pipefail
 
-PROJECT_ID="${PROJECT_ID:-mi-proyecto}"; REGION="${REGION:-us-east1}"; SERVICE="${SERVICE:-afico-backend}"
+PROJECT_ID="${PROJECT_ID:?Define PROJECT_ID}"; REGION="${REGION:-us-east1}"; SERVICE="${SERVICE:-afico-backend}"
 # Si existe la configuración "afico" de gcloud se usa esa, sin cambiar la activa
 if [ -z "${CLOUDSDK_ACTIVE_CONFIG_NAME:-}" ] && gcloud config configurations describe afico >/dev/null 2>&1; then
   export CLOUDSDK_ACTIVE_CONFIG_NAME=afico

@@ -39,7 +39,7 @@ public class DataSeeder {
     private final PasswordEncoder passwordEncoder;
 
     // Credenciales iniciales del admin (desde application.properties)
-    @Value("${afico.admin.initial-email:admin@example.com}")
+    @Value("${afico.admin.initial-email:admin@afico.local}")
     private String initialAdminEmail;
 
     @Value("${afico.admin.initial-password:}")
@@ -95,7 +95,7 @@ public class DataSeeder {
             admin.setEmail(initialAdminEmail);
             admin.setPassword(hashedPassword);
             admin.setFullName(initialAdminName);
-            admin.setPhoneNumber("+52 9990000000"); // Placeholder
+            admin.setPhoneNumber("+52 0000000000"); // Placeholder
             admin.setRole(UserRole.ADMIN);
             admin.setStatus(UserStatus.ACTIVE);
             admin.setRequiresPasswordChange(true);
