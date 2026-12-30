@@ -76,7 +76,7 @@ Resultado en esta copia (30-dic-2026, local):
 
 | Comprobación | Resultado |
 |---|---|
-| API (`mvn test`, Testcontainers) | 154/154 |
+| API (`mvn test`, Testcontainers) | 165/165 |
 | Web: lint, tipos, compilación | Correctos |
 | Web: Vitest | 41/41 |
 | Punta a punta (Playwright) | 16/16 |
@@ -114,7 +114,10 @@ Reglas principales: ninguna cuota vence en domingo; hasta 7 días de atraso es `
 - **Mercado Pago no está verificado** (ni producción ni sandbox).
 - La migración `V16` (hash de tokens) convierte datos y no es reversible: requiere respaldo y detener las instancias anteriores. Solo se ha ejecutado contra bases de prueba.
 - Reutilizar un token de renovación ya rotado se rechaza, pero no cierra las demás sesiones.
-- La autorización de los archivos de comprobantes falta acotarla por cobrador.
+- Cada préstamo admite un solo cobro con tarjeta sin confirmar. Si la respuesta de la pasarela nunca llega, ni el aviso ni un reintento con la misma clave, los cobros con tarjeta de ese préstamo quedan detenidos hasta revisarlo a mano.
+- No se detectan dos cobros parciales seguidos y legítimos en apariencia; el enlace de pago y el cobro en efectivo no se bloquean mientras hay un cobro con tarjeta en curso.
+- Los reembolsos parciales se registran en el log y se concilian a mano.
+- Un cobrador solo abre los comprobantes que subió; los subidos antes de este cambio los abre la oficina.
 - Un token de acceso emitido sigue vigente hasta 15 minutos tras cerrar sesión.
 - Sin trabajo sin conexión; lectura de QR con cámara de teléfono sin probar.
 - Antes de usarse con clientes reales requiere revisión legal (presentación de la tasa, aviso de privacidad, ubicación de cobradores); debe verificarse con un especialista.
