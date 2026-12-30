@@ -32,6 +32,7 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
 
     private static final String REFERENCE_PREFIX = "LOAN-";
     private static final String STATEMENT_DESCRIPTOR = "AFICO";
+    private static final String KEY_METADATA = "idempotency_key";
 
     private final String accessToken;
     private final String frontendUrl;
@@ -92,6 +93,7 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
                         .build())
                 .description("Pago de préstamo " + charge.loanId())
                 .externalReference(REFERENCE_PREFIX + charge.loanId())
+                .metadata(Map.of(KEY_METADATA, idempotencyKey))
                 .notificationUrl(notificationUrl)
                 .statementDescriptor(STATEMENT_DESCRIPTOR)
                 .build();
@@ -129,8 +131,10 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
     }
 
     private static GatewayPayment toGatewayPayment(Payment payment, Long loanId) {
+        Object key = payment.getMetadata() == null ? null : payment.getMetadata().get(KEY_METADATA);
         return new GatewayPayment(String.valueOf(payment.getId()), loanId, statusFrom(payment.getStatus()),
-                payment.getStatusDetail(), payment.getTransactionAmount(), payment.getTransactionAmountRefunded());
+                payment.getStatusDetail(), payment.getTransactionAmount(), payment.getTransactionAmountRefunded(),
+                key == null ? null : key.toString());
     }
 
     private MPRequestOptions options(String idempotencyKey) {

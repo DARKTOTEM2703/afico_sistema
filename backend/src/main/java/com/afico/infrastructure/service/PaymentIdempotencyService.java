@@ -17,8 +17,9 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
- * Evita cobrar dos veces la misma tarjeta. La clave se reserva con un INSERT único antes de llamar a la
- * pasarela: si dos solicitudes llegan a la vez, solo una obtiene la reserva.
+ * Evita cobrar dos veces. La clave se reserva con un INSERT único antes de llamar a la pasarela: si dos
+ * solicitudes llegan a la vez, solo una obtiene la reserva. Además, cada préstamo admite un solo cobro
+ * con tarjeta sin confirmar, aunque las claves sean distintas.
  */
 @Service
 @RequiredArgsConstructor
@@ -34,7 +35,13 @@ public class PaymentIdempotencyService {
     /** @return vacío si quien llama debe cobrar; la respuesta original si la operación ya terminó */
     public Optional<ProcessPaymentResponse> reserve(String key, Long loanId, BigDecimal amount) {
         LocalDateTime now = LocalDateTime.now(clock);
+        repository.lockLoan(loanId);
         if (repository.insertIfAbsent(key, loanId, amount, now) == 1) {
+            // Al lanzar se deshace la reserva recién creada
+            if (repository.countOpenCharges(loanId, key) > 0) {
+                throw new ConflictException("Hay otro cobro con tarjeta de este préstamo sin confirmar. "
+                        + "Revise el historial antes de volver a cobrar.");
+            }
             return Optional.empty();
         }
         Optional<ProcessPaymentResponse> finished = finished(key, loanId, amount);
@@ -54,9 +61,26 @@ public class PaymentIdempotencyService {
             if (!existing.getLoanId().equals(loanId) || existing.getAmount().compareTo(amount) != 0) {
                 throw new ConflictException("La clave de idempotencia ya se usó en otro pago");
             }
-            boolean hasResult = existing.getStatus() != PaymentStatus.PENDING || existing.getMercadoPagoPaymentId() != null;
-            return hasResult ? Optional.of(toResponse(existing)) : Optional.empty();
+            if (existing.getStatus() != PaymentStatus.PENDING) {
+                return Optional.of(toResponse(existing, existing.getStatus(), existing.getResponseMessage()));
+            }
+            return existing.getMercadoPagoPaymentId() == null ? Optional.empty() : Optional.of(current(existing));
         });
+    }
+
+    /** El aviso de la pasarela actualiza los pagos, no la reserva: el resultado final se lee de ahí. */
+    private ProcessPaymentResponse current(IdempotentPayment p) {
+        return switch (repository.recordedStatus(p.getLoanId(), p.getMercadoPagoPaymentId()).orElse("")) {
+            case "COMPLETED" -> toResponse(p, PaymentStatus.APPROVED, "Pago procesado exitosamente");
+            case "CANCELLED" -> toResponse(p, PaymentStatus.REJECTED, "El pago fue rechazado");
+            case "REFUNDED" -> toResponse(p, PaymentStatus.REJECTED, "El pago fue reembolsado");
+            default -> toResponse(p, PaymentStatus.PENDING, p.getResponseMessage());
+        };
+    }
+
+    /** Relaciona con su reserva el cargo de un cobro que quedó sin respuesta. */
+    public void linkGatewayPayment(String key, Long loanId, String gatewayPaymentId) {
+        repository.linkGatewayPayment(key, loanId, gatewayPaymentId);
     }
 
     public void complete(String key, String gatewayPaymentId, ProcessPaymentResponse response) {
@@ -76,9 +100,8 @@ public class PaymentIdempotencyService {
         repository.save(payment);
     }
 
-    private static ProcessPaymentResponse toResponse(IdempotentPayment p) {
-        boolean success = p.getStatus() == PaymentStatus.APPROVED || p.getStatus() == PaymentStatus.PENDING;
-        return new ProcessPaymentResponse(success, p.getResponseMessage(), p.getMercadoPagoPaymentId(),
-                p.getStatus().name(), null);
+    private static ProcessPaymentResponse toResponse(IdempotentPayment p, PaymentStatus status, String message) {
+        boolean success = status == PaymentStatus.APPROVED || status == PaymentStatus.PENDING;
+        return new ProcessPaymentResponse(success, message, p.getMercadoPagoPaymentId(), status.name(), null);
     }
 }

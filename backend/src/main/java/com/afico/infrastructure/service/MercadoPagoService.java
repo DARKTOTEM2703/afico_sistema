@@ -40,7 +40,8 @@ public class MercadoPagoService {
 
     /**
      * Cobra una tarjeta tokenizada. La clave se reserva antes de cobrar y viaja también a Mercado Pago,
-     * de modo que un doble clic o un reintento nunca genera dos cargos.
+     * de modo que un doble clic o un reintento nunca genera dos cargos. Mientras un cobro del préstamo
+     * siga sin confirmar no se abre otro, aunque lo pida otra persona con otra clave.
      */
     public ProcessPaymentResponse chargeCard(CardCharge charge, String idempotencyKey) {
         // Antes de validar el préstamo: si este cobro ya terminó (quizá lo liquidó) se responde lo mismo que entonces
@@ -58,7 +59,13 @@ public class MercadoPagoService {
 
         GatewayPayment payment;
         try {
+            // Otra vez, ya con la reserva: otro cobro pudo terminar desde la primera revisión
+            requirePayable(charge.loanId(), charge.amount());
             payment = gateway.charge(charge, idempotencyKey);
+        } catch (BusinessRuleException e) {
+            // No salió ningún cargo: la reserva no debe quedar bloqueando el préstamo
+            idempotency.fail(idempotencyKey, e.getMessage());
+            throw e;
         } catch (PaymentGatewayException e) {
             if (e.isOutcomeKnown()) {
                 idempotency.fail(idempotencyKey, "El pago no pudo procesarse. Verifique los datos de la tarjeta.");
@@ -83,6 +90,9 @@ public class MercadoPagoService {
         gateway.findPayment(paymentId).ifPresentOrElse(payment -> {
             try {
                 processPayment.syncGatewayPayment(payment);
+                if (payment.idempotencyKey() != null) {
+                    idempotency.linkGatewayPayment(payment.idempotencyKey(), payment.loanId(), payment.id());
+                }
             } catch (ResourceNotFoundException e) {
                 // Reintentar no lo arregla: el préstamo no existe. Queda en el log para conciliar.
                 log.error("Pago {} de Mercado Pago apunta a un préstamo inexistente ({})", payment.id(), payment.loanId());
