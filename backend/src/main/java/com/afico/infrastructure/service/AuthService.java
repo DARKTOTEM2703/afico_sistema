@@ -17,6 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /** Inicio, renovación y cierre de sesión, y cambio de contraseña. */
 @Slf4j
@@ -30,6 +31,9 @@ public class AuthService {
     private final RefreshTokenService refreshTokens;
     private final RateLimitService attempts;
 
+    /** Hash de una contraseña que nadie conoce, para las cuentas que no existen. */
+    private volatile String decoyHash;
+
     public AuthResponse login(String email, String password, HttpServletRequest request) {
         if (attempts.isAccountLocked(email, request)) {
             throw new TooManyRequestsException("Cuenta bloqueada por múltiples intentos fallidos. Intente nuevamente en "
@@ -37,7 +41,9 @@ public class AuthService {
         }
         // Mismo resultado si la cuenta no existe o la clave es errónea: no se revela qué correos están registrados
         User user = users.findByEmail(email).orElse(null);
-        if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
+        // Se compara siempre, exista o no la cuenta, para que el tiempo de respuesta tampoco la delate
+        boolean matches = passwordEncoder.matches(password, user == null ? decoyHash() : user.getPassword());
+        if (user == null || !matches) {
             attempts.recordFailedLoginAttempt(email, request);
             throw new InvalidTokenException("Credenciales inválidas. Intentos restantes: "
                     + attempts.getRemainingAttempts(email, request));
@@ -45,6 +51,13 @@ public class AuthService {
         requireActive(user);
         attempts.recordSuccessfulLogin(email, request);
         return openSession(user, refreshTokens.createRefreshToken(user, request), "Login exitoso");
+    }
+
+    private String decoyHash() {
+        if (decoyHash == null) {
+            decoyHash = passwordEncoder.encode(UUID.randomUUID().toString());
+        }
+        return decoyHash;
     }
 
     /** El token de renovación sirve una sola vez: cada uso entrega otro. */
