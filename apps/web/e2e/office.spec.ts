@@ -68,7 +68,9 @@ test("préstamo completo: otorgar, reasignar cobrador, buscar y refinanciar", as
   const person = await createClient(page);
   const id = await createLoan(page, person.name, "Cobrador Norte Demo");
   await expect(page.getByRole("heading", { level: 1, name: person.name })).toBeVisible();
+  await page.getByRole("button", { name: "Calendario" }).click();
   await expect(page.getByRole("region", { name: "Cuotas" }).getByRole("rowheader")).toHaveCount(4);
+  await page.getByRole("button", { name: "Resumen", exact: true }).click();
 
   await page.getByLabel(/^Cobrador/).selectOption({ label: "Cobrador Sur Demo" });
   await page.getByRole("button", { name: "Guardar cobrador" }).click();
@@ -87,4 +89,37 @@ test("préstamo completo: otorgar, reasignar cobrador, buscar y refinanciar", as
   await expect(page.getByText("$1,440.00").first()).toBeVisible(); // 1,200 de saldo + 20 %
   await page.goto(`/admin/prestamos/${id}`);
   await expect(page.getByText("Refinanciado")).toBeVisible();
+});
+
+test("cuota fija sobre saldos: la vista previa del servidor y los cuatro apartados", async ({ page }) => {
+  await loginAs(page, "gerente");
+  const person = await createClient(page);
+  await page.goto("/admin/prestamos");
+  await page.getByRole("button", { name: "Nuevo préstamo" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Buscar cliente").fill(person.name);
+  const client = dialog.getByLabel("Cliente", { exact: true });
+  await expect(client.locator("option")).toHaveCount(2);
+  await client.selectOption({ index: 1 });
+  await expect(dialog.getByLabel("Tasa de interés anual (%)")).toHaveValue(""); // no se propone ninguna tasa
+  await dialog.getByLabel("Capital").fill("10000");
+  await dialog.getByLabel("Tasa de interés anual (%)").fill("24");
+  await dialog.getByLabel("Plazo en meses").fill("12");
+  await dialog.getByLabel("Frecuencia").selectOption("MONTHLY");
+  const preview = dialog.getByRole("region", { name: "Vista previa" });
+  for (const value of ["$945.60", "$1,347.15", "$11,347.15"]) await expect(preview.getByText(value)).toBeVisible();
+  await expect(preview).toContainText("no constituye una oferta");
+  await dialog.getByRole("button", { name: "Otorgar préstamo" }).click();
+  await page.waitForURL(/\/admin\/prestamos\/\d+/);
+
+  await expect(page.getByText("De dónde sale el total")).toBeVisible();
+  await expect(page.getByText("$11,347.15").first()).toBeVisible();
+  await page.getByRole("button", { name: "Calendario" }).click();
+  await expect(page.getByRole("region", { name: "Cuotas" }).getByRole("rowheader")).toHaveCount(12);
+  await page.getByRole("button", { name: "Intereses" }).click();
+  await expect(page.getByText(/24% anual entre 12 periodos/)).toBeVisible();
+  await expect(page.getByText("Mora pendiente de revisión.", { exact: false })).toBeVisible(); // sin tasa del contrato
+  await page.getByRole("button", { name: "Morosidad" }).click();
+  await expect(page.getByText("= Total exigible vencido")).toBeVisible();
+  await expect(page.getByText("Al corriente").first()).toBeVisible();
 });

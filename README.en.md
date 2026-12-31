@@ -52,10 +52,12 @@ Results for this copy (2026-12-30, local):
 
 | Check | Result |
 |---|---|
-| API (`mvn test`, Testcontainers) | 195/195 |
+| API (`mvn test`, Testcontainers) | 214/214 |
 | Web lint, types, build | Pass |
 | Web Vitest | 42/42 |
-| End to end (Playwright) | 16/16 |
+| End to end (Playwright) | 17/17 |
+
+The system runs in **simulation mode only** (fictitious data, sandbox gateway). See [docs/modo-simulacion.md](docs/modo-simulacion.md) (Spanish).
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
 ## Security

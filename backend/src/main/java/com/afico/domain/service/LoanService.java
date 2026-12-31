@@ -6,7 +6,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -40,54 +39,29 @@ public class LoanService {
 
         List<AmortizationSchedule> schedule = new ArrayList<>();
 
-        // Cuotas iguales redondeadas hacia abajo; la última absorbe los centavos para que la suma sea exacta
         int count = loan.getNumberOfInstallments();
-        BigDecimal installmentAmount = loan.getInstallmentAmount();
-        BigDecimal installmentInterest = loan.getTotalInterest()
-                .divide(BigDecimal.valueOf(count), 2, RoundingMode.DOWN);
-        BigDecimal allButLast = BigDecimal.valueOf(count - 1L);
+        List<Amortization.Share> shares = Amortization.schedule(loan.getInterestMethod(), loan.getPrincipalAmount(),
+                loan.getInterestRate(), loan.getFrequency(), count);
 
         LocalDate currentDate = loan.getStartDate();
 
         for (int i = 1; i <= count; i++) {
             if (i > 1) {
-                currentDate = calculateNextDueDate(currentDate, loan.getFrequency());
+                // La mensual se cuenta desde el inicio: un domingo o un febrero no recorre las siguientes
+                currentDate = "MONTHLY".equals(loan.getFrequency()) ? loan.getStartDate().plusMonths(i - 1L)
+                        : Amortization.periodAfter(currentDate, loan.getFrequency());
             }
             // RN-01: Skip Sundays for ALL frequencies
             currentDate = skipSundays(currentDate);
 
-            boolean last = i == count;
-            BigDecimal amount = last
-                    ? loan.getTotalPayableAmount().subtract(installmentAmount.multiply(allButLast))
-                    : installmentAmount;
-            BigDecimal interest = last
-                    ? loan.getTotalInterest().subtract(installmentInterest.multiply(allButLast))
-                    : installmentInterest;
-
-            schedule.add(new AmortizationSchedule(loan.getId(), i, currentDate, amount.subtract(interest), interest));
+            Amortization.Share share = shares.get(i - 1);
+            schedule.add(new AmortizationSchedule(loan.getId(), i, currentDate, share.principal(), share.interest()));
         }
 
         loan.setSchedule(schedule);
         loan.setEndDate(currentDate);
         loan.refreshNextPaymentDate();
         return schedule;
-    }
-
-    /**
-     * Calculate next due date based on frequency.
-     *
-     * @param currentDate The current due date
-     * @param frequency The frequency (DAILY, WEEKLY, MONTHLY)
-     * @return The next due date
-     */
-    private LocalDate calculateNextDueDate(LocalDate currentDate, String frequency) {
-        return switch (frequency) {
-            case "DAILY" -> currentDate.plusDays(1);
-            case "WEEKLY" -> currentDate.plusWeeks(1);
-            case "BIWEEKLY" -> currentDate.plusWeeks(2);
-            case "MONTHLY" -> currentDate.plusMonths(1);
-            default -> throw new IllegalArgumentException("Unknown frequency: " + frequency);
-        };
     }
 
     /**
@@ -118,8 +92,12 @@ public class LoanService {
      */
     public Loan handleLoanRefinancing(Loan previousLoan, BigDecimal outstandingBalance,
                                       String newFrequency, int newNumberOfInstallments,
-                                      BigDecimal newInterestRate) {
+                                      BigDecimal newInterestRate, LocalDate today) {
         log.info("Refinancing loan {} with outstanding balance: {}", previousLoan.getId(), outstandingBalance);
+
+        // Sobre saldos cada pago cobra un periodo de interés: el primero no puede vencer el mismo día
+        LocalDate firstPayment = previousLoan.getInterestMethod() == Amortization.Method.AMORTIZED
+                ? Amortization.periodAfter(today, newFrequency) : today;
 
         Loan newLoan = new Loan(
             previousLoan.getClientId(),
@@ -127,12 +105,14 @@ public class LoanService {
             newInterestRate,
             newFrequency,
             newNumberOfInstallments,
-            LocalDate.now()
+            firstPayment,
+            previousLoan.getInterestMethod() // el refinanciamiento conserva el método del original
         );
+        newLoan.setTermMonths(previousLoan.getTermMonths());
         newLoan.setStatus("ACTIVE");
         newLoan.setPreviousLoanId(previousLoan.getId());
         newLoan.setRolloverBalance(outstandingBalance);
-        newLoan.setRolloverDate(LocalDate.now());
+        newLoan.setRolloverDate(today);
         newLoan.setCollectorId(previousLoan.getCollectorId());
 
         log.info("New refinanced loan created (unsaved) for client: {}", newLoan.getClientId());

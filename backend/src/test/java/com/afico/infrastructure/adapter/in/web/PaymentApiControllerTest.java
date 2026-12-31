@@ -1,5 +1,6 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.dto.CollectorPayment;
 import com.afico.application.dto.PaymentReceipt;
 import com.afico.application.port.in.ProcessPaymentUseCase;
@@ -48,7 +49,8 @@ class PaymentApiControllerTest {
 
     @BeforeEach
     void setUp() {
-        controller = new PaymentApiController(processPayment, payments, loans, portal, currentUser, Clock.systemDefaultZone());
+        controller = new PaymentApiController(processPayment, payments, loans, portal, currentUser,
+                BusinessCalendar.of(Clock.systemDefaultZone()));
     }
 
     @ParameterizedTest

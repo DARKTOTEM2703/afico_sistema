@@ -9,6 +9,8 @@ import com.afico.domain.model.AmortizationSchedule;
 import com.afico.domain.model.MoratoryTerms;
 import com.afico.domain.model.Movement;
 import com.afico.domain.model.Payment;
+import com.afico.domain.service.Amortization;
+import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.domain.service.LoanLedger;
 import com.afico.domain.service.MoratoryInterest;
 import com.afico.infrastructure.adapter.out.persistence.AmortizationSchedulePersistenceAdapter;
@@ -22,11 +24,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,6 +92,30 @@ public class LoanFinanceService {
                                  List<Difference> differences, List<String> pending) {
     }
 
+    /** Una cuota vencida y lo que se le debe. */
+    public record Overdue(int number, LocalDate dueDate, int days, BigDecimal principal, BigDecimal interest,
+                          BigDecimal moratory, BigDecimal total) {
+    }
+
+    /**
+     * De dónde sale cada importe de un préstamo. Los campos en null no se pueden determinar con los datos que hay
+     * (préstamo sin calendario o sin separar capital e interés): se muestran como pendientes de revisión.
+     *
+     * @param totalInterest interés ordinario registrado al otorgarlo
+     * @param paidOutside   pagado que no está en ninguna cuota: saldo a favor ya descontado o abonos al saldo
+     * @param overdueTotal  capital vencido + interés ordinario pendiente vencido + interés moratorio
+     */
+    public record Statement(LocalDate asOf, String interestMethod, String methodExplanation, BigDecimal principal,
+                            BigDecimal interestRate, String frequency, int installments, Integer termMonths,
+                            BigDecimal installmentAmount, BigDecimal totalInterest, BigDecimal totalPayable,
+                            BigDecimal paid, BigDecimal balance, BigDecimal credit, boolean scheduled,
+                            BigDecimal principalPaid, BigDecimal interestPaid, BigDecimal paidOutside,
+                            BigDecimal interestOverdue, BigDecimal interestUpcoming, BigDecimal moratoryPaid,
+                            BigDecimal moratoryWaived, BigDecimal moratoryDue, String level, int daysOverdue,
+                            List<Overdue> overdueInstallments, BigDecimal overduePrincipal, BigDecimal overdueTotal,
+                            BigDecimal dueToday, BigDecimal totalDue, List<String> reviewReasons) {
+    }
+
     private final LoanAccounts accounts;
     private final LedgerPort ledgers;
     private final SavePaymentPort payments;
@@ -139,8 +167,9 @@ public class LoanFinanceService {
         loan.setTotalPaid(entity.getPaidAmount());
         loan.setAdvanceAmount(entity.getAdvanceAmount());
         loan.setSchedule(rows.stream().map(AmortizationSchedulePersistenceAdapter::toDomain).toList());
-        LoanLedger ledger = new LoanLedger(loan, movements, terms, null, accounts.today());
-        BigDecimal moratory = ledger.moratoryDue(accounts.today());
+        LocalDate today = accounts.today();
+        LoanLedger ledger = new LoanLedger(loan, movements, terms, null, today);
+        BigDecimal moratory = ledger.moratoryDue(today);
         return new Summary(entity.getAdvanceAmount(), moratory, entity.getBalance().add(moratory),
                 loan.acceptsPayments() && !reviewReasons(loan.getSchedule(), terms).isEmpty(), !rows.isEmpty());
     }
@@ -216,6 +245,102 @@ public class LoanFinanceService {
         entity.setAdvanceConsentRecordedBy(user);
         entity.setAdvanceConsentRecordedAt(LocalDateTime.now(clock));
         loans.save(entity);
+    }
+
+    /** Explicación en palabras del método con que se calculó el interés ordinario. */
+    public static String explain(Amortization.Method method, BigDecimal principal, BigDecimal rate,
+                                 String frequency, BigDecimal totalInterest) {
+        if (method == Amortization.Method.AMORTIZED) {
+            int periods = Amortization.periodsPerYear(frequency);
+            BigDecimal perPeriod = rate.divide(BigDecimal.valueOf(periods), 4, RoundingMode.HALF_UP)
+                    .stripTrailingZeros();
+            return "Cuota fija sobre saldos: en cada pago se cobra " + perPeriod.toPlainString() + "% ("
+                    + rate.stripTrailingZeros().toPlainString() + "% anual entre " + periods
+                    + " periodos) sobre el capital que aún se debe; el resto de la cuota abona a capital.";
+        }
+        BigDecimal formula = principal.multiply(rate).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+        if (formula.compareTo(totalInterest) != 0) {
+            return "Cargo fijo: se registró un interés total de $" + totalInterest.toPlainString() + " al otorgarlo.";
+        }
+        return "Cargo fijo sobre el capital: " + rate.stripTrailingZeros().toPlainString() + "% de $"
+                + principal.toPlainString() + " = $" + totalInterest.toPlainString()
+                + " por todo el plazo. No es una tasa anual y no baja al abonar capital.";
+    }
+
+    /** Resumen, intereses y morosidad de un préstamo a la fecha de negocio. No guarda nada. */
+    public Statement statement(Long loanId, DelinquencyPolicy.Ranges ranges) {
+        Loan entity = entity(loanId);
+        LoanLedger ledger = accounts.read(loanId);
+        LocalDate today = accounts.today();
+        ledger.applyDueAdvance(today);
+        com.afico.domain.model.Loan loan = ledger.loan();
+        List<AmortizationSchedule> schedule = loan.getSchedule().stream()
+                .sorted(Comparator.comparingInt(AmortizationSchedule::getInstallmentNumber))
+                .toList();
+        boolean collectable = loan.acceptsPayments();
+        boolean split = !schedule.isEmpty() && schedule.stream().noneMatch(AmortizationSchedule::isBreakdownMissing);
+
+        BigDecimal schedulePaid = ZERO;
+        BigDecimal interestPaid = ZERO;
+        BigDecimal interestOverdue = ZERO;
+        BigDecimal interestUpcoming = ZERO;
+        BigDecimal overduePrincipal = ZERO;
+        BigDecimal dueToday = ZERO;
+        List<Overdue> overdue = new ArrayList<>();
+        for (AmortizationSchedule i : schedule) {
+            BigDecimal covered = i.getPaidAmount();
+            BigDecimal interestCovered = covered.min(i.getInterestAmount());
+            BigDecimal interestPending = i.getInterestAmount().subtract(interestCovered).max(ZERO);
+            BigDecimal pending = i.getTotalAmount().subtract(covered).max(ZERO);
+            BigDecimal moratory = collectable
+                    ? MoratoryInterest.due(i, ledger.movements(), ledger.terms(), today) : ZERO;
+            schedulePaid = schedulePaid.add(covered);
+            interestPaid = interestPaid.add(interestCovered);
+            boolean past = collectable && i.getDueDate().isBefore(today);
+            if (past) {
+                interestOverdue = interestOverdue.add(interestPending);
+                overduePrincipal = overduePrincipal.add(pending.subtract(interestPending));
+            } else {
+                interestUpcoming = interestUpcoming.add(interestPending);
+                if (collectable && i.getDueDate().isEqual(today)) {
+                    dueToday = dueToday.add(pending);
+                }
+            }
+            if (past && pending.add(moratory).signum() > 0) {
+                overdue.add(new Overdue(i.getInstallmentNumber(), i.getDueDate(),
+                        DelinquencyPolicy.daysOverdue(i.getDueDate(), today), pending.subtract(interestPending),
+                        interestPending, moratory, pending.add(moratory)));
+            }
+        }
+
+        BigDecimal moratoryDue = ledger.moratoryDue(today);
+        BigDecimal moratoryPaid = ledger.movements().stream()
+                .filter(m -> m.concept() == Movement.Concept.MORATORY && m.kind() != Movement.Kind.WAIVER)
+                .map(Movement::amount).reduce(ZERO, BigDecimal::add);
+        BigDecimal waived = ledger.movements().stream()
+                .filter(m -> m.kind() == Movement.Kind.WAIVER)
+                .map(Movement::amount).reduce(ZERO, BigDecimal::add);
+        int days = DelinquencyPolicy.daysOverdue(loan.getStatus(), loan.getNextPaymentDate(), entity.getDueDate(),
+                loan.getOutstandingBalance(), today);
+        Amortization.Method method = loan.getInterestMethod();
+        BigDecimal totalInterest = entity.getTotalAmount().subtract(entity.getAmount());
+        List<String> review = collectable ? reviewReasons(schedule, ledger.terms()) : List.of();
+
+        return new Statement(today, method.name(),
+                explain(method, entity.getAmount(), entity.getInterestRate(), entity.getPaymentFrequency(),
+                        totalInterest),
+                entity.getAmount(), entity.getInterestRate(), entity.getPaymentFrequency(),
+                loan.getNumberOfInstallments(), entity.getTermMonths(), entity.getPaymentAmount(), totalInterest,
+                entity.getTotalAmount(), loan.getTotalPaid(), loan.getOutstandingBalance(), loan.getAdvanceAmount(),
+                !schedule.isEmpty(),
+                split ? schedulePaid.subtract(interestPaid) : null, split ? interestPaid : null,
+                split ? loan.getTotalPaid().subtract(schedulePaid) : null,
+                split ? interestOverdue : null, split ? interestUpcoming : null,
+                moratoryPaid, waived, moratoryDue,
+                DelinquencyPolicy.levelFor(loan.getStatus(), days, ranges), days,
+                overdue, split ? overduePrincipal : null,
+                split ? overduePrincipal.add(interestOverdue).add(moratoryDue) : null,
+                schedule.isEmpty() ? null : dueToday, loan.getOutstandingBalance().add(moratoryDue), review);
     }
 
     // ==================== Pagos ====================
@@ -352,7 +477,9 @@ public class LoanFinanceService {
                 .filter(p -> Payment.STATUS_COMPLETED.equals(p.getStatus()))
                 .map(p -> p.getAmount().subtract(ledger.refunded(p.getId())))
                 .reduce(ZERO, BigDecimal::add);
-        BigDecimal reflected = entity.getPaidAmount().add(sum(movements, Movement.Concept.MORATORY))
+        // La mora condonada no es dinero recibido
+        BigDecimal reflected = entity.getPaidAmount().add(sum(movements.stream()
+                        .filter(m -> m.kind() != Movement.Kind.WAIVER).toList(), Movement.Concept.MORATORY))
                 .add(ledger.surplus());
         if (reflected.compareTo(money) > 0) {
             differences.add(new Difference("Pagado sin un pago registrado que lo respalde", reflected, money));

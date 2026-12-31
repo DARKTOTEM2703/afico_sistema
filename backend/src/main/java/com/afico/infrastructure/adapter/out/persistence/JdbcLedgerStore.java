@@ -154,6 +154,13 @@ public class JdbcLedgerStore implements LedgerPort {
                 Map.of("upTo", upTo), Long.class);
     }
 
+    @Override
+    public List<Long> loansWithAdvanceAfter(LocalDate date) {
+        return jdbc.queryForList("""
+                SELECT DISTINCT loan_id FROM loan_movements
+                 WHERE allocation = 'ADVANCE' AND effective_date > :date""", Map.of("date", date), Long.class);
+    }
+
     private static Movement movement(ResultSet rs) throws SQLException {
         return new Movement(rs.getLong("id"), rs.getLong("loan_id"),
                 rs.getObject("payment_id", Long.class), rs.getObject("adjustment_id", Long.class),

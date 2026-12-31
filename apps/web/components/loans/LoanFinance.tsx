@@ -6,14 +6,16 @@ import { Button, SelectField, TextField } from "@/components/kit/controls";
 import { Alert, Badge, QueryState, type Tone } from "@/components/kit/feedback";
 import { Card, Dialog } from "@/components/kit/layout";
 import { PaymentBreakdown, RATE_PERIOD, ROUNDING } from "@/components/loans/PaymentBreakdown";
-import { dateTime, day, isoDay, money } from "@/lib/format";
+import { dateTime, day, money } from "@/lib/format";
 import { text } from "@/lib/forms";
 import { useAuth } from "@/lib/hooks/useAuth";
+import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { MONEY_LABELS } from "@/lib/payment-labels";
 import { financeService } from "@/lib/services/finance.service";
 import type {
   Adjustment,
   AdjustmentInput,
+  AdjustmentType,
   LoanFinance,
   MoratoryTermsInput,
   Payment,
@@ -38,7 +40,13 @@ function useRefresh() {
     ]);
 }
 
-function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; paymentId?: number; max: number; onClose: () => void }) {
+const ADJUSTMENT: Record<AdjustmentType, [title: string, row: string]> = {
+  PAYMENT_REFUND: ["Solicitar reembolso", "Reembolso de un pago"],
+  ADVANCE_RETURN: [`Devolver ${MONEY_LABELS.credit.toLowerCase()}`, `Devolución de ${MONEY_LABELS.credit.toLowerCase()}`],
+  MORATORY_WAIVER: ["Condonar interés moratorio", "Condonación de mora"],
+};
+
+function RefundDialog({ loanId, type, paymentId, max, onClose }: { loanId: string; type: AdjustmentType; paymentId?: number; max: number; onClose: () => void }) {
   const refresh = useRefresh();
   const [input, setInput] = useState<AdjustmentInput | null>(null);
   const effect = useMutation({ mutationFn: (value: AdjustmentInput) => financeService.effect(loanId, value) });
@@ -53,7 +61,7 @@ function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; pay
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value: AdjustmentInput = {
-      type: paymentId ? "PAYMENT_REFUND" : "ADVANCE_RETURN",
+      type,
       paymentId,
       amount: Number(data.get("amount")),
       reason: text(data, "reason") ?? "",
@@ -62,7 +70,7 @@ function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; pay
     effect.mutate(value);
   };
   return (
-    <Dialog title={paymentId ? "Solicitar reembolso" : `Devolver ${MONEY_LABELS.credit.toLowerCase()}`} onClose={onClose}>
+    <Dialog title={ADJUSTMENT[type][0]} onClose={onClose}>
       <div className="space-y-4 text-sm">
         <form onSubmit={handleSubmit} onChange={() => { setInput(null); effect.reset(); }} className="space-y-4">
           <TextField id="amount" label="Importe" type="number" inputMode="decimal" required min={0.01} max={max} step="0.01" />
@@ -77,6 +85,8 @@ function RefundDialog({ loanId, paymentId, max, onClose }: { loanId: string; pay
               {MONEY_LABELS.pending}: {money(effect.data.balanceBefore)} → <strong>{money(effect.data.balanceAfter)}</strong>
               <br />
               {MONEY_LABELS.credit}: {money(effect.data.creditBefore)} → <strong>{money(effect.data.creditAfter)}</strong>
+              <br />
+              Interés moratorio: {money(effect.data.moratoryBefore)} → <strong>{money(effect.data.moratoryAfter)}</strong>
               {effect.data.reopenedInstallments.length > 0 && (
                 <>
                   <br />
@@ -101,7 +111,8 @@ export function PaymentDetailDialog({ loanId, payment, onClose }: { loanId: stri
     queryFn: () => financeService.payment(loanId, payment.id),
   });
   if (refunding && detail.data) {
-    return <RefundDialog loanId={loanId} paymentId={payment.id} max={detail.data.received - detail.data.refunded} onClose={onClose} />;
+    const max = detail.data.received - detail.data.refunded;
+    return <RefundDialog loanId={loanId} type="PAYMENT_REFUND" paymentId={payment.id} max={max} onClose={onClose} />;
   }
   return (
     <Dialog title={`Pago ${payment.paymentCode}`} onClose={onClose}>
@@ -121,6 +132,7 @@ export function PaymentDetailDialog({ loanId, payment, onClose }: { loanId: stri
 
 function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: LoanFinance; onClose: () => void }) {
   const refresh = useRefresh();
+  const { date: today } = useBusinessDate();
   const save = useMutation({
     mutationFn: (terms: MoratoryTermsInput) => financeService.saveTerms(loanId, terms),
     onSuccess: async () => {
@@ -162,7 +174,7 @@ function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: Lo
           <option value="">Sin dato</option>
           {Object.entries(ROUNDING).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </SelectField>
-        <TextField id="accrualStart" label="Cobrar mora desde" hint="Una fecha anterior a hoy cobra atrasos pasados." type="date" defaultValue={terms.accrualStart ?? isoDay()} />
+        <TextField id="accrualStart" label="Cobrar mora desde" hint="Una fecha anterior a hoy cobra atrasos pasados." type="date" defaultValue={terms.accrualStart ?? today} />
         {save.isError && <Alert>{save.error.message}</Alert>}
         <Button type="submit" busy={save.isPending} className="w-full">Guardar condiciones</Button>
       </form>
@@ -188,7 +200,7 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
     <div className="space-y-2 border-t border-border pt-3 text-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="font-medium tabular-nums">
-          {money(item.amount)} · {item.type === "PAYMENT_REFUND" ? "Reembolso de un pago" : MONEY_LABELS.credit}
+          {money(item.amount)} · {ADJUSTMENT[item.type][1]}
         </span>
         <Badge tone={tone}>{label}</Badge>
       </div>
@@ -210,35 +222,36 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
       )}
       {item.status === "AUTHORIZED" && (
         <form onSubmit={execute} className="space-y-2">
-          <TextField id={`reference-${item.id}`} label="Comprobante de la devolución ya hecha" required maxLength={200} />
-          <Button type="submit" busy={act.isPending}>Registrar devolución</Button>
+          <TextField id={`reference-${item.id}`} label={item.type === "MORATORY_WAIVER" ? "Referencia de la condonación" : "Comprobante de la devolución ya hecha"} required maxLength={200} />
+          <Button type="submit" busy={act.isPending}>{item.type === "MORATORY_WAIVER" ? "Aplicar condonación" : "Registrar devolución"}</Button>
         </form>
       )}
     </div>
   );
 }
 
-/** Mora, pago adelantado, devoluciones y conciliación de un préstamo (pantalla de oficina). */
-export function LoanFinanceCard({ loanId }: { loanId: string }) {
+const useFinance = (loanId: string) =>
+  useQuery({ queryKey: ["loans", loanId, "finance"], queryFn: () => financeService.get(loanId) });
+
+/** Interés moratorio: cuánto, de qué cuotas sale y con qué condiciones del contrato. */
+export function MoratoryCard({ loanId }: { loanId: string }) {
   const { user } = useAuth();
-  const refresh = useRefresh();
-  const [dialog, setDialog] = useState<"terms" | "return" | null>(null);
-  const finance = useQuery({ queryKey: ["loans", loanId, "finance"], queryFn: () => financeService.get(loanId) });
-  const adjustments = useQuery({ queryKey: ["loans", loanId, "adjustments"], queryFn: () => financeService.adjustments(loanId) });
-  const reconciliation = useMutation({ mutationFn: () => financeService.reconcile(loanId) });
-  const consent = useMutation({ mutationFn: (reference: string) => financeService.saveConsent(loanId, reference), onSuccess: refresh });
+  const [dialog, setDialog] = useState<"terms" | "waive" | null>(null);
+  const finance = useFinance(loanId);
   const approver = user?.role === "ADMIN" || user?.role === "GERENTE";
 
   return (
     <Card className="space-y-4 p-5">
-      <h2 className="text-base font-semibold">Mora, adelantos y devoluciones</h2>
+      <h2 className="text-base font-semibold">Interés moratorio</h2>
       <QueryState query={finance} loading="Cargando…">
         {(f) => (
           <div className="space-y-4 text-sm">
+            <p className="text-muted-foreground">
+              Se cobra solo sobre el capital de cuotas vencidas, desde el día siguiente al vencimiento y únicamente con la
+              tasa del contrato. No genera mora sobre mora.
+            </p>
             <dl className="space-y-1.5">
-              <div className="flex justify-between gap-3"><dt>{MONEY_LABELS.credit}</dt><dd className="tabular-nums">{money(f.credit)}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Interés moratorio por cobrar</dt><dd className="tabular-nums">{money(f.moratoryDue)}</dd></div>
-              <div className="flex justify-between gap-3 font-semibold"><dt>Total por cobrar</dt><dd className="tabular-nums">{money(f.totalDue)}</dd></div>
+              <div className="flex justify-between gap-3 font-semibold"><dt>Interés moratorio por cobrar</dt><dd className="tabular-nums">{money(f.moratoryDue)}</dd></div>
             </dl>
             {f.reviewReasons.length > 0 && <Alert tone="warning">Mora pendiente de revisión. {f.reviewReasons.join(". ")}.</Alert>}
             {f.moratoryLines.length > 0 && (
@@ -253,7 +266,38 @@ export function LoanFinanceCard({ loanId }: { loanId: string }) {
             {f.legalFigure === "PENDIENTE" && <p className="text-xs text-muted-foreground">Clasificación jurídica pendiente.</p>}
             <div className="flex flex-wrap gap-2">
               {approver && <Button variant="outline" onClick={() => setDialog("terms")}>Condiciones de mora</Button>}
-              {f.credit > 0 && <Button variant="outline" onClick={() => setDialog("return")}>Devolver adelanto</Button>}
+              {f.moratoryDue > 0 && <Button variant="outline" onClick={() => setDialog("waive")}>Condonar mora</Button>}
+            </div>
+            {dialog === "terms" && <TermsDialog loanId={loanId} finance={f} onClose={() => setDialog(null)} />}
+            {dialog === "waive" && <RefundDialog loanId={loanId} type="MORATORY_WAIVER" max={f.moratoryDue} onClose={() => setDialog(null)} />}
+          </div>
+        )}
+      </QueryState>
+    </Card>
+  );
+}
+
+/** Pago adelantado, devoluciones, condonaciones por autorizar y conciliación (pantalla de oficina). */
+export function LoanFinanceCard({ loanId }: { loanId: string }) {
+  const { user } = useAuth();
+  const refresh = useRefresh();
+  const [returning, setReturning] = useState(false);
+  const finance = useFinance(loanId);
+  const adjustments = useQuery({ queryKey: ["loans", loanId, "adjustments"], queryFn: () => financeService.adjustments(loanId) });
+  const reconciliation = useMutation({ mutationFn: () => financeService.reconcile(loanId) });
+  const consent = useMutation({ mutationFn: (reference: string) => financeService.saveConsent(loanId, reference), onSuccess: refresh });
+
+  return (
+    <Card className="space-y-4 p-5">
+      <h2 className="text-base font-semibold">Adelantos, devoluciones y conciliación</h2>
+      <QueryState query={finance} loading="Cargando…">
+        {(f) => (
+          <div className="space-y-4 text-sm">
+            <dl className="space-y-1.5">
+              <div className="flex justify-between gap-3"><dt>{MONEY_LABELS.credit}</dt><dd className="tabular-nums">{money(f.credit)}</dd></div>
+            </dl>
+            <div className="flex flex-wrap gap-2">
+              {user && f.credit > 0 && <Button variant="outline" onClick={() => setReturning(true)}>Devolver adelanto</Button>}
               <Button variant="outline" busy={reconciliation.isPending} onClick={() => reconciliation.mutate()}>Conciliar</Button>
             </div>
             {f.consent ? (
@@ -281,8 +325,7 @@ export function LoanFinanceCard({ loanId }: { loanId: string }) {
                 {reconciliation.data.pending.map((p) => <span key={p} className="block">{p}</span>)}
               </Alert>
             )}
-            {dialog === "terms" && <TermsDialog loanId={loanId} finance={f} onClose={() => setDialog(null)} />}
-            {dialog === "return" && <RefundDialog loanId={loanId} max={f.credit} onClose={() => setDialog(null)} />}
+            {returning && <RefundDialog loanId={loanId} type="ADVANCE_RETURN" max={f.credit} onClose={() => setReturning(false)} />}
           </div>
         )}
       </QueryState>

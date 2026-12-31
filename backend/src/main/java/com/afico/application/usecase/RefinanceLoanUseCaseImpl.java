@@ -61,8 +61,10 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
                 outstandingBalance,
                 previousLoan.getFrequency(), // Keep same frequency or allow change
                 previousLoan.getNumberOfInstallments(), // Could be renegotiated
-                previousLoan.getInterestRate() // Could be renegotiated
+                previousLoan.getInterestRate(), // Could be renegotiated
+                today
         );
+        newLoan.setGrantedOn(today);
 
         // Generate new amortization schedule
         // RN-01: Will skip Sundays if DAILY frequency

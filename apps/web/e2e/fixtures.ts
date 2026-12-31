@@ -65,6 +65,8 @@ export async function createLoan(page: Page, clientName: string, collector: stri
   const client = dialog.getByLabel("Cliente", { exact: true });
   await expect(client.locator("option")).toHaveCount(2); // "Elige un cliente" y el encontrado
   await client.selectOption({ index: 1 });
+  // Estas pruebas parten de un cargo fijo: 1,000 + 20 % = 1,200
+  await dialog.getByLabel("Cómo se calcula el interés").selectOption("FLAT");
   await dialog.getByLabel("Capital").fill("1000");
   await dialog.getByLabel("Interés %").fill("20");
   await dialog.getByLabel("Cuotas").fill("4");

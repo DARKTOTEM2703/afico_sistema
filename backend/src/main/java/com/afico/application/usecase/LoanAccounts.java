@@ -1,5 +1,6 @@
 package com.afico.application.usecase;
 
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.port.out.LedgerPort;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.application.port.out.SaveLoanPort;
@@ -14,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -28,10 +28,10 @@ public class LoanAccounts {
     private final SaveAmortizationSchedulePort schedules;
     private final LedgerPort ledgers;
     private final PlatformTransactionManager transactions;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
 
     public LocalDate today() {
-        return LocalDate.now(clock);
+        return calendar.today();
     }
 
     /** Bloquea el préstamo hasta el fin de la transacción. */
@@ -66,17 +66,25 @@ public class LoanAccounts {
         return ledger.totalDue(today());
     }
 
-    /** Aplica el saldo a favor a las cuotas que ya vencieron, cada préstamo en su propia transacción. */
+    /**
+     * Aplica el saldo a favor a las cuotas que ya vencieron, cada préstamo en su propia transacción: si uno
+     * falla se anota y se sigue con los demás. El registro no lleva datos del cliente ni el mensaje del error.
+     */
     public void applyDueAdvances() {
         for (Long id : ledgers.loansWithDueAdvance(today())) {
-            new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                LoanLedger ledger = lock(id, null);
-                ledger.applyDueAdvance(today());
-                if (!ledger.added().isEmpty()) {
-                    save(ledger);
-                    log.info("Saldo a favor aplicado a cuotas vencidas: préstamo={}", id);
-                }
-            });
+            try {
+                new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    LoanLedger ledger = lock(id, null);
+                    ledger.applyDueAdvance(today());
+                    if (!ledger.added().isEmpty()) {
+                        save(ledger);
+                        log.info("Saldo a favor aplicado a cuotas vencidas: préstamo={}", id);
+                    }
+                });
+            } catch (RuntimeException e) {
+                log.error("No se pudo aplicar el saldo a favor vencido: préstamo={} error={}", id,
+                        e.getClass().getSimpleName());
+            }
         }
     }
 

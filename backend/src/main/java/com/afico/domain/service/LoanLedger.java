@@ -1,5 +1,6 @@
 package com.afico.domain.service;
 
+import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.model.AmortizationSchedule;
 import com.afico.domain.model.Loan;
 import com.afico.domain.model.MoratoryTerms;
@@ -17,7 +18,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Único lugar que mueve dinero dentro de un préstamo. Trabaja sobre el préstamo y su historial y deja
@@ -135,6 +138,51 @@ public class LoanLedger {
         settle(upTo);
     }
 
+    /**
+     * Deshace las aplicaciones automáticas de saldo a favor con fecha posterior a la indicada (ocurrieron al
+     * adelantar la fecha simulada): el dinero vuelve a ser saldo a favor. Los pagos y devoluciones que alguien
+     * registró se conservan. Nada se borra: se anotan reversos.
+     */
+    public void undoAdvanceAfter(LocalDate date) {
+        if (!loan.acceptsPayments() && !"PAID".equals(loan.getStatus())) {
+            return;
+        }
+        record Applied(Long paymentId, Concept concept, LocalDate on) {
+        }
+        BigDecimal before = counted();
+        BigDecimal returned = ZERO;
+        for (AmortizationSchedule installment : newestFirst(ordered())) {
+            int number = installment.getInstallmentNumber();
+            Map<Applied, BigDecimal> future = new LinkedHashMap<>();
+            history.stream()
+                    .filter(m -> m.allocation() == Allocation.ADVANCE && m.date().isAfter(date)
+                            && Objects.equals(number, m.installment()))
+                    .forEach(m -> future.merge(new Applied(m.paymentId(), m.concept(), m.date()), m.amount(),
+                            BigDecimal::add));
+            for (var entry : future.entrySet()) {
+                Applied applied = entry.getKey();
+                BigDecimal part = entry.getValue()
+                        .min(net(applied.paymentId(), applied.concept(), installment))
+                        .min(installment.getPaidAmount());
+                if (part.signum() > 0) {
+                    InstallmentAllocator.revert(List.of(installment), part);
+                    add(Kind.REVERSAL, applied.paymentId(), null, applied.concept(), Allocation.ADVANCE, number,
+                            part.negate(), applied.on());
+                    returned = returned.add(part);
+                }
+            }
+            if (!future.isEmpty()) {
+                interestFirst(installment, null, date);
+            }
+        }
+        if (returned.signum() == 0) {
+            return;
+        }
+        loan.setAdvanceAmount(loan.getAdvanceAmount().add(returned));
+        loan.credit(counted().subtract(before));
+        settle(date);
+    }
+
     /** Al cerrar un préstamo por refinanciamiento, el saldo a favor que ya contaba se aplica a sus cuotas. */
     public void consumeAdvance(LocalDate on) {
         BigDecimal before = counted();
@@ -187,7 +235,10 @@ public class LoanLedger {
      * Devuelve parte o todo un pago: primero de lo que no se había aplicado y después deshaciendo exactamente
      * lo que ese pago cubrió (empezando por la cuota más reciente). Nada se borra: se anotan reversos.
      *
+     * El préstamo nunca se queda con dinero devuelto: si no se encuentra todo lo que hay que quitar, se rechaza.
+     *
      * @param appliedWithoutHistory lo que aplicó al préstamo un pago anterior al historial de movimientos
+     * @throws BusinessRuleException si no se puede revertir con exactitud
      */
     public void refund(Long paymentId, BigDecimal amount, BigDecimal appliedWithoutHistory, Long adjustmentId,
                        LocalDate on) {
@@ -195,23 +246,35 @@ public class LoanLedger {
                 .anyMatch(m -> m.kind() == Kind.RECEIPT && paymentId.equals(m.paymentId()));
         BigDecimal unused = tracked ? unusedByPayment().get(paymentId).max(ZERO) : ZERO;
         BigDecimal before = counted();
+        // Dinero del saldo que no está en ninguna cuota ni es de un pago con historial (anterior a V17)
+        BigDecimal outsideSchedule = loan.getTotalPaid().subtract(before).subtract(trackedBalance()).max(ZERO);
         BigDecimal fromUnused = amount.min(unused).min(loan.getAdvanceAmount());
         loan.setAdvanceAmount(loan.getAdvanceAmount().subtract(fromUnused));
         BigDecimal rest = amount.subtract(fromUnused);
         BigDecimal unsplit = ZERO;
 
         if (rest.signum() > 0 && (loan.acceptsPayments() || "PAID".equals(loan.getStatus()))) {
+            BigDecimal owed = tracked ? rest : rest.min(appliedWithoutHistory).max(ZERO);
+            BigDecimal left = owed;
             if (loan.getSchedule().isEmpty()) {
-                unsplit = rest.min(tracked ? applied(paymentId, Concept.BALANCE) : appliedWithoutHistory)
-                        .max(ZERO);
-                if (unsplit.signum() > 0) {
-                    add(Kind.REVERSAL, paymentId, adjustmentId, Concept.BALANCE, null, null, unsplit.negate(), on);
-                }
-            } else if (tracked) {
-                reverseOwn(paymentId, rest, adjustmentId, on);
+                BigDecimal own = tracked ? left.min(applied(paymentId, Concept.BALANCE)).max(ZERO) : ZERO;
+                unsplit = own.add(left.subtract(own).min(outsideSchedule));
+                left = left.subtract(unsplit);
             } else {
-                // Pago anterior al historial: no se sabe qué cuota cubrió; se liberan las más recientes
-                releaseNewest(paymentId, rest.min(appliedWithoutHistory), adjustmentId, on);
+                if (tracked) {
+                    left = left.subtract(reverseOwn(paymentId, left, adjustmentId, on));
+                }
+                // Pago anterior al historial, o dinero suyo que una devolución anterior tomó de otra cuota
+                left = left.subtract(releaseUntracked(paymentId, left, adjustmentId, on));
+                unsplit = left.min(outsideSchedule);
+                left = left.subtract(unsplit);
+            }
+            if (left.signum() > 0) {
+                throw new BusinessRuleException("No se puede revertir con exactitud: faltan $" + left.toPlainString()
+                        + " por localizar en el préstamo. No se registró la devolución; requiere conciliación manual.");
+            }
+            if (unsplit.signum() > 0) {
+                add(Kind.REVERSAL, paymentId, adjustmentId, Concept.BALANCE, null, null, unsplit.negate(), on);
             }
         }
         add(Kind.REFUND, paymentId, adjustmentId, null, null, null, amount.negate(), on);
@@ -223,6 +286,23 @@ public class LoanLedger {
                     .filter(i -> !i.getDueDate().isAfter(on))
                     .forEach(i -> fromAdvance(i, Allocation.ADVANCE, on));
             loan.credit(counted().subtract(beforeCover));
+        }
+        settle(on);
+    }
+
+    /** Perdona mora, de la cuota más antigua a la más reciente. No mueve dinero. */
+    public void waiveMoratory(BigDecimal amount, Long adjustmentId, LocalDate on) {
+        if (amount.compareTo(moratoryDue(on)) > 0) {
+            throw new IllegalStateException("No hay tanta mora por condonar");
+        }
+        BigDecimal remaining = amount;
+        for (AmortizationSchedule installment : ordered()) {
+            BigDecimal part = remaining.min(MoratoryInterest.due(installment, history, terms, on));
+            if (part.signum() > 0) {
+                add(Kind.WAIVER, null, adjustmentId, Concept.MORATORY, null, installment.getInstallmentNumber(),
+                        part, on);
+                remaining = remaining.subtract(part);
+            }
         }
         settle(on);
     }
@@ -325,11 +405,14 @@ public class LoanLedger {
     }
 
     /** Deshace lo que aplicó un pago, en orden inverso al de aplicación: capital, mora e interés. */
-    private void reverseOwn(Long paymentId, BigDecimal amount, Long adjustmentId, LocalDate on) {
+    private BigDecimal reverseOwn(Long paymentId, BigDecimal amount, Long adjustmentId, LocalDate on) {
         BigDecimal remaining = amount;
         for (AmortizationSchedule installment : newestFirst(ordered())) {
             for (Concept concept : List.of(Concept.PRINCIPAL, Concept.MORATORY, Concept.INTEREST)) {
                 BigDecimal part = remaining.min(net(paymentId, concept, installment));
+                if (concept != Concept.MORATORY) {
+                    part = part.min(installment.getPaidAmount()); // no se quita lo que la cuota ya no tiene
+                }
                 if (part.signum() <= 0) {
                     continue;
                 }
@@ -342,12 +425,25 @@ public class LoanLedger {
             }
             interestFirst(installment, adjustmentId, on);
         }
+        return amount.subtract(remaining);
     }
 
-    private void releaseNewest(Long paymentId, BigDecimal amount, Long adjustmentId, LocalDate on) {
+    /**
+     * Libera, de la cuota más reciente a la más antigua, dinero que no es de ningún pago con historial: no se sabe
+     * qué cuota cubrió cada pago anterior, pero lo que aplicaron los pagos con historial no se toca.
+     */
+    private BigDecimal releaseUntracked(Long paymentId, BigDecimal amount, Long adjustmentId, LocalDate on) {
+        Set<Long> tracked = trackedPayments();
         BigDecimal remaining = amount;
         for (AmortizationSchedule installment : newestFirst(ordered())) {
-            BigDecimal part = remaining.min(installment.getPaidAmount());
+            BigDecimal ofTracked = history.stream()
+                    .filter(m -> Objects.equals(installment.getInstallmentNumber(), m.installment())
+                            && (m.concept() == Concept.INTEREST || m.concept() == Concept.PRINCIPAL)
+                            && tracked.contains(m.paymentId()))
+                    .map(Movement::amount)
+                    .reduce(ZERO, BigDecimal::add)
+                    .max(ZERO);
+            BigDecimal part = remaining.min(installment.getPaidAmount().subtract(ofTracked));
             if (part.signum() <= 0) {
                 continue;
             }
@@ -356,9 +452,29 @@ public class LoanLedger {
             split(installment, paymentId, adjustmentId, Kind.REVERSAL, null, paidBefore, on);
             remaining = remaining.subtract(part);
         }
+        return amount.subtract(remaining);
     }
 
-    /** Si tras un reverso quedó interés sin cubrir y capital cubierto, ese dinero pasa primero a interés. */
+    private Set<Long> trackedPayments() {
+        return history.stream()
+                .filter(m -> m.kind() == Kind.RECEIPT)
+                .map(Movement::paymentId)
+                .collect(Collectors.toSet());
+    }
+
+    /** Lo que los pagos con historial abonaron al saldo sin desglose. */
+    private BigDecimal trackedBalance() {
+        Set<Long> tracked = trackedPayments();
+        return history.stream()
+                .filter(m -> m.concept() == Concept.BALANCE && tracked.contains(m.paymentId()))
+                .map(Movement::amount)
+                .reduce(ZERO, BigDecimal::add);
+    }
+
+    /**
+     * Tras un reverso, lo cubierto de una cuota vuelve a ser interés primero y capital después: se reacomoda en
+     * el sentido que haga falta, sin cambiar cuánto está pagado.
+     */
     private void interestFirst(AmortizationSchedule installment, Long adjustmentId, LocalDate on) {
         int number = installment.getInstallmentNumber();
         BigDecimal missing = installment.getPaidAmount().min(installment.getInterestAmount())
@@ -366,17 +482,28 @@ public class LoanLedger {
                         .filter(m -> m.concept() == Concept.INTEREST && m.installment() == number)
                         .map(Movement::amount)
                         .reduce(ZERO, BigDecimal::add));
+        if (missing.signum() > 0) {
+            reclassify(installment, Concept.PRINCIPAL, Concept.INTEREST, missing, adjustmentId, on);
+        } else if (missing.signum() < 0) {
+            reclassify(installment, Concept.INTEREST, Concept.PRINCIPAL, missing.negate(), adjustmentId, on);
+        }
+    }
+
+    private void reclassify(AmortizationSchedule installment, Concept from, Concept to, BigDecimal amount,
+                            Long adjustmentId, LocalDate on) {
+        int number = installment.getInstallmentNumber();
+        BigDecimal remaining = amount;
         List<Long> payers = history.stream()
-                .filter(m -> m.concept() == Concept.PRINCIPAL && m.installment() == number)
+                .filter(m -> m.concept() == from && m.installment() == number)
                 .map(Movement::paymentId)
                 .distinct()
                 .toList();
         for (Long payer : newestFirst(payers)) {
-            BigDecimal part = missing.min(net(payer, Concept.PRINCIPAL, installment));
+            BigDecimal part = remaining.min(net(payer, from, installment));
             if (part.signum() > 0) {
-                add(Kind.REVERSAL, payer, adjustmentId, Concept.PRINCIPAL, null, number, part.negate(), on);
-                add(Kind.APPLICATION, payer, adjustmentId, Concept.INTEREST, Allocation.DUE, number, part, on);
-                missing = missing.subtract(part);
+                add(Kind.REVERSAL, payer, adjustmentId, from, null, number, part.negate(), on);
+                add(Kind.APPLICATION, payer, adjustmentId, to, Allocation.DUE, number, part, on);
+                remaining = remaining.subtract(part);
             }
         }
     }

@@ -32,7 +32,8 @@ public class AdjustmentService {
 
     /** Lo que cambiaría en el préstamo si la devolución se registra hoy. */
     public record Effect(BigDecimal balanceBefore, BigDecimal balanceAfter, BigDecimal creditBefore,
-                         BigDecimal creditAfter, List<Integer> reopenedInstallments) {
+                         BigDecimal creditAfter, BigDecimal moratoryBefore, BigDecimal moratoryAfter,
+                         List<Integer> reopenedInstallments) {
     }
 
     private final LoanAccounts accounts;
@@ -48,6 +49,7 @@ public class AdjustmentService {
         Loan loan = ledger.loan();
         BigDecimal balance = loan.getOutstandingBalance();
         BigDecimal credit = loan.getAdvanceAmount();
+        BigDecimal moratory = ledger.moratoryDue(accounts.today());
         int before = ledger.added().size();
         apply(ledger, type, paymentId, amount, null);
         List<Integer> reopened = ledger.added().stream().skip(before)
@@ -57,7 +59,8 @@ public class AdjustmentService {
                 .filter(number -> loan.getSchedule().stream().anyMatch(i -> i.getInstallmentNumber() == number
                         && i.getPaidAmount().compareTo(i.getTotalAmount()) < 0))
                 .toList();
-        return new Effect(balance, loan.getOutstandingBalance(), credit, loan.getAdvanceAmount(), reopened);
+        return new Effect(balance, loan.getOutstandingBalance(), credit, loan.getAdvanceAmount(), moratory,
+                ledger.moratoryDue(accounts.today()), reopened);
     }
 
     public LoanAdjustment request(Long loanId, Type type, Long paymentId, BigDecimal amount, String reason,
@@ -69,6 +72,7 @@ public class AdjustmentService {
         ledger.applyDueAdvance(accounts.today());
         Long source = type == Type.PAYMENT_REFUND ? paymentId : null;
         check(ledger, type, source, amount, null);
+        apply(ledger, type, source, amount, null); // ensayo sin guardar: lo que no se pueda revertir no se solicita
         return adjustments.save(LoanAdjustment.request(loanId, source, type, amount.setScale(2), reason.trim(), user,
                 LocalDateTime.now(clock)));
     }
@@ -95,12 +99,12 @@ public class AdjustmentService {
     /** Registra la devolución ya hecha, con su comprobante. Solo se puede una vez. */
     public LoanAdjustment execute(Long loanId, Long id, UUID user, String reference) {
         if (reference == null || reference.isBlank()) {
-            throw new BusinessRuleException("Capture el comprobante de la devolución para conciliarla");
+            throw new BusinessRuleException("Capture el comprobante o la referencia para conciliar");
         }
         LoanLedger ledger = accounts.lock(loanId, user);
         LoanAdjustment adjustment = locked(ledger, id);
         if (adjustment.status() != LoanAdjustment.Status.AUTHORIZED) {
-            throw new BusinessRuleException("Solo se registra la devolución de una solicitud autorizada y pendiente");
+            throw new BusinessRuleException("Solo se aplica una solicitud autorizada y pendiente");
         }
         ledger.applyDueAdvance(accounts.today());
         check(ledger, adjustment.type(), adjustment.paymentId(), adjustment.amount(), id);
@@ -152,6 +156,8 @@ public class AdjustmentService {
         BigDecimal available;
         if (type == Type.ADVANCE_RETURN) {
             available = loan.getAdvanceAmount();
+        } else if (type == Type.MORATORY_WAIVER) {
+            available = ledger.moratoryDue(accounts.today());
         } else {
             Payment payment = paymentId == null ? null : payments.findById(paymentId).orElse(null);
             if (payment == null || !payment.getLoanId().equals(loan.getId())
@@ -166,15 +172,16 @@ public class AdjustmentService {
         }
         available = available.subtract(requested(loan.getId(), paymentId, type, excluding));
         if (amount.compareTo(available) > 0) {
-            throw new BusinessRuleException("Solo se pueden devolver $" + available.max(BigDecimal.ZERO)
-                    + " (se descuenta lo ya devuelto o solicitado)");
+            throw new BusinessRuleException("Solo se pueden "
+                    + (type == Type.MORATORY_WAIVER ? "condonar" : "devolver") + " $" + available.max(BigDecimal.ZERO)
+                    + " (se descuenta lo ya registrado o solicitado)");
         }
     }
 
     private BigDecimal requested(Long loanId, Long paymentId, Type type, Long excluding) {
         return adjustments.findByLoanId(loanId).stream()
                 .filter(a -> a.open() && a.type() == type && !a.id().equals(excluding)
-                        && (type == Type.ADVANCE_RETURN || a.paymentId().equals(paymentId)))
+                        && (type != Type.PAYMENT_REFUND || a.paymentId().equals(paymentId)))
                 .map(LoanAdjustment::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
@@ -182,6 +189,10 @@ public class AdjustmentService {
     private void apply(LoanLedger ledger, Type type, Long paymentId, BigDecimal amount, Long adjustmentId) {
         if (type == Type.ADVANCE_RETURN) {
             ledger.returnAdvance(amount, adjustmentId, accounts.today());
+            return;
+        }
+        if (type == Type.MORATORY_WAIVER) {
+            ledger.waiveMoratory(amount, adjustmentId, accounts.today());
             return;
         }
         BigDecimal applied = payments.findById(paymentId).map(Payment::getAppliedAmount).orElse(null);

@@ -1,18 +1,19 @@
 package com.afico.infrastructure.adapter.out.persistence;
 
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.application.port.out.SaveLoanPort;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.Loan;
+import com.afico.domain.service.Amortization;
 import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.infrastructure.adapter.out.persistence.repository.UserRepository;
 import com.afico.infrastructure.adapter.out.persistence.repository.ClientRepository;
 import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.service.DelinquencyRanges;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,7 +25,8 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
     private final SaveAmortizationSchedulePort schedulePort;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
+    private final DelinquencyRanges ranges;
 
     @Override
     public Loan saveLoan(Loan loan) {
@@ -38,9 +40,10 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
         entity.setStatus(loan.getStatus());
         entity.setLastPaymentDate(loan.getLastPaymentDate());
         entity.setNextPaymentDate(loan.getNextPaymentDate());
-        int daysOverdue = DelinquencyPolicy.daysOverdue(loan.getNextPaymentDate(), LocalDate.now(clock));
+        int daysOverdue = DelinquencyPolicy.daysOverdue(loan.getStatus(), loan.getNextPaymentDate(),
+                entity.getDueDate(), loan.getOutstandingBalance(), calendar.today());
         entity.setDaysOverdue(daysOverdue);
-        entity.setPaymentStatus(DelinquencyPolicy.statusFor(daysOverdue));
+        entity.setPaymentStatus(DelinquencyPolicy.levelFor(loan.getStatus(), daysOverdue, ranges.current()));
         entity.setCollector(loan.getCollectorId() == null ? null
                 : userRepository.getReferenceById(loan.getCollectorId()));
 
@@ -77,6 +80,9 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
                 .interestRate(loan.getInterestRate())
                 .totalAmount(loan.getTotalPayableAmount())
                 .paymentFrequency(loan.getFrequency())
+                .interestMethod(loan.getInterestMethod().name())
+                .termMonths(loan.getTermMonths())
+                .grantedOn(loan.getGrantedOn())
                 .paymentAmount(loan.getInstallmentAmount())
                 .numberOfInstallments(loan.getNumberOfInstallments())
                 .startDate(loan.getStartDate())
@@ -91,6 +97,10 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
     private Loan toDomain(com.afico.infrastructure.adapter.out.persistence.entity.Loan e) {
         Loan loan = new Loan(e.getClient().getId(), e.getAmount(), e.getInterestRate(), e.getPaymentFrequency(),
                 e.getNumberOfInstallments() != null ? e.getNumberOfInstallments() : 1, e.getStartDate());
+        loan.setInterestMethod(Amortization.Method.valueOf(e.getInterestMethod()));
+        loan.setTermMonths(e.getTermMonths());
+        loan.setGrantedOn(e.getGrantedOn());
+        loan.setDueDate(e.getDueDate());
         loan.setId(e.getId());
         loan.setLoanCode(e.getLoanCode());
         loan.setStatus(e.getStatus());

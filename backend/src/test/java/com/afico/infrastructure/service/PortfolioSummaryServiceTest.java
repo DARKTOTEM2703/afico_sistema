@@ -1,5 +1,6 @@
 package com.afico.infrastructure.service;
 
+import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.application.port.out.PortfolioNarratorPort;
 import com.afico.application.port.out.PortfolioNarratorPort.Narrative;
 import com.afico.application.port.out.SummaryStorePort;
@@ -138,7 +139,8 @@ class PortfolioSummaryServiceTest {
                 .toList();
         return new Dashboard(new BigDecimal("20000"), activeLoans, balance, new BigDecimal("8000"),
                 new BigDecimal("35.50"), 3, new BigDecimal("5000"), new BigDecimal("40.50"), 1,
-                new BigDecimal("1000"), 2, 4, new BigDecimal("100"), days);
+                new BigDecimal("1000"), 2, 4, new BigDecimal("100"), days, TODAY, DelinquencyPolicy.Ranges.DEFAULT,
+                new DashboardService.TrafficLight(List.of(), List.of()));
     }
 
     @Test

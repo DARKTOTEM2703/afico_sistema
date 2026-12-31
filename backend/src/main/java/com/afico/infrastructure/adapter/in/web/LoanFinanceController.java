@@ -178,7 +178,7 @@ public class LoanFinanceController {
 
     @PostMapping("/{id}/adjustments/{adjustmentId}/execute")
     @PreAuthorize(OFFICE)
-    @Operation(summary = "Registrar el comprobante de la devolución ya hecha (no mueve dinero)")
+    @Operation(summary = "Aplicar una solicitud autorizada con su comprobante (no mueve dinero)")
     public AdjustmentView execute(@PathVariable Long id, @PathVariable Long adjustmentId,
                                   @Valid @RequestBody ExecutionRequest request, Authentication authentication) {
         UUID me = currentUser.from(authentication).getId();

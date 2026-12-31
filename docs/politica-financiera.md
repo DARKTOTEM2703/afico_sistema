@@ -10,7 +10,7 @@ Este documento describe lo que hace el sistema; **no afirma cumplimiento legal**
 3. Un pago parcial deja la cuota como parcial. Una cuota no se marca pagada si le falta algo, incluida la mora.
 4. Lo que sobra queda como **pago adelantado** (saldo a favor). No reduce capital ni cambia fechas o intereses futuros.
 5. Cada cuota se cubre con ese saldo **el día que vence**, sin generar mora. No cuenta dos veces como dinero recibido.
-6. Si el dinero alcanza para todo lo que falta, el préstamo se liquida (**pago anticipado**). No hay descuento de intereses: se cobra el interés fijo completo. Si sobra, queda por devolver.
+6. Si el dinero alcanza para todo lo que falta, el préstamo se liquida (**pago anticipado**). No hay descuento de intereses: se cobra todo el interés programado. Si sobra, queda por devolver.
 
 El sistema distingue tres clases de aplicación: obligaciones exigibles (`DUE`), pago adelantado (`ADVANCE`) y pago anticipado (`PREPAYMENT`).
 
@@ -48,7 +48,7 @@ El historial no se borra ni se sobrescribe: cada corrección es un movimiento nu
 2. **Otra persona** (administrador o gerente) la **autoriza** o rechaza.
 3. Quien hizo la devolución la **registra con su comprobante**. Solo entonces cambian los saldos. Solo se puede una vez.
 
-El sistema **no mueve dinero**: registra lo que se hizo fuera. Un reembolso de un pago toma primero lo que no se había aplicado y después deshace lo que ese pago cubrió; no genera mora hacia atrás. El pago adelantado sin usar también se puede devolver.
+El sistema **no mueve dinero**: registra lo que se hizo fuera. Un reembolso de un pago toma primero lo que no se había aplicado y después deshace lo que ese pago cubrió; no genera mora hacia atrás. De un pago anterior al historial de movimientos (V17) no se sabe qué cuotas cubrió: se libera dinero que no sea de ningún pago con historial, de la cuota más reciente a la más antigua. El préstamo nunca conserva dinero devuelto: si no se puede revertir completo, el reembolso se rechaza para conciliarlo a mano (si lo avisa la pasarela, no se registra, se anota el error y la pasarela volverá a avisar). El pago adelantado sin usar también se puede devolver.
 
 Pasarela: un reembolso **total** reportado por Mercado Pago se refleja solo; uno **parcial** crea una solicitud pendiente de autorización.
 
@@ -89,7 +89,7 @@ No se ha verificado que ninguna de estas normas esté vigente o aplique a AFICO;
 | Recalcular el calendario si el cliente pide abonar el excedente a capital | No implementado: no se inventa el recálculo |
 | Código de Comercio, arts. 363 y 364 (interés sobre interés y orden de aplicación) | El art. 364 podría exigir cubrir todo el interés vencido antes que el capital de cualquier cuota |
 | IVA sobre intereses | El sistema no lo calcula ni lo separa |
-| Presentación de la tasa | El interés ordinario es un porcentaje fijo sobre el capital por todo el plazo, no anual |
+| Presentación de la tasa | Cuota fija sobre saldos con tasa anual, o cargo fijo sobre el capital (ver [modo-simulacion.md](modo-simulacion.md)) |
 
 ## 9. Limitaciones conocidas
 

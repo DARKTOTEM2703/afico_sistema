@@ -7,8 +7,10 @@ export interface Page<T> {
 }
 
 export type LoanStatus = "ACTIVE" | "OVERDUE" | "DEFAULTED" | "PAID" | "ROLLED_OVER" | "CANCELLED" | "PENDING";
-export type PaymentStatus = "AL_CORRIENTE" | "ATRASADO" | "MUY_ATRASADO";
-export type Frequency = "DAILY" | "WEEKLY";
+export type PaymentStatus = "AL_CORRIENTE" | "ATRASADO" | "MUY_ATRASADO" | "PROLONGADO";
+export type Frequency = "DAILY" | "WEEKLY" | "BIWEEKLY" | "MONTHLY";
+/** AMORTIZED: cuota fija sobre saldos, tasa anual. FLAT: cargo fijo sobre el capital por todo el plazo. */
+export type InterestMethod = "AMORTIZED" | "FLAT";
 
 export interface Loan {
   id: string;
@@ -21,6 +23,8 @@ export interface Loan {
   collectorName: string | null;
   amount: number;
   interestRate: number;
+  interestMethod: InterestMethod;
+  termMonths?: number;
   totalAmount: number;
   paidAmount: number;
   balance: number;
@@ -45,14 +49,83 @@ export interface Loan {
   moratoryReviewPending: boolean;
 }
 
-export interface NewLoan {
-  clientId: string;
+/** Con cuota fija sobre saldos se captura el plazo en meses; con cargo fijo, el número de cuotas. */
+export interface LoanTerms {
   principalAmount: number;
   interestRate: number;
   frequency: Frequency;
-  numberOfInstallments: number;
-  startDate: string;
+  interestMethod: InterestMethod;
+  termMonths?: number;
+  numberOfInstallments?: number;
+}
+
+export interface NewLoan extends LoanTerms {
+  clientId: string;
+  /** Fecha del primer pago; sobre saldos, sin ella es un periodo después de la fecha de negocio. */
+  startDate?: string;
   collectorId?: string;
+}
+
+export interface LoanQuote {
+  interestMethod: InterestMethod;
+  installments: number;
+  installmentAmount: number;
+  lastInstallmentAmount: number;
+  totalInterest: number;
+  totalPayable: number;
+  firstDueDate: string;
+  lastDueDate: string;
+  explanation: string;
+}
+
+export interface OverdueInstallment {
+  number: number;
+  dueDate: string;
+  days: number;
+  principal: number;
+  interest: number;
+  moratory: number;
+  total: number;
+}
+
+/** De dónde sale cada importe. Un campo ausente no se puede determinar: está pendiente de revisión. */
+export interface LoanStatement {
+  asOf: string;
+  interestMethod: InterestMethod;
+  methodExplanation: string;
+  principal: number;
+  interestRate: number;
+  frequency: string;
+  installments: number;
+  termMonths?: number;
+  installmentAmount: number;
+  totalInterest: number;
+  totalPayable: number;
+  paid: number;
+  balance: number;
+  credit: number;
+  scheduled: boolean;
+  principalPaid?: number;
+  interestPaid?: number;
+  paidOutside?: number;
+  interestOverdue?: number;
+  interestUpcoming?: number;
+  moratoryPaid: number;
+  moratoryWaived: number;
+  moratoryDue: number;
+  level: PaymentStatus;
+  daysOverdue: number;
+  overdueInstallments: OverdueInstallment[];
+  overduePrincipal?: number;
+  overdueTotal?: number;
+  dueToday?: number;
+  totalDue: number;
+  reviewReasons: string[];
+}
+
+export interface DelinquencyRanges {
+  recentMaxDays: number;
+  followUpMaxDays: number;
 }
 
 export interface Installment {
@@ -110,6 +183,25 @@ export interface Dashboard {
   pagosHoy: number;
   montoRecuperadoHoy: number;
   cobranzaDiaria: { fecha: string; total: number }[];
+  fecha: string;
+  rangos: DelinquencyRanges;
+  semaforo: {
+    levels: { level: PaymentStatus; loans: number }[];
+    late: { loanId: string; loanCode: string; clientName: string; daysOverdue: number; level: PaymentStatus; balance: number }[];
+  };
+}
+
+export interface SimulationMode {
+  mode: "SIMULATION";
+  realDate: string;
+  businessDate: string;
+}
+
+export interface SimulationDate {
+  realDate: string;
+  businessDate: string;
+  simulated: boolean;
+  futurePayments: number;
 }
 
 export interface Payment {
@@ -273,7 +365,7 @@ export interface LoanFinance {
   legalFigure: string;
 }
 
-export type AdjustmentType = "PAYMENT_REFUND" | "ADVANCE_RETURN";
+export type AdjustmentType = "PAYMENT_REFUND" | "ADVANCE_RETURN" | "MORATORY_WAIVER";
 
 export interface AdjustmentInput {
   type: AdjustmentType;
@@ -303,6 +395,8 @@ export interface AdjustmentEffect {
   balanceAfter: number;
   creditBefore: number;
   creditAfter: number;
+  moratoryBefore: number;
+  moratoryAfter: number;
   reopenedInstallments: number[];
 }
 
@@ -312,4 +406,73 @@ export interface Reconciliation {
   moneyReceived: number;
   differences: { concept: string; recorded: number; expected: number }[];
   pending: string[];
+}
+
+export interface SimulationIndicator {
+  key: string;
+  label: string;
+  nature: "SIMULADO" | "PROYECTADO" | "ESTIMACION";
+  formula: string;
+  total: number;
+  lines: { reference: string; detail: string; date: string | null; amount: number }[];
+}
+
+export interface SimulationBoard {
+  mode: "SIMULATION";
+  from: string;
+  to: string;
+  asOf: string;
+  indicators: SimulationIndicator[];
+  notes: string[];
+  real: { enabled: boolean; note: string };
+}
+
+export interface EstimatedExpense {
+  id: number;
+  name: string;
+  category: "NEGOCIO" | "TECNICO";
+  monthlyAmount: number;
+}
+
+export interface SimulationInput {
+  offers: {
+    principal: number;
+    interestRate: number;
+    frequency: Frequency;
+    interestMethod: InterestMethod;
+    installments?: number;
+    termMonths?: number;
+    startDate?: string;
+  }[];
+  scenarios: { name: string; uncollectedPercent: number; operatingCost: number; delayDays: number }[];
+  moratory?: { rate: number; ratePeriod: RatePeriod; dayBasis: number | null; rounding: Rounding };
+  clientId?: number;
+}
+
+export interface SimulationResult {
+  nature: "ESTIMACION";
+  offers: {
+    offer: SimulationInput["offers"][number];
+    installmentAmount: number;
+    totalInterest: number;
+    totalPayable: number;
+    lastDueDate: string;
+    scenarios: {
+      scenario: string;
+      expectedCollected: number;
+      expectedLoss: number;
+      moratoryIncome: number;
+      operatingCost: number;
+      estimatedResult: number;
+    }[];
+  }[];
+  client: {
+    loans: number;
+    paidOff: number;
+    open: number;
+    openBalance: number;
+    overdueInstallments: number;
+    maxDaysOverdue: number;
+  } | null;
+  assumptions: string[];
 }

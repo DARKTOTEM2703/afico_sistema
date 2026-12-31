@@ -1,6 +1,7 @@
 package com.afico.infrastructure.config;
 
 import com.afico.application.dto.CollectorPayment;
+import com.afico.application.dto.LoanConditions;
 import com.afico.application.port.in.CreateLoanUseCase;
 import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.domain.model.User;
@@ -66,8 +67,9 @@ public class DevDataSeeder implements CommandLineRunner {
         List<Client> demo = clients.findByStatus("ACTIVE");
         for (int i = 0; i < Math.min(6, demo.size()); i++) {
             User collector = i % 2 == 0 ? norte : sur;
-            var loan = createLoan.createLoan(demo.get(i).getId(), BigDecimal.valueOf(2000 + 500L * i),
-                    BigDecimal.valueOf(20), "DAILY", 26, today.minusDays(startedDaysAgo[i / 2]), collector.getId());
+            var loan = createLoan.createLoan(demo.get(i).getId(), LoanConditions.of(BigDecimal.valueOf(2000 + 500L * i),
+                    BigDecimal.valueOf(20), "DAILY", "FLAT", 26, null), today.minusDays(startedDaysAgo[i / 2]),
+                    collector.getId());
             if (i / 2 > 0) {
                 processPayment.registerCollectorPayment(new CollectorPayment(loan.getId(), loan.getInstallmentAmount(),
                         "EFECTIVO", collector.getId(), true, null, null, null, null, "Pago de prueba"));

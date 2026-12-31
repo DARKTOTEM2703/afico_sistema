@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { day, isoDay, money, parseDay } from "@/lib/format";
-import { loanQuote } from "@/lib/loan-quote";
+import { day, defaultFirstPayment, isoDay, money, parseDay } from "@/lib/format";
 import { destinationAfterLogin, homeFor, rolesFor } from "@/lib/roles";
 import { mapsUrl, planRoute } from "@/lib/services/route.service";
 import type { RouteStop } from "@/lib/types/api.types";
@@ -46,13 +45,16 @@ describe("formatos", () => {
   });
 });
 
-describe("vista previa del préstamo", () => {
-  it("aplica el interés fijo sobre el capital", () => {
-    expect(loanQuote(1000, 20, 26)).toEqual({ interest: 200, total: 1200, installment: 46.15 });
-  });
-  it("no calcula con datos incompletos", () => {
-    expect(loanQuote(0, 20, 26)).toBeNull();
-    expect(loanQuote(1000, 20, 0)).toBeNull();
+describe("primer pago por omisión", () => {
+  it.each([
+    ["2026-03-04", "DAILY", "AMORTIZED", "2026-03-05"],
+    ["2026-03-07", "DAILY", "AMORTIZED", "2026-03-09"], // sábado: el domingo no se cobra
+    ["2026-03-04", "WEEKLY", "AMORTIZED", "2026-03-11"],
+    ["2026-03-04", "BIWEEKLY", "AMORTIZED", "2026-03-18"],
+    ["2026-01-31", "MONTHLY", "AMORTIZED", "2026-02-28"],
+    ["2026-03-04", "MONTHLY", "FLAT", "2026-03-04"],
+  ])("%s %s %s → %s", (today, frequency, method, expected) => {
+    expect(defaultFirstPayment(today, frequency, method)).toBe(expected);
   });
 });
 

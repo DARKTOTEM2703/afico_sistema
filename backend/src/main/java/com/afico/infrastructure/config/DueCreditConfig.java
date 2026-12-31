@@ -1,6 +1,7 @@
 package com.afico.infrastructure.config;
 
 import com.afico.application.usecase.LoanAccounts;
+import com.afico.domain.model.FinancialMode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,11 +26,13 @@ public class DueCreditConfig implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(this).addPathPatterns(
-                "/api/v1/loans/**", "/api/v1/payments/**", "/api/v1/clients/**", "/api/v1/insights/**");
+                "/api/v1/loans/**", "/api/v1/payments/**", "/api/v1/clients/**", "/api/v1/insights/**",
+                "/api/v1/simulation/**");
     }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        response.setHeader("X-Financial-Mode", FinancialMode.CURRENT);
         if ("GET".equals(request.getMethod())) {
             try {
                 accounts.applyDueAdvances();

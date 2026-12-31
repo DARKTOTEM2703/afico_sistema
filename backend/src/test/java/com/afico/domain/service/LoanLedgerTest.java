@@ -1,5 +1,6 @@
 package com.afico.domain.service;
 
+import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.model.AmortizationSchedule;
 import com.afico.domain.model.Loan;
 import com.afico.domain.model.MoratoryTerms;
@@ -17,6 +18,7 @@ import static com.afico.domain.model.Movement.Allocation;
 import static com.afico.domain.model.Movement.Concept;
 import static com.afico.domain.model.Movement.Kind;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Política de pagos con fechas fijas. Préstamo de ejemplo: 4 cuotas semanales de $300 ($250 de capital y
@@ -258,6 +260,105 @@ class LoanLedgerTest {
                 .isEqualByComparingTo("0");
         assertThat(ledger(DAILY_TENTH, DUE_1.plusDays(14)).moratoryDue(DUE_1.plusDays(14)))
                 .isEqualByComparingTo("0.50");
+    }
+
+    // ==================== Reembolsos de pagos anteriores al historial (V17) ====================
+
+    private static final long OLD_PAYMENT = 99L;
+
+    @Test
+    void reembolsarUnPagoAnteriorYLuegoUnoNuevoNoDejaNadaAbonado() {
+        openedBefore(1, "50", "250");
+        pay("300", DUE_1.plusWeeks(1), NONE); // cubre la cuota 2
+
+        refund(OLD_PAYMENT, "300", "300");
+
+        assertThat(installment(1).getPaidAmount()).isEqualByComparingTo("0");
+        assertThat(installment(2).getStatus()).isEqualTo("PAID"); // lo del pago nuevo no se toca
+        refund(1L, "300", "0");
+        assertNothingPaid();
+    }
+
+    @Test
+    void enElOrdenContrarioTambienQuedaEnCero() {
+        openedBefore(1, "50", "250");
+        pay("300", DUE_1.plusWeeks(1), NONE);
+
+        refund(1L, "300", "0");
+        refund(OLD_PAYMENT, "300", "300");
+
+        assertNothingPaid();
+    }
+
+    @Test
+    void unaCuotaCompartidaEntreElPagoAnteriorYElNuevoConservaInteresYCapitalCuadrados() {
+        openedBefore(1, "50", "100");
+        pay("300", DUE_1.plusWeeks(1), NONE); // $150 a la cuota 1 y $150 a la cuota 2
+
+        refund(OLD_PAYMENT, "150", "150");
+        assertThat(loan.getOutstandingBalance()).isEqualByComparingTo("900");
+        refund(1L, "300", "0");
+
+        assertNothingPaid();
+    }
+
+    @Test
+    void siUnaDevolucionAnteriorTomoDineroDeOtroPagoElSegundoReembolsoTambienSeQuita() {
+        openedBefore(1, "50", "250");
+        pay("300", DUE_1.plusWeeks(1), NONE);
+        // Como quedaba antes de la corrección: la devolución del pago anterior liberó la cuota del pago nuevo
+        history.add(movement(OLD_PAYMENT, Kind.REVERSAL, Concept.INTEREST, 2, "-50"));
+        history.add(movement(OLD_PAYMENT, Kind.REVERSAL, Concept.PRINCIPAL, 2, "-250"));
+        InstallmentAllocator.revert(List.of(installment(2)), new BigDecimal("300"));
+        loan.credit(new BigDecimal("-300"));
+
+        refund(1L, "300", "0");
+
+        assertNothingPaid();
+    }
+
+    @Test
+    void siNoSeEncuentraElDineroSeRechazaElReembolso() {
+        pay("300", DUE_1, NONE); // todo lo abonado es de este pago
+
+        assertThatThrownBy(() -> refund(OLD_PAYMENT, "300", "300"))
+                .isInstanceOf(BusinessRuleException.class)
+                .hasMessageContaining("conciliación manual");
+        assertThat(loan.getOutstandingBalance()).isEqualByComparingTo("900");
+    }
+
+    /** Como la apertura de V17: la cuota ya estaba cubierta por un pago sin movimientos propios. */
+    private void openedBefore(int number, String interest, String principal) {
+        history.add(movement(null, Kind.OPENING, Concept.INTEREST, number, interest));
+        history.add(movement(null, Kind.OPENING, Concept.PRINCIPAL, number, principal));
+        BigDecimal total = new BigDecimal(interest).add(new BigDecimal(principal));
+        InstallmentAllocator.apply(List.of(installment(number)), total, DUE_1);
+        loan.credit(total);
+    }
+
+    private Movement movement(Long payment, Kind kind, Concept concept, int number, String amount) {
+        return new Movement(null, loan.getId(), payment, null, kind, concept, null, number, new BigDecimal(amount),
+                DUE_1, null);
+    }
+
+    private void refund(long payment, String amount, String appliedWithoutHistory) {
+        LocalDate on = DUE_1.plusWeeks(1);
+        run(NONE, on, l -> l.refund(payment, new BigDecimal(amount), new BigDecimal(appliedWithoutHistory), 1L, on));
+    }
+
+    private void assertNothingPaid() {
+        assertThat(loan.getTotalPaid()).isEqualByComparingTo("0");
+        assertThat(loan.getOutstandingBalance()).isEqualByComparingTo("1200");
+        for (AmortizationSchedule i : loan.getSchedule()) {
+            assertThat(i.getPaidAmount()).isEqualByComparingTo("0");
+            for (Concept concept : List.of(Concept.INTEREST, Concept.PRINCIPAL)) {
+                assertThat(history.stream()
+                        .filter(m -> Integer.valueOf(i.getInstallmentNumber()).equals(m.installment())
+                                && m.concept() == concept)
+                        .map(Movement::amount).reduce(BigDecimal.ZERO, BigDecimal::add))
+                        .as(concept + " de la cuota " + i.getInstallmentNumber()).isEqualByComparingTo("0");
+            }
+        }
     }
 
     // ==================== Apoyo ====================

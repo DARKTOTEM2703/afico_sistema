@@ -6,7 +6,6 @@ import com.afico.application.port.out.SummaryStorePort;
 import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.ConflictException;
 import com.afico.domain.exception.ServiceUnavailableException;
-import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.infrastructure.service.DashboardService.Dashboard;
 import com.afico.infrastructure.service.DashboardService.DayTotal;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -148,12 +147,12 @@ public class PortfolioSummaryService {
                 Cobrado en los 7 días anteriores: %s
                 Cobradores activos: %d
                 Los domingos no vencen cuotas.
-                """.formatted(LocalDate.now(clock).format(DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", MEXICO)),
+                """.formatted(d.fecha().format(DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", MEXICO)),
                 d.prestamosActivos(), money(d.capitalColocado()),
                 money(d.montoRecuperado()), percent(d.tasaRecuperacion()),
                 money(d.saldoPendiente()),
                 d.morosos(), money(d.saldoVencido()), percent(d.carteraEnRiesgo()),
-                DelinquencyPolicy.GRACE_DAYS, d.muyAtrasados(), money(d.saldoMuyAtrasado()),
+                d.rangos().recentMaxDays(), d.muyAtrasados(), money(d.saldoMuyAtrasado()),
                 money(d.montoRecuperadoHoy()), d.pagosHoy(),
                 money(total(days.subList(lastWeek, days.size()))),
                 money(total(days.subList(lastWeek - WEEK, lastWeek))),

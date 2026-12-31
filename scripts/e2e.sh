@@ -47,10 +47,11 @@ for _ in $(seq 30); do docker exec "$DB_NAME" pg_isready -q -h 127.0.0.1 -U afic
 
 JAR="$(ls "$ROOT"/backend/target/afico-core-banking-*.jar)"
 # env -i: la API de prueba no hereda credenciales reales que hubiera en la terminal
+# Todas las pruebas salen de la misma IP: el límite por minuto se sube aquí (se prueba en el backend)
 (cd "$WORK" && exec env -i PATH="$PATH" HOME="$HOME" SPRING_PROFILES_ACTIVE=dev SERVER_PORT="$API_PORT" \
   DB_URL="jdbc:postgresql://127.0.0.1:$DB_PORT/afico" DB_USERNAME=afico DB_PASSWORD="$POSTGRES_PASSWORD" \
   JWT_SECRET="$(secret 48)" STORAGE_ACCESS_KEY="$(secret 8)" STORAGE_SECRET_KEY="$(secret 16)" \
-  CORS_ALLOWED_ORIGINS="$WEB_URL" APP_FRONTEND_URL="$WEB_URL" DEV_ACCOUNTS_PASSWORD="$DEV_ACCOUNTS_PASSWORD" \
+  CORS_ALLOWED_ORIGINS="$WEB_URL" APP_FRONTEND_URL="$WEB_URL" DEV_ACCOUNTS_PASSWORD="$DEV_ACCOUNTS_PASSWORD" RATE_LIMIT_REQUESTS_PER_MINUTE=3000 \
   java -Xmx512m -jar "$JAR" >"$WORK/api.log" 2>&1) &
 API_PID=$!
 (cd "$ROOT/apps/web" && API_URL="$API_URL" exec node node_modules/next/dist/bin/next start -p "$WEB_PORT" >"$WORK/web.log" 2>&1) &

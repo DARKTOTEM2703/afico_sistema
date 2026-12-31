@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.afico.domain.model.FinancialMode;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -46,11 +47,16 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
         this.accessToken = accessToken;
         this.frontendUrl = frontendUrl;
         this.notificationUrl = backendUrl + contextPath + "/api/v1/payments/mercadopago/webhook";
+        if (accessToken != null && !accessToken.isBlank() && !FinancialMode.isTestCredential(accessToken)) {
+            // Nunca se escribe la credencial
+            log.error("Credencial de Mercado Pago rechazada: en modo simulación solo se aceptan las de prueba (TEST-). "
+                    + "Los pagos en línea quedan bloqueados.");
+        }
     }
 
     @Override
     public boolean isConfigured() {
-        return accessToken != null && !accessToken.isBlank();
+        return FinancialMode.isTestCredential(accessToken);
     }
 
     @Override
@@ -75,7 +81,9 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
                 .statementDescriptor(STATEMENT_DESCRIPTOR)
                 .build();
         Preference created = call(() -> new PreferenceClient().create(preference, options(null)));
-        return new Checkout(created.getId(), created.getInitPoint(), created.getSandboxInitPoint());
+        // En simulación el enlace que se comparte es siempre el de pruebas
+        String url = created.getSandboxInitPoint() != null ? created.getSandboxInitPoint() : created.getInitPoint();
+        return new Checkout(created.getId(), url, created.getSandboxInitPoint());
     }
 
     @Override
@@ -154,7 +162,9 @@ public class MercadoPagoGateway implements PaymentGatewayPort {
 
     private <T> T call(GatewayCall<T> request) {
         if (!isConfigured()) {
-            throw new BusinessRuleException("Los pagos en línea no están configurados");
+            throw new BusinessRuleException(accessToken == null || accessToken.isBlank()
+                    ? "Los pagos en línea no están configurados"
+                    : "Pagos en línea bloqueados: el sistema está en simulación y la credencial no es de prueba");
         }
         try {
             return request.execute();

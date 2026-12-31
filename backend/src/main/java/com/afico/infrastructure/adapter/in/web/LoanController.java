@@ -1,5 +1,9 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.application.dto.LoanConditions;
+import com.afico.application.port.out.BusinessCalendar;
+import com.afico.domain.service.LoanService;
+import com.afico.infrastructure.service.DelinquencyRanges;
 import com.afico.application.dto.request.CreateLoanRequest;
 import com.afico.application.port.in.CreateLoanUseCase;
 import com.afico.application.port.in.RefinanceLoanUseCase;
@@ -13,6 +17,12 @@ import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepositor
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,7 +36,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.afico.infrastructure.service.LoanFinanceService;
-import java.time.Clock;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -46,7 +56,9 @@ public class LoanController {
     private final LoanRepository loans;
     private final UserRepository users;
     private final LoanFinanceService finance;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
+    private final DelinquencyRanges ranges;
+    private final LoanService loanService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -56,10 +68,42 @@ public class LoanController {
         if (request.getCollectorId() != null) {
             requireActiveCollector(request.getCollectorId());
         }
-        var created = createLoan.createLoan(Long.valueOf(request.getClientId()), request.getPrincipalAmount(),
-                request.getInterestRate(), request.getFrequency(), request.getNumberOfInstallments(),
+        // La anotación del DTO compara contra el reloj real; con la fecha adelantada manda la fecha de negocio
+        if (request.getStartDate() != null && request.getStartDate().isBefore(calendar.today())) {
+            throw new BusinessRuleException("La fecha del primer pago no puede ser anterior a " + calendar.today());
+        }
+        var created = createLoan.createLoan(Long.valueOf(request.getClientId()), request.conditions(),
                 request.getStartDate(), request.getCollectorId());
         return view(created.getId());
+    }
+
+    /** La misma fórmula y el mismo calendario que el alta: la pantalla no calcula nada por su cuenta. */
+    @PostMapping("/preview")
+    @Operation(summary = "Calcular un préstamo antes de otorgarlo (no guarda nada)")
+    public Quote preview(@Valid @RequestBody QuoteRequest request) {
+        LoanConditions c = LoanConditions.of(request.principalAmount(), request.interestRate(), request.frequency(),
+                request.interestMethod(), request.numberOfInstallments(), request.termMonths());
+        var loan = new com.afico.domain.model.Loan(0L, c.principal(), c.interestRate(), c.frequency(),
+                c.installments(), c.firstPayment(request.startDate(), calendar.today()), c.method());
+        var schedule = loanService.generateAmortizationSchedule(loan);
+        return new Quote(c.method().name(), c.installments(), loan.getInstallmentAmount(),
+                schedule.get(schedule.size() - 1).getTotalAmount(), loan.getTotalInterest(),
+                loan.getTotalPayableAmount(), schedule.get(0).getDueDate(), loan.getEndDate(),
+                LoanFinanceService.explain(c.method(), c.principal(), c.interestRate(), c.frequency(),
+                        loan.getTotalInterest()));
+    }
+
+    public record QuoteRequest(@NotNull @DecimalMin("100.00") @DecimalMax("100000.00") BigDecimal principalAmount,
+                               @NotNull @DecimalMin("0.0") @DecimalMax("100.0") BigDecimal interestRate,
+                               @NotNull @Pattern(regexp = "DAILY|WEEKLY|BIWEEKLY|MONTHLY") String frequency,
+                               @Pattern(regexp = "AMORTIZED|FLAT") String interestMethod,
+                               @Min(1) @Max(360) Integer termMonths, @Min(1) @Max(365) Integer numberOfInstallments,
+                               LocalDate startDate) {
+    }
+
+    public record Quote(String interestMethod, int installments, BigDecimal installmentAmount,
+                        BigDecimal lastInstallmentAmount, BigDecimal totalInterest, BigDecimal totalPayable,
+                        LocalDate firstDueDate, LocalDate lastDueDate, String explanation) {
     }
 
     @PostMapping("/{loanId}/refinance")
@@ -79,7 +123,7 @@ public class LoanController {
                 .orElseThrow(() -> new ResourceNotFoundException("Préstamo no encontrado"));
         loan.setCollector(request.collectorId() == null ? null : requireActiveCollector(request.collectorId()));
         loans.flush();
-        return LoanView.of(loan, LocalDate.now(clock), finance.summary(loan));
+        return LoanView.of(loan, calendar.today(), finance.summary(loan), ranges.current());
     }
 
     private User requireActiveCollector(UUID id) {
@@ -94,7 +138,7 @@ public class LoanController {
     private LoanView view(Long id) {
         loans.flush();
         var loan = loans.findDetailById(id).orElseThrow();
-        return LoanView.of(loan, LocalDate.now(clock), finance.summary(loan));
+        return LoanView.of(loan, calendar.today(), finance.summary(loan), ranges.current());
     }
 
     public record AssignCollectorRequest(UUID collectorId) {

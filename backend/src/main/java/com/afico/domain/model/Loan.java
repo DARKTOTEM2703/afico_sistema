@@ -1,5 +1,6 @@
 package com.afico.domain.model;
 
+import com.afico.domain.service.Amortization;
 import com.afico.domain.service.InstallmentAllocator;
 
 import java.math.BigDecimal;
@@ -21,7 +22,11 @@ public class Loan {
     private Long clientId;
     private BigDecimal principalAmount;
     private BigDecimal approvedAmount;
-    private BigDecimal interestRate; // % fijo sobre el capital por TODO el plazo (no es una tasa anual)
+    private BigDecimal interestRate; // AMORTIZED: % anual. FLAT: % fijo sobre el capital por todo el plazo
+    private Amortization.Method interestMethod = Amortization.Method.FLAT;
+    private Integer termMonths; // plazo capturado; null si el préstamo se definió por número de cuotas
+    private LocalDate grantedOn; // fecha de negocio en que se otorgó
+    private LocalDate dueDate; // vencimiento final guardado
     private String frequency; // DAILY, WEEKLY, MONTHLY
     private int numberOfInstallments;
     private LocalDate startDate;
@@ -50,6 +55,14 @@ public class Loan {
 
     public Loan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
                 String frequency, int numberOfInstallments, LocalDate startDate) {
+        this(clientId, principalAmount, interestRate, frequency, numberOfInstallments, startDate,
+                Amortization.Method.FLAT);
+    }
+
+    public Loan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
+                String frequency, int numberOfInstallments, LocalDate startDate,
+                Amortization.Method interestMethod) {
+        this.interestMethod = interestMethod;
         this.clientId = clientId;
         this.principalAmount = principalAmount;
         this.approvedAmount = principalAmount;
@@ -259,37 +272,54 @@ public class Loan {
 
     // ==================== Calculated Business Methods ====================
 
-    /** Monto de cada cuota, redondeado hacia abajo; la última absorbe los centavos restantes. */
+    /** Cuota regular; la última puede variar por centavos. */
     public BigDecimal getInstallmentAmount() {
-        return getTotalPayableAmount()
-                .divide(BigDecimal.valueOf(numberOfInstallments), 2, java.math.RoundingMode.DOWN);
+        return shares().get(0).total();
     }
 
-    /**
-     * Calculates the total payable amount including principal and interest
-     * Formula: Principal + (Principal × Rate / 100), sin importar la duración
-     *
-     * @return Total amount to be paid over the loan lifetime
-     */
+    /** Capital más todo el interés ordinario programado. */
     public BigDecimal getTotalPayableAmount() {
-        // Total Payable = Principal + Interest
-        // Interest = Principal × (Rate / 100)
-        BigDecimal interest = principalAmount
-                .multiply(interestRate)
-                .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
-        return principalAmount.add(interest);
+        return principalAmount.add(getTotalInterest());
     }
 
-    /**
-     * Calculates the total interest amount
-     * Formula: Principal × (Rate / 100)
-     *
-     * @return Total interest to be charged over the loan lifetime
-     */
     public BigDecimal getTotalInterest() {
-        return principalAmount
-                .multiply(interestRate)
-                .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+        return shares().stream().map(Amortization.Share::interest).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private List<Amortization.Share> shares() {
+        return Amortization.schedule(interestMethod, principalAmount, interestRate, frequency, numberOfInstallments);
+    }
+
+    public Amortization.Method getInterestMethod() {
+        return interestMethod;
+    }
+
+    public void setInterestMethod(Amortization.Method interestMethod) {
+        this.interestMethod = interestMethod;
+    }
+
+    public Integer getTermMonths() {
+        return termMonths;
+    }
+
+    public void setTermMonths(Integer termMonths) {
+        this.termMonths = termMonths;
+    }
+
+    public LocalDate getGrantedOn() {
+        return grantedOn;
+    }
+
+    public void setGrantedOn(LocalDate grantedOn) {
+        this.grantedOn = grantedOn;
+    }
+
+    public LocalDate getDueDate() {
+        return dueDate;
+    }
+
+    public void setDueDate(LocalDate dueDate) {
+        this.dueDate = dueDate;
     }
 
     @Override

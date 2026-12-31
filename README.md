@@ -78,13 +78,15 @@ Resultado en esta copia (30-dic-2026, local):
 
 | Comprobación | Resultado |
 |---|---|
-| API (`mvn test`, Testcontainers) | 195/195 |
+| API (`mvn test`, Testcontainers) | 214/214 |
 | Web: lint, tipos, compilación | Correctos |
 | Web: Vitest | 42/42 |
-| Punta a punta (Playwright) | 16/16 |
+| Punta a punta (Playwright) | 17/17 |
 | `npm audit --omit=dev` | 0 vulnerabilidades |
 
 Mercado Pago, Gemini y el correo no se ejercitan contra los servicios reales.
+
+El sistema solo opera en **modo simulación** (datos ficticios, pasarela de pruebas). Candados y alcance en [docs/modo-simulacion.md](docs/modo-simulacion.md).
 
 ## Seguridad
 
@@ -109,7 +111,7 @@ Sin demo pública enlazada.
 | Semáforo de atraso calculado al consultar | Sin datos desactualizados; más cálculo por consulta |
 | Arquitectura hexagonal parcial | Completa en préstamos y pagos; el resto usa repositorios directamente |
 
-Reglas principales: ninguna cuota vence en domingo; hasta 7 días de atraso es `ATRASADO`, después `MUY_ATRASADO`; la ruta prioriza por atraso, cuotas acumuladas y tiempo sin pagar (pesos iniciales, ajustables); interés fijo.
+Reglas principales: ninguna cuota vence en domingo; semáforo de 0, 1–7, 8–30 y 31+ días (límites ajustables); la ruta prioriza por atraso, cuotas acumuladas y tiempo sin pagar (pesos iniciales, ajustables); los préstamos nuevos usan cuota fija sobre saldos con tasa anual, y el cargo fijo queda como opción.
 
 ## Limitaciones y pendientes
 

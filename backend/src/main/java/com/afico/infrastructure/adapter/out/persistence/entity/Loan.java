@@ -73,7 +73,7 @@ public class Loan {
     private String status; // PENDING, ACTIVE, PAID, OVERDUE, DEFAULTED, CANCELLED
 
     @Column(name = "payment_status", length = 20)
-    private String paymentStatus; // AL_CORRIENTE, ATRASADO, MUY_ATRASADO
+    private String paymentStatus; // AL_CORRIENTE, ATRASADO, MUY_ATRASADO, PROLONGADO
 
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
@@ -86,6 +86,18 @@ public class Loan {
 
     @Column(name = "created_by")
     private java.util.UUID createdBy;
+
+    /** AMORTIZED (cuota fija sobre saldos, tasa anual) o FLAT (cargo fijo sobre el capital). */
+    @Builder.Default
+    @Column(name = "interest_method", nullable = false, length = 12)
+    private String interestMethod = "FLAT";
+
+    @Column(name = "term_months")
+    private Integer termMonths;
+
+    /** Fecha de negocio en que se otorgó; null en préstamos anteriores a V19. */
+    @Column(name = "granted_on")
+    private LocalDate grantedOn;
 
     @Column(name = "number_of_installments")
     private Integer numberOfInstallments;
