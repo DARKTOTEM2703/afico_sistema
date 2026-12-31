@@ -21,6 +21,7 @@ import type {
   Payment,
   RatePeriod,
   Rounding,
+  TermsChange,
 } from "@/lib/types/api.types";
 
 const STATUS: Record<Adjustment["status"], [Tone, string]> = {
@@ -133,6 +134,7 @@ export function PaymentDetailDialog({ loanId, payment, onClose }: { loanId: stri
 function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: LoanFinance; onClose: () => void }) {
   const refresh = useRefresh();
   const { date: today } = useBusinessDate();
+  const [retroactive, setRetroactive] = useState(false);
   const save = useMutation({
     mutationFn: (terms: MoratoryTermsInput) => financeService.saveTerms(loanId, terms),
     onSuccess: async () => {
@@ -151,6 +153,9 @@ function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: Lo
       rounding: (text(data, "rounding") as Rounding) ?? null,
       accrualStart: text(data, "accrualStart") ?? null,
       contractReference: text(data, "contractReference") ?? null,
+      effectiveFrom: text(data, "effectiveFrom") ?? null,
+      retroactive,
+      reason: text(data, "reason") ?? null,
     });
   };
   const terms = finance.terms;
@@ -174,7 +179,13 @@ function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: Lo
           <option value="">Sin dato</option>
           {Object.entries(ROUNDING).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </SelectField>
-        <TextField id="accrualStart" label="Cobrar mora desde" hint="Una fecha anterior a hoy cobra atrasos pasados." type="date" defaultValue={terms.accrualStart ?? today} />
+        <TextField id="accrualStart" label="Cobrar mora desde" hint="Dato del contrato." type="date" defaultValue={terms.accrualStart ?? today} />
+        <TextField id="effectiveFrom" label="Estas condiciones rigen desde" hint="Los días anteriores se calculan con las que regían entonces." type="date" min={retroactive ? undefined : today} defaultValue={today} />
+        <label className="flex min-h-10 items-center gap-2">
+          <input type="checkbox" checked={retroactive} onChange={(e) => setRetroactive(e.target.checked)} />
+          Corregir hacia atrás (la autoriza otra persona)
+        </label>
+        <TextField id="reason" label="Motivo" hint="Obligatorio si reduce lo que se debe o corrige hacia atrás." maxLength={500} />
         {save.isError && <Alert>{save.error.message}</Alert>}
         <Button type="submit" busy={save.isPending} className="w-full">Guardar condiciones</Button>
       </form>
@@ -230,6 +241,61 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
   );
 }
 
+/** Un cambio que reduce la mora o corrige hacia atrás no rige hasta que otra persona lo autoriza. */
+function PendingTerms({ loanId, change }: { loanId: string; change: TermsChange }) {
+  const { user } = useAuth();
+  const refresh = useRefresh();
+  const approver = user?.role === "ADMIN" || user?.role === "GERENTE";
+  const decide = useMutation({
+    mutationFn: (decision: "authorize" | "reject") => financeService.decideTerms(loanId, change.id, decision),
+    onSuccess: refresh,
+  });
+  return (
+    <div role="group" aria-label="Cambio de mora por autorizar" className="space-y-2 rounded-lg border border-border p-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-medium">Cambio de condiciones: tasa {change.rate ?? "sin dato"}%</span>
+        <Badge tone="warning">Por autorizar</Badge>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Rige desde {day(change.effectiveFrom)}{change.retroactive ? " (corrección hacia atrás)" : ""}. Mora por cobrar:{" "}
+        {money(change.moratoryBefore)} → {money(change.moratoryAfter)}. Pidió {change.requestedBy} · {dateTime(change.requestedAt)} ·
+        Motivo: {change.reason}
+      </p>
+      {decide.isError && <Alert>{decide.error.message}</Alert>}
+      {approver && (
+        <div className="flex gap-2">
+          {!change.mine && (
+            <Button variant="outline" busy={decide.isPending} onClick={() => decide.mutate("authorize")}>Autorizar cambio</Button>
+          )}
+          <Button variant="outline" busy={decide.isPending} onClick={() => decide.mutate("reject")}>Rechazar cambio</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CHANGE_STATUS = { REQUESTED: "Por autorizar", APPLIED: "Aplicado", REJECTED: "Rechazado" };
+
+function TermsHistory({ loanId }: { loanId: string }) {
+  const changes = useQuery({ queryKey: ["loans", loanId, "terms-changes"], queryFn: () => financeService.termsChanges(loanId) });
+  if (!changes.data?.length) return null;
+  return (
+    <details className="text-xs text-muted-foreground">
+      <summary className="min-h-8 cursor-pointer font-medium">Historial de cambios ({changes.data.length})</summary>
+      <ul className="space-y-1">
+        {changes.data.map((c) => (
+          <li key={c.id}>
+            {CHANGE_STATUS[c.status]}: tasa {c.rate ?? "sin dato"}% desde {day(c.effectiveFrom)} · pidió {c.requestedBy} ·{" "}
+            {dateTime(c.requestedAt)}
+            {c.decidedBy ? ` · resolvió ${c.decidedBy}` : ""}
+            {c.reason ? ` · Motivo: ${c.reason}` : ""}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 const useFinance = (loanId: string) =>
   useQuery({ queryKey: ["loans", loanId, "finance"], queryFn: () => financeService.get(loanId) });
 
@@ -264,8 +330,10 @@ export function MoratoryCard({ loanId }: { loanId: string }) {
               </ul>
             )}
             {f.legalFigure === "PENDIENTE" && <p className="text-xs text-muted-foreground">Clasificación jurídica pendiente.</p>}
+            {f.pendingTerms && <PendingTerms loanId={loanId} change={f.pendingTerms} />}
+            <TermsHistory loanId={loanId} />
             <div className="flex flex-wrap gap-2">
-              {approver && <Button variant="outline" onClick={() => setDialog("terms")}>Condiciones de mora</Button>}
+              {approver && !f.pendingTerms && <Button variant="outline" onClick={() => setDialog("terms")}>Condiciones de mora</Button>}
               {f.moratoryDue > 0 && <Button variant="outline" onClick={() => setDialog("waive")}>Condonar mora</Button>}
             </div>
             {dialog === "terms" && <TermsDialog loanId={loanId} finance={f} onClose={() => setDialog(null)} />}

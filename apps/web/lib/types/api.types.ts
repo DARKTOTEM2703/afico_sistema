@@ -47,6 +47,33 @@ export interface Loan {
   totalDue: number;
   /** No se puede determinar la mora: faltan datos del contrato o el calendario. */
   moratoryReviewPending: boolean;
+  /** Interés pactado que no se cobra por haber liquidado antes; totalAmount ya lo descuenta. */
+  interestNotCharged: number;
+}
+
+/** Lo que cuesta dejar en cero hoy un préstamo de cuota fija sobre saldos. */
+export interface PayoffQuote {
+  asOf: string;
+  principal: number;
+  interestOverdue: number;
+  interestCurrent: number;
+  moratory: number;
+  credit: number;
+  amount: number;
+  interestNotCharged: number;
+}
+
+export interface Settlement {
+  kind: "PAYOFF" | "REFINANCE";
+  settledOn: string;
+  newLoanId: number | null;
+  principal: number;
+  interestOverdue: number;
+  interestCurrent: number;
+  moratory: number;
+  creditUsed: number;
+  amount: number;
+  interestNotCharged: number;
 }
 
 /** Con cuota fija sobre saldos se captura el plazo en meses; con cargo fijo, el número de cuotas. */
@@ -121,6 +148,8 @@ export interface LoanStatement {
   dueToday?: number;
   totalDue: number;
   reviewReasons: string[];
+  interestNotCharged: number;
+  settlements: Settlement[];
 }
 
 export interface DelinquencyRanges {
@@ -138,6 +167,7 @@ export interface Installment {
   paymentDate: string | null;
   status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
   moratoryDue: number;
+  interestNotCharged: number;
 }
 
 export interface RouteStop {
@@ -323,6 +353,8 @@ export interface Breakdown {
   totalDue: number;
   moratoryCalculations: MoratoryCalculation[];
   notes: string[];
+  /** Solo en la revisión de un cobro que pagaría interés que todavía no se genera. */
+  ahead?: { interest: number; payoffAmount: number; payoffSavings: number } | null;
 }
 
 export interface MoratoryCalculation {
@@ -350,6 +382,29 @@ export interface MoratoryTermsInput {
   rounding: Rounding | null;
   accrualStart: string | null;
   contractReference: string | null;
+  /** Desde qué día rigen; hoy si falta. */
+  effectiveFrom?: string | null;
+  /** Corrección hacia atrás: la autoriza otra persona. */
+  retroactive?: boolean;
+  reason?: string | null;
+}
+
+export interface TermsChange {
+  id: number;
+  rate: number | null;
+  ratePeriod: RatePeriod | null;
+  effectiveFrom: string;
+  retroactive: boolean;
+  reduces: boolean;
+  reason: string | null;
+  moratoryBefore: number;
+  moratoryAfter: number;
+  status: "REQUESTED" | "APPLIED" | "REJECTED";
+  requestedBy: string;
+  requestedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  mine: boolean;
 }
 
 export interface LoanFinance {
@@ -363,6 +418,7 @@ export interface LoanFinance {
   moratoryLines: { installment: number; from: string; to: string; days: number; principal: number; amount: number }[];
   consent: { reference: string; recordedAt: string } | null;
   legalFigure: string;
+  pendingTerms: TermsChange | null;
 }
 
 export type AdjustmentType = "PAYMENT_REFUND" | "ADVANCE_RETURN" | "MORATORY_WAIVER";

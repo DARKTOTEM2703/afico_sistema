@@ -11,7 +11,7 @@ import java.util.List;
  * Ningún dato tiene valor por defecto: mientras falte uno, no se calcula ni se cobra mora.
  */
 public record MoratoryTerms(Long id, BigDecimal rate, RatePeriod ratePeriod, Integer dayBasis, Rounding rounding,
-                            LocalDate accrualStart, String contractReference) {
+                            LocalDate accrualStart, String contractReference, LocalDate effectiveFrom) {
 
     public enum RatePeriod { ANNUAL, MONTHLY, DAILY }
 
@@ -31,6 +31,12 @@ public record MoratoryTerms(Long id, BigDecimal rate, RatePeriod ratePeriod, Int
     }
 
     public static final MoratoryTerms NONE = new MoratoryTerms(null, null, null, null, null, null, null);
+
+    /** Sin fecha efectiva: rigen desde siempre. */
+    public MoratoryTerms(Long id, BigDecimal rate, RatePeriod ratePeriod, Integer dayBasis, Rounding rounding,
+                         LocalDate accrualStart, String contractReference) {
+        this(id, rate, ratePeriod, dayBasis, rounding, accrualStart, contractReference, null);
+    }
 
     public MoratoryTerms {
         if (rate != null && rate.signum() < 0) {

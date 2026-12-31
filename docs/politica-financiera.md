@@ -10,7 +10,7 @@ Este documento describe lo que hace el sistema; **no afirma cumplimiento legal**
 3. Un pago parcial deja la cuota como parcial. Una cuota no se marca pagada si le falta algo, incluida la mora.
 4. Lo que sobra queda como **pago adelantado** (saldo a favor). No reduce capital ni cambia fechas o intereses futuros.
 5. Cada cuota se cubre con ese saldo **el día que vence**, sin generar mora. No cuenta dos veces como dinero recibido.
-6. Si el dinero alcanza para todo lo que falta, el préstamo se liquida (**pago anticipado**). No hay descuento de intereses: se cobra todo el interés programado. Si sobra, queda por devolver.
+6. Si el dinero alcanza para todo lo que falta, el préstamo se liquida (**pago anticipado**). Un pago normal no descuenta intereses: cobra todo el interés programado; para no cobrar el que aún no se genera se usa **Liquidar hoy** (sección 2). Si sobra, queda por devolver.
 
 El sistema distingue tres clases de aplicación: obligaciones exigibles (`DUE`), pago adelantado (`ADVANCE`) y pago anticipado (`PREPAYMENT`).
 
@@ -24,7 +24,25 @@ Una semana después, los $100 se aplican a la cuota 2 ($50 de interés y $50 de 
 
 La etiqueta "Pago adelantado" es provisional y está en un solo lugar: `apps/web/lib/payment-labels.ts`.
 
-## 2. Interés moratorio
+## 2. Saldo para liquidar hoy
+
+Solo en préstamos de **cuota fija sobre saldos**. Es la misma cuenta para la acción **Liquidar hoy** (oficina) y para **refinanciar**:
+
+capital pendiente + interés vencido sin pagar + interés del periodo en curso por días + mora pendiente − saldo a favor
+
+- El interés ya generado y no pagado se cobra completo: no es una condonación.
+- El periodo en curso va del vencimiento anterior (o del otorgamiento) al siguiente; se cobran los días transcurridos sobre los días del periodo, redondeado al centavo.
+- El interés que todavía no se genera **no se cobra**: queda registrado en el préstamo y en cada cuota, visible en el estado. El calendario pactado no se reescribe.
+- Liquidar hoy exige confirmar el importe exacto; si cambió, se rechaza y se muestra el nuevo.
+- Devolver dinero de un préstamo así liquidado anula la liquidación. Solo se vuelve a deber **lo devuelto más el interés que se genere**: el interés pactado se restituye en las cuotas que quedan sin nada cubierto y se cobra conforme se genera; en una cuota con algo cubierto no se restituye (a favor del cliente).
+- Con una devolución abierta (pedida o autorizada sin aplicar) no se liquida ni se refinancia.
+- Si un cobro normal va a pagar interés que aún no se genera, la confirmación lo avisa y muestra cuánto se ahorra con Liquidar hoy. El dinero se aplica igual que siempre.
+- **La mora no pasa al préstamo nuevo** (sería mora sobre mora): antes de refinanciar se cobra, o se condona con autorización.
+- En cuota fija, el préstamo nuevo de un refinanciamiento nace por ese saldo (el interés ya generado pasa a ser capital). En cargo fijo, por el saldo registrado, como antes.
+
+**Ejemplo** (ficticio). $10,000 al 24% anual a 12 meses, refinanciado el mismo día: el préstamo nuevo nace por $10,000.00, no por $11,347.15.
+
+## 3. Interés moratorio
 
 Se calcula **solo sobre el capital vencido pendiente**; ni el interés ordinario ni el moratorio generan mora.
 
@@ -34,13 +52,16 @@ Reglas del cálculo:
 
 - Días naturales. El día del vencimiento no genera mora; el día en que se paga se calcula sobre el capital que había antes del pago.
 - Se redondea una vez, sobre el acumulado de cada cuota.
-- "Cobrar desde" puede ser una fecha pasada: eso cobra atrasos anteriores. Por defecto la pantalla propone hoy.
-- Cambiar las condiciones agrega una versión nueva; la mora ya cobrada se descuenta.
+- "Cobrar desde" es el dato del contrato; lo que manda para cada día son las condiciones que **regían ese día**.
+- Cambiar las condiciones agrega una versión con **fecha efectiva** (hoy por omisión, nunca anterior). Los días anteriores se calculan con las que regían entonces; la mora ya cobrada se descuenta. Capturarlas por primera vez tampoco cobra hacia atrás.
+- Si el cambio **reduce o quita** lo que se debe, exige motivo y que **otra persona** (administrador o gerente) lo autorice.
+- Corregir hacia atrás solo se hace como ajuste: motivo y autorización de otra persona.
+- Cada cambio queda en una auditoría que no se puede borrar ni modificar una vez resuelta (historial en el detalle del préstamo).
 - Se guarda el detalle de cada cobro: fechas, días, capital, tasa, base, redondeo e importe.
 
 **Ejemplo** (36% anual sobre 360 días; no es una tasa sugerida). La cuota 1 se paga 5 días tarde con $151.25: $50.00 a intereses, $1.25 de mora ($250 x 36% x 5 / 360) y $100.00 a capital. Desde el día siguiente la mora corre sobre $150.
 
-## 3. Devoluciones
+## 4. Devoluciones
 
 El historial no se borra ni se sobrescribe: cada corrección es un movimiento nuevo.
 
@@ -52,7 +73,7 @@ El sistema **no mueve dinero**: registra lo que se hizo fuera. Un reembolso de u
 
 Pasarela: un reembolso **total** reportado por Mercado Pago se refleja solo; uno **parcial** crea una solicitud pendiente de autorización.
 
-## 4. Estados de un pago
+## 5. Estados de un pago
 
 | Estado | Significa | Mueve saldos |
 |---|---|---|
@@ -63,21 +84,23 @@ Pasarela: un reembolso **total** reportado por Mercado Pago se refleja solo; uno
 
 Mientras un cobro con tarjeta no tiene respuesta, no se abre otro (ni enlace de pago) para ese préstamo.
 
-## 5. Conciliación
+## 6. Conciliación
 
 En el detalle del préstamo, "Conciliar" compara: lo pagado y el saldo a favor contra el historial, el saldo contra total menos pagado, cada cuota contra sus movimientos y **el dinero de los pagos registrados contra lo que el préstamo dice tener pagado**. Informa las diferencias; no corrige nada.
 
-## 6. Préstamos sin calendario de cuotas
+## 7. Préstamos sin calendario de cuotas
 
 Existen préstamos anteriores sin cuotas registradas. Se siguen cobrando (el pago se abona al saldo), no se les inventan cuotas ni pagos, no se les calcula mora y quedan pendientes de revisión. Si lo pagado no tiene pagos que lo respalden, la conciliación lo muestra.
 
-## 7. Base de datos
+## 8. Base de datos
 
 La migración `V17` solo agrega columnas y tablas. Escribe en la tabla nueva un saldo de apertura con lo que cada préstamo ya tenía pagado.
 
-Antes de aplicarla en producción: respaldo (branch de Neon o `pg_dump`) y detener la versión anterior. Reversa manual: [`backend/db/rollback/V17__reversa.sql`](../backend/db/rollback/V17__reversa.sql) (devuelve el saldo a favor a las cuotas; hay que exportar antes el historial nuevo).
+La migración `V20` solo agrega columnas y tablas: el interés no cobrado, las liquidaciones, la fecha efectiva de las condiciones de mora (las ya capturadas rigen como antes) y la auditoría de sus cambios. Reversa: [`backend/db/rollback/V20__reversa.sql`](../backend/db/rollback/V20__reversa.sql) (se detiene si ya hay interés no cobrado o condiciones con fecha efectiva). API y web se despliegan juntas.
 
-## 8. Pendiente de validar (legal y contractual)
+Antes de aplicarlas en producción: respaldo (branch de Neon o `pg_dump`) y detener la versión anterior. Reversa manual: [`backend/db/rollback/V17__reversa.sql`](../backend/db/rollback/V17__reversa.sql) (devuelve el saldo a favor a las cuotas; hay que exportar antes el historial nuevo).
+
+## 9. Pendiente de validar (legal y contractual)
 
 No se ha verificado que ninguna de estas normas esté vigente o aplique a AFICO; debe revisarlo un especialista.
 
@@ -91,9 +114,9 @@ No se ha verificado que ninguna de estas normas esté vigente o aplique a AFICO;
 | IVA sobre intereses | El sistema no lo calcula ni lo separa |
 | Presentación de la tasa | Cuota fija sobre saldos con tasa anual, o cargo fijo sobre el capital (ver [modo-simulacion.md](modo-simulacion.md)) |
 
-## 9. Limitaciones conocidas
+## 10. Limitaciones conocidas
 
-- El refinanciamiento convierte en capital el interés ordinario no pagado (comportamiento anterior, sin cambios). Con mora pendiente no permite refinanciar.
+- El refinanciamiento convierte en capital el interés ya generado y no pagado; en cargo fijo traslada el saldo completo (sin cambios). Con mora pendiente no permite refinanciar.
 - El tablero de indicadores no incluye la mora, y el tablero y la ruta solo consideran préstamos en estado `ACTIVE` (comportamiento anterior).
 - El saldo a favor vencido se aplica al consultar o al cobrar, no con una tarea programada.
 - Préstamos cargados directamente por SQL (incluidos los de demostración) no tienen historial y aparecen con diferencias al conciliar.

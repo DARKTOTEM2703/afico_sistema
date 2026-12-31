@@ -92,3 +92,38 @@ test("un enlace de portal inválido no revela nada", async ({ page }) => {
   await page.goto("/portal/pago?resultado=rechazado");
   await expect(page.getByRole("heading", { name: "El pago no se completó" })).toBeVisible();
 });
+
+test("antes de cobrar por adelantado interés que no se genera, se avisa cuánto se ahorra liquidando", async ({ browser, page }) => {
+  const office = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1280, height: 900 }, locale: "es-MX", timezoneId: "America/Merida" });
+  const desk = await office.newPage();
+  await loginAs(desk, "operador");
+  const person = await createClient(desk);
+  await desk.goto("/admin/prestamos");
+  await desk.getByRole("button", { name: "Nuevo préstamo" }).click();
+  const dialog = desk.getByRole("dialog");
+  await dialog.getByLabel("Buscar cliente").fill(person.name);
+  const client = dialog.getByLabel("Cliente", { exact: true });
+  await expect(client.locator("option")).toHaveCount(2);
+  await client.selectOption({ index: 1 });
+  await dialog.getByLabel("Capital").fill("10000");
+  await dialog.getByLabel("Tasa de interés anual (%)").fill("24");
+  await dialog.getByLabel("Plazo en meses").fill("12");
+  await dialog.getByLabel("Frecuencia").selectOption("MONTHLY");
+  await dialog.getByLabel(/^Cobrador/).selectOption({ label: "Cobrador Norte Demo" });
+  await expect(dialog.getByRole("region", { name: "Vista previa" }).getByText("$945.60")).toBeVisible();
+  await dialog.getByRole("button", { name: "Otorgar préstamo" }).click();
+  await desk.waitForURL(/\/admin\/prestamos\/\d+/);
+  const loanId = desk.url().split("/").pop()!;
+  await office.close();
+
+  await loginAs(page, "cobrador1");
+  await expect(page).toHaveURL(/\/cobrador\/ruta$/);
+  await page.goto(`/cobrador/cobrar/${loanId}`);
+  await page.getByLabel("Monto recibido").fill("11347.15");
+  await page.getByRole("button", { name: "Registrar $11,347.15" }).click();
+  await expect(page.getByText("cubre $1,347.15 de interés que todavía no se genera", { exact: false })).toBeVisible();
+  await expect(page.getByText("se ahorran $1,347.15", { exact: false })).toBeVisible();
+  expect(await noHorizontalScroll(page)).toBe(true);
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/aviso-cobro.png`, fullPage: true });
+  await page.getByRole("button", { name: "Corregir" }).click(); // nada se cobró
+});

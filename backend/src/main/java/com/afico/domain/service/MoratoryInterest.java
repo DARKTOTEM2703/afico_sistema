@@ -2,6 +2,7 @@ package com.afico.domain.service;
 
 import com.afico.domain.model.AmortizationSchedule;
 import com.afico.domain.model.MoratoryTerms;
+import com.afico.domain.model.MoratoryTimeline;
 import com.afico.domain.model.Movement;
 
 import java.math.BigDecimal;
@@ -9,11 +10,14 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * Interés moratorio de una cuota: tasa del contrato sobre el CAPITAL vencido pendiente, por días naturales.
+ * Interés moratorio de una cuota: tasa del contrato vigente cada día sobre el CAPITAL vencido pendiente, por días
+ * naturales.
  * El interés (ordinario o moratorio) nunca forma parte de la base.
  *
  * Es una función de la cuota y su historial: se puede recalcular cualquier fecha y siempre da lo mismo.
@@ -21,8 +25,9 @@ import java.util.TreeSet;
  */
 public final class MoratoryInterest {
 
-    /** Días (ambos inclusive) con el mismo capital vencido. */
-    public record Segment(LocalDate from, LocalDate to, int days, BigDecimal principal, BigDecimal amount) {
+    /** Días (ambos inclusive) con el mismo capital vencido y las mismas condiciones. */
+    public record Segment(LocalDate from, LocalDate to, int days, BigDecimal principal, BigDecimal amount,
+                          MoratoryTerms terms) {
     }
 
     /** @param total acumulado de la cuota ya redondeado según el contrato */
@@ -32,18 +37,12 @@ public final class MoratoryInterest {
     private MoratoryInterest() {
     }
 
-    public static Accrual accrued(AmortizationSchedule installment, List<Movement> history, MoratoryTerms terms,
+    public static Accrual accrued(AmortizationSchedule installment, List<Movement> history, MoratoryTimeline timeline,
                                   LocalDate asOf) {
         int number = installment.getInstallmentNumber();
         BigDecimal none = BigDecimal.ZERO.setScale(2);
-        if (!terms.charges() || installment.isBreakdownMissing()) {
-            return new Accrual(number, List.of(), none);
-        }
         LocalDate first = installment.getDueDate().plusDays(1);
-        if (terms.accrualStart().isAfter(first)) {
-            first = terms.accrualStart();
-        }
-        if (first.isAfter(asOf)) {
+        if (installment.isBreakdownMissing() || first.isAfter(asOf)) {
             return new Accrual(number, List.of(), none);
         }
 
@@ -62,11 +61,22 @@ public final class MoratoryInterest {
                 starts.add(next);
             }
         }
+        for (LocalDate boundary : timeline.boundaries()) {
+            if (boundary.isAfter(first) && !boundary.isAfter(asOf)) {
+                starts.add(boundary);
+            }
+        }
 
-        BigDecimal divisor = BigDecimal.valueOf(100L * (terms.dayBasis() == null ? 1 : terms.dayBasis()));
-        BigDecimal numerator = BigDecimal.ZERO;
+        // Se redondea una sola vez mientras no cambie la regla de redondeo
+        BigDecimal total = none;
+        Map<BigDecimal, BigDecimal> numerators = new LinkedHashMap<>(); // por divisor
+        MoratoryTerms.Rounding rounding = null;
         List<Segment> segments = new ArrayList<>();
         for (LocalDate start : starts) {
+            MoratoryTerms terms = timeline.on(start);
+            if (!terms.charges() || start.isBefore(terms.accrualStart())) {
+                continue;
+            }
             LocalDate following = starts.higher(start);
             LocalDate end = following == null ? asOf : following.minusDays(1);
             BigDecimal coveredThen = coveredNow.subtract(capital.stream()
@@ -77,14 +87,34 @@ public final class MoratoryInterest {
             if (base.signum() == 0) {
                 continue;
             }
+            if (rounding != null && rounding != terms.rounding()) {
+                total = total.add(rounded(numerators, rounding));
+                numerators.clear();
+            }
+            rounding = terms.rounding();
             int days = Math.toIntExact(ChronoUnit.DAYS.between(start, end) + 1);
+            BigDecimal divisor = BigDecimal.valueOf(100L * (terms.dayBasis() == null ? 1 : terms.dayBasis()));
             BigDecimal part = base.multiply(terms.rate()).multiply(BigDecimal.valueOf(days));
-            numerator = numerator.add(part);
-            segments.add(new Segment(start, end, days, base, part.divide(divisor, 6, RoundingMode.HALF_EVEN)));
+            numerators.merge(divisor, part, BigDecimal::add);
+            segments.add(new Segment(start, end, days, base, part.divide(divisor, 6, RoundingMode.HALF_EVEN), terms));
         }
-        BigDecimal total = numerator.divide(divisor, 10, RoundingMode.HALF_EVEN)
-                .setScale(2, terms.rounding().mode());
+        if (rounding != null) {
+            total = total.add(rounded(numerators, rounding));
+        }
         return new Accrual(number, segments, total);
+    }
+
+    private static BigDecimal rounded(Map<BigDecimal, BigDecimal> numerators, MoratoryTerms.Rounding rounding) {
+        return numerators.entrySet().stream()
+                .map(e -> e.getValue().divide(e.getKey(), 10, RoundingMode.HALF_EVEN))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, rounding.mode());
+    }
+
+    /** Con las mismas condiciones para todos los días. */
+    public static Accrual accrued(AmortizationSchedule installment, List<Movement> history, MoratoryTerms terms,
+                                  LocalDate asOf) {
+        return accrued(installment, history, MoratoryTimeline.of(terms), asOf);
     }
 
     /** Mora ya cobrada de la cuota (neta de reversos). */
@@ -96,10 +126,15 @@ public final class MoratoryInterest {
     }
 
     /** Mora por cobrar de la cuota a la fecha. */
-    public static BigDecimal due(AmortizationSchedule installment, List<Movement> history, MoratoryTerms terms,
+    public static BigDecimal due(AmortizationSchedule installment, List<Movement> history, MoratoryTimeline timeline,
                                  LocalDate asOf) {
-        return accrued(installment, history, terms, asOf).total()
+        return accrued(installment, history, timeline, asOf).total()
                 .subtract(paid(installment.getInstallmentNumber(), history))
                 .max(BigDecimal.ZERO);
+    }
+
+    public static BigDecimal due(AmortizationSchedule installment, List<Movement> history, MoratoryTerms terms,
+                                 LocalDate asOf) {
+        return due(installment, history, MoratoryTimeline.of(terms), asOf);
     }
 }

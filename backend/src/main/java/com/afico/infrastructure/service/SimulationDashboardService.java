@@ -74,10 +74,10 @@ public class SimulationDashboardService {
         board.add(query("capitalPendiente", "Capital pendiente", Nature.SIMULADO,
                 "Capital sin cubrir hoy. Sin calendario de cuotas se muestra el saldo, que incluye interés", """
                 SELECT l.loan_code, 'Capital sin cubrir', :today,
-                       SUM(s.principal_amount - GREATEST(COALESCE(s.paid_amount, 0) - s.interest_amount, 0))
+                       SUM(s.principal_amount - GREATEST(COALESCE(s.paid_amount, 0) - (s.interest_amount - s.interest_not_charged), 0))
                   FROM loans l JOIN payment_schedules s ON s.loan_id = l.id
                  WHERE %1$s GROUP BY l.id, l.loan_code
-                HAVING SUM(s.principal_amount - GREATEST(COALESCE(s.paid_amount, 0) - s.interest_amount, 0)) > 0
+                HAVING SUM(s.principal_amount - GREATEST(COALESCE(s.paid_amount, 0) - (s.interest_amount - s.interest_not_charged), 0)) > 0
                 UNION ALL
                 SELECT l.loan_code, 'Sin calendario: saldo completo', :today, l.balance FROM loans l
                  WHERE %1$s AND l.balance > 0
@@ -94,16 +94,17 @@ public class SimulationDashboardService {
                 "Interés ordinario aún no cubierto de las cuotas que vencen en el periodo, de hoy en adelante. "
                         + "Para proyectar más, elija una fecha Hasta futura", """
                 SELECT l.loan_code, 'Cuota ' || s.payment_number, s.due_date,
-                       s.interest_amount - LEAST(COALESCE(s.paid_amount, 0), s.interest_amount)
+                       (s.interest_amount - s.interest_not_charged) - LEAST(COALESCE(s.paid_amount, 0), s.interest_amount - s.interest_not_charged)
                   FROM loans l JOIN payment_schedules s ON s.loan_id = l.id
                  WHERE %s AND s.due_date BETWEEN GREATEST(CAST(:from AS date), CAST(:today AS date)) AND :to
-                   AND s.interest_amount > COALESCE(s.paid_amount, 0)""".formatted(OPEN), params));
+                   AND s.interest_amount - s.interest_not_charged > COALESCE(s.paid_amount, 0)""".formatted(OPEN), params));
         board.add(query("interesesCalculados", "Intereses calculados", Nature.SIMULADO,
                 "Interés ordinario de las cuotas que vencieron en el periodo, se hayan cobrado o no. De un préstamo "
                         + "refinanciado solo cuentan las vencidas hasta el refinanciamiento", """
-                SELECT l.loan_code, 'Cuota ' || s.payment_number, s.due_date, s.interest_amount
+                SELECT l.loan_code, 'Cuota ' || s.payment_number, s.due_date,
+                       s.interest_amount - s.interest_not_charged
                   FROM loans l JOIN payment_schedules s ON s.loan_id = l.id
-                 WHERE l.status <> 'CANCELLED' AND s.interest_amount > 0
+                 WHERE l.status <> 'CANCELLED' AND s.interest_amount > s.interest_not_charged
                    AND s.due_date BETWEEN :from AND LEAST(CAST(:to AS date), CAST(:today AS date))
                    AND NOT EXISTS (SELECT 1 FROM loans n
                                     WHERE n.previous_loan_id = l.id AND s.due_date > n.rollover_date)""", params));
@@ -125,9 +126,9 @@ public class SimulationDashboardService {
         board.add(query("carteraVencida", "Cartera vencida", Nature.SIMULADO,
                 "Lo pendiente de las cuotas cuyo vencimiento ya pasó, al día de hoy (sin mora)", """
                 SELECT l.loan_code, 'Cuota ' || s.payment_number || ' · ' || (CAST(:today AS date) - s.due_date)
-                       || ' días de atraso', s.due_date, s.expected_amount - COALESCE(s.paid_amount, 0)
+                       || ' días de atraso', s.due_date, s.expected_amount - s.interest_not_charged - COALESCE(s.paid_amount, 0)
                   FROM loans l JOIN payment_schedules s ON s.loan_id = l.id
-                 WHERE %s AND s.due_date < :today AND s.expected_amount > COALESCE(s.paid_amount, 0)"""
+                 WHERE %s AND s.due_date < :today AND s.expected_amount - s.interest_not_charged > COALESCE(s.paid_amount, 0)"""
                 .formatted(OPEN), params));
         board.add(query("pagosAdelantados", "Pagos adelantados", Nature.SIMULADO,
                 "Saldo a favor de clientes que todavía no se aplica a una cuota", """

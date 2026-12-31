@@ -121,7 +121,7 @@ Reglas principales: ninguna cuota vence en domingo; semáforo de 0, 1–7, 8–3
 - Cada préstamo admite un solo cobro con tarjeta sin confirmar. Si la respuesta de la pasarela nunca llega, ni el aviso ni un reintento con la misma clave, los cobros con tarjeta de ese préstamo quedan detenidos hasta revisarlo a mano.
 - No se detectan dos cobros parciales seguidos y legítimos en apariencia; el enlace de pago y el cobro en efectivo no se bloquean mientras hay un cobro con tarjeta en curso.
 - Las devoluciones se registran y autorizan en el sistema, pero el dinero se devuelve fuera de él.
-- La figura jurídica está pendiente, no se calcula IVA y las reglas de excedentes y mora requieren validación legal ([detalle](docs/politica-financiera.md#8-pendiente-de-validar-legal-y-contractual)).
+- La figura jurídica está pendiente, no se calcula IVA y las reglas de excedentes y mora requieren validación legal ([detalle](docs/politica-financiera.md#9-pendiente-de-validar-legal-y-contractual)).
 - La migración `V17` requiere respaldo previo; tiene reversa manual probada. No se ha aplicado en producción.
 - Un cobrador solo abre los comprobantes que subió; los subidos antes de este cambio los abre la oficina.
 - Un token de acceso emitido sigue vigente hasta 15 minutos tras cerrar sesión.

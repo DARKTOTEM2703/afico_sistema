@@ -10,6 +10,7 @@ import { Alert, Badge, LoanBadge, QueryState, type Tone } from "@/components/kit
 import { Card, DataTable, Dialog, PageHeader } from "@/components/kit/layout";
 import { CollectorSelect } from "@/components/loans/CollectorSelect";
 import { LoanFinanceCard, MoratoryCard, PaymentDetailDialog } from "@/components/loans/LoanFinance";
+import { PayoffDialog, PayoffLines, usePayoffQuote } from "@/components/loans/Payoff";
 import { DelinquencySection, InterestSection, SummarySection } from "@/components/loans/LoanStatement";
 import { METHOD_LABELS, dateTime, day, money, percent } from "@/lib/format";
 import { text } from "@/lib/forms";
@@ -58,6 +59,10 @@ function AssignCollector({ loan }: { loan: Loan }) {
 function RefinanceDialog({ loan, onClose }: { loan: Loan; onClose: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  // Sobre saldos se traslada lo que costaría liquidar hoy; con cargo fijo, el saldo registrado
+  const onBalances = loan.interestMethod === "AMORTIZED";
+  const quote = usePayoffQuote(loan.id, onBalances);
+  const amount = onBalances ? quote.data?.amount : loan.balance;
   const refinance = useMutation({
     mutationFn: () => loanService.refinance(loan.id),
     onSuccess: async (created) => {
@@ -71,19 +76,31 @@ function RefinanceDialog({ loan, onClose }: { loan: Loan; onClose: () => void })
       <div className="space-y-4 text-sm">
         {refinance.isError && <Alert>{refinance.error.message}</Alert>}
         <p>
-          Se cerrará este préstamo y se abrirá uno nuevo por su saldo de <strong>{money(loan.balance)}</strong>, con{" "}
-          {loan.interestMethod === "AMORTIZED"
+          Se cerrará este préstamo y se abrirá uno nuevo por{" "}
+          <strong>{amount === undefined ? "…" : money(amount)}</strong>, con{" "}
+          {onBalances
             ? `${percent(loan.interestRate)} anual sobre saldos`
             : `${percent(loan.interestRate)} de cargo fijo sobre ese saldo`}
           , {loan.numberOfInstallments} cuotas y el mismo cobrador.
         </p>
+        {quote.isError && <Alert>{quote.error.message}</Alert>}
+        {quote.data && <PayoffLines quote={quote.data} />}
+        {loan.moratoryDue > 0 && (
+          <Alert>
+            Hay {money(loan.moratoryDue)} de interés moratorio por cobrar. Cóbralo, o condónalo con autorización, antes de
+            refinanciar.
+          </Alert>
+        )}
         <Alert tone="warning">
-          No se puede deshacer. El saldo incluye intereses del préstamo actual, también los que aún no vencen, y el
-          préstamo nuevo cobra interés sobre ese saldo.
+          {onBalances
+            ? "No se puede deshacer. El interés ya generado y no pagado pasa al préstamo nuevo, que cobra interés sobre él."
+            : "No se puede deshacer. El saldo incluye intereses del préstamo actual, también los que aún no vencen, y el préstamo nuevo cobra interés sobre ese saldo."}
         </Alert>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} autoFocus>Cancelar</Button>
-          <Button variant="danger" onClick={() => refinance.mutate()} busy={refinance.isPending}>Refinanciar</Button>
+          <Button variant="danger" onClick={() => refinance.mutate()} busy={refinance.isPending} disabled={loan.moratoryDue > 0}>
+            Refinanciar
+          </Button>
         </div>
       </div>
     </Dialog>
@@ -94,6 +111,7 @@ export default function LoanDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [refinancing, setRefinancing] = useState(false);
+  const [payingOff, setPayingOff] = useState(false);
   const [selected, setSelected] = useState<Payment | null>(null);
   const [section, setSection] = useState<Section>("resumen");
   const statement = useQuery({ queryKey: ["loans", id, "statement"], queryFn: () => loanService.statement(id) });
@@ -101,6 +119,7 @@ export default function LoanDetailPage() {
   const schedule = useQuery({ queryKey: ["loans", id, "schedule"], queryFn: () => loanService.schedule(id) });
   const payments = useQuery({ queryKey: ["payments", "loan", id], queryFn: () => paymentService.byLoan(id) });
   const canRefinance = user?.role === "ADMIN" || user?.role === "GERENTE";
+  const office = canRefinance || user?.role === "OPERADOR";
 
   return (
     <div className="space-y-6">
@@ -113,6 +132,9 @@ export default function LoanDetailPage() {
           <div className="space-y-6">
             <PageHeader title={l.clientName} subtitle={`${l.loanCode} · otorgado el ${dateTime(l.createdAt)}`}>
               <LoanBadge loan={l} />
+              {office && l.interestMethod === "AMORTIZED" && ["ACTIVE", "OVERDUE", "DEFAULTED"].includes(l.status) && (
+                <Button variant="outline" onClick={() => setPayingOff(true)}>Liquidar hoy</Button>
+              )}
               {canRefinance && l.status === "ACTIVE" && (
                 <Button variant="outline" onClick={() => setRefinancing(true)}>Refinanciar</Button>
               )}
@@ -134,6 +156,9 @@ export default function LoanDetailPage() {
                           { header: "Vence", cell: (i) => day(i.dueDate) },
                           { header: "Capital", numeric: true, cell: (i) => money(i.principal) },
                           { header: "Interés", numeric: true, cell: (i) => money(i.interest) },
+                          ...(rows.some((r) => r.interestNotCharged > 0)
+                            ? [{ header: "No cobrado", numeric: true, cell: (i: Installment) => (i.interestNotCharged > 0 ? money(i.interestNotCharged) : "—") }]
+                            : []),
                           { header: "Cuota", numeric: true, cell: (i) => money(i.expectedAmount) },
                           { header: "Pagado", numeric: true, cell: (i) => money(i.paidAmount) },
                           { header: "Mora", numeric: true, cell: (i) => (i.moratoryDue > 0 ? money(i.moratoryDue) : "—") },
@@ -200,6 +225,7 @@ export default function LoanDetailPage() {
               </div>
             )}
             {refinancing && <RefinanceDialog loan={l} onClose={() => setRefinancing(false)} />}
+            {payingOff && <PayoffDialog loan={l} onClose={() => setPayingOff(false)} />}
             {selected && <PaymentDetailDialog loanId={l.id} payment={selected} onClose={() => setSelected(null)} />}
           </div>
         )}

@@ -2,9 +2,11 @@ package com.afico.application.usecase;
 
 import com.afico.application.dto.CollectorPayment;
 import com.afico.application.dto.GatewayPayment;
+import com.afico.application.dto.PayoffCommand;
 import com.afico.application.dto.PaymentReceipt;
 import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.port.in.ProcessPaymentUseCase;
+import com.afico.application.port.out.LedgerPort;
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.application.port.out.SavePaymentPort;
 import com.afico.domain.exception.BusinessRuleException;
@@ -44,6 +46,7 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
     private final LoanAccounts accounts;
     private final AdjustmentService adjustments;
     private final BusinessCalendar calendar;
+    private final LedgerPort ledgers;
 
     @Override
     public PaymentReceipt registerCollectorPayment(CollectorPayment command) {
@@ -80,6 +83,39 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
         verifyVisit(payment, command, loan.getClientId());
 
         return settle(payment, ledger, amount, today);
+    }
+
+    @Override
+    public PaymentReceipt payOff(PayoffCommand command) {
+        BigDecimal amount = command.amount().signum() == 0 ? BigDecimal.ZERO.setScale(2) : validAmount(command.amount());
+        LoanLedger ledger = accounts.lock(command.loanId(), command.registeredBy());
+        Loan loan = ledger.loan();
+        UUID transactionId = command.transactionId() != null ? command.transactionId() : UUID.randomUUID();
+        var existing = savePaymentPort.findByAppTransactionId(transactionId);
+        if (existing.isPresent()) {
+            return resend(existing.get(), loan, amount);
+        }
+        accounts.requireNoOpenRefunds(loan.getId());
+
+        Payment payment = null;
+        if (amount.signum() > 0) {
+            payment = new Payment(loan.getId(), amount, calendar.now(), command.method(), null, null);
+            payment.setSource(Payment.SOURCE_COLLECTOR);
+            payment.setCollectorId(command.registeredBy());
+            payment.setAppTransactionId(transactionId);
+            payment.setDescription(command.notes() == null ? "Liquidación anticipada" : command.notes());
+            payment.setStatus(Payment.STATUS_COMPLETED);
+            payment.setAppliedAmount(amount);
+            payment = savePaymentPort.savePayment(payment);
+        }
+        Long paymentId = payment == null ? null : payment.getId();
+        LoanLedger.Payoff payoff = ledger.payOff(paymentId, amount, accounts.today());
+        accounts.save(ledger);
+        ledgers.saveSettlement(loan.getId(), LedgerPort.Settlement.of("PAYOFF", payoff, paymentId, null),
+                command.registeredBy());
+        log.info("Préstamo liquidado: préstamo={} importe={} interés no cobrado={}", loan.getId(), amount,
+                payoff.interestNotCharged());
+        return new PaymentReceipt(payment, loan, false);
     }
 
     @Override

@@ -6,6 +6,7 @@ import type {
   LoanFinance,
   MoratoryTermsInput,
   Reconciliation,
+  TermsChange,
 } from "@/lib/types/api.types";
 import apiService from "./api.service";
 
@@ -15,6 +16,9 @@ export const financeService = {
   preview: (loanId: string, amount: number) => apiService.post<Breakdown>(`/loans/${loanId}/payment-preview`, { amount }),
   payment: (loanId: string, paymentId: number) => apiService.get<Breakdown>(`/loans/${loanId}/payments/${paymentId}/detail`),
   saveTerms: (loanId: string, terms: MoratoryTermsInput) => apiService.put<LoanFinance>(`/loans/${loanId}/moratory-terms`, terms),
+  termsChanges: (loanId: string) => apiService.get<TermsChange[]>(`/loans/${loanId}/moratory-terms/changes`),
+  decideTerms: (loanId: string, id: number, decision: "authorize" | "reject") =>
+    apiService.post<LoanFinance>(`/loans/${loanId}/moratory-terms/changes/${id}/${decision}`, {}),
   saveConsent: (loanId: string, reference: string) => apiService.put<LoanFinance>(`/loans/${loanId}/advance-consent`, { reference }),
   adjustments: (loanId: string) => apiService.get<Adjustment[]>(`/loans/${loanId}/adjustments`),
   effect: (loanId: string, input: AdjustmentInput) => apiService.post<AdjustmentEffect>(`/loans/${loanId}/adjustments/preview`, input),

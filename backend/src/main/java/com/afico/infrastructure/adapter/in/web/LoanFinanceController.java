@@ -1,6 +1,10 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.application.dto.PayoffCommand;
+import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.usecase.AdjustmentService;
+import com.afico.domain.service.LoanLedger;
+import com.afico.infrastructure.service.MoratoryTermsService;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.LoanAdjustment;
 import com.afico.domain.model.MoratoryTerms;
@@ -17,8 +21,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,10 +55,22 @@ public class LoanFinanceController {
     public record PreviewRequest(@NotNull @DecimalMin("0.01") BigDecimal amount) {
     }
 
-    /** Todo es opcional: se puede guardar lo que se tenga; sin estar completo no se cobra mora. */
+    /**
+     * Todo lo del contrato es opcional: se puede guardar lo que se tenga; sin estar completo no se cobra mora.
+     * effectiveFrom es desde qué día rige (hoy si falta; anterior solo en una corrección hacia atrás).
+     */
     public record TermsRequest(BigDecimal rate, MoratoryTerms.RatePeriod ratePeriod, Integer dayBasis,
                                MoratoryTerms.Rounding rounding, LocalDate accrualStart,
-                               @Size(max = 200) String contractReference) {
+                               @Size(max = 200) String contractReference, LocalDate effectiveFrom,
+                               boolean retroactive, @Size(max = 500) String reason) {
+    }
+
+    public record PayoffRequest(@NotNull @PositiveOrZero BigDecimal amount, String paymentMethod, UUID temporaryId,
+                                @Size(max = 500) String notes) {
+    }
+
+    public record PayoffView(boolean duplicate, Long paymentId, String paymentCode, BigDecimal amount,
+                             BigDecimal interestNotCharged, BigDecimal newBalance, String loanStatus) {
     }
 
     public record ConsentRequest(@NotBlank @Size(max = 200) String reference) {
@@ -76,6 +95,8 @@ public class LoanFinanceController {
     }
 
     private final LoanFinanceService finance;
+    private final MoratoryTermsService moratoryTerms;
+    private final ProcessPaymentUseCase processPayment;
     private final AdjustmentService adjustments;
     private final LoanRepository loans;
     private final UserRepository users;
@@ -86,7 +107,31 @@ public class LoanFinanceController {
     @Operation(summary = "Saldo, saldo a favor, mora y condiciones del préstamo")
     public LoanFinanceService.Finance finance(@PathVariable Long id, Authentication authentication) {
         accessible(id, authentication);
-        return finance.finance(id);
+        var me = currentUser.from(authentication);
+        // Los cambios de mora por autorizar, con su motivo y quién los pidió, son asunto de la oficina
+        return finance.finance(id, me.getRole() == User.UserRole.COBRADOR ? null : me.getId());
+    }
+
+    @GetMapping("/{id}/payoff")
+    @PreAuthorize(OFFICE)
+    @Operation(summary = "Saldo para liquidar hoy (cuota fija sobre saldos), sin guardar nada")
+    public LoanLedger.Payoff payoffQuote(@PathVariable Long id) {
+        return finance.payoff(id);
+    }
+
+    @PostMapping("/{id}/payoff")
+    @PreAuthorize(OFFICE)
+    @Operation(summary = "Liquidar hoy: registra el pago y deja de cobrar el interés no generado")
+    public PayoffView payOff(@PathVariable Long id, @Valid @RequestBody PayoffRequest request,
+                             Authentication authentication) {
+        UUID me = currentUser.from(authentication).getId();
+        var receipt = processPayment.payOff(new PayoffCommand(id, request.amount(), request.paymentMethod(), me,
+                request.temporaryId(), request.notes()));
+        var payment = receipt.payment();
+        return new PayoffView(receipt.duplicate(), payment == null ? null : payment.getId(),
+                payment == null ? null : payment.getPaymentCode(), request.amount(),
+                receipt.loan().getInterestNotCharged(), receipt.loan().getOutstandingBalance(),
+                receipt.loan().getStatus());
     }
 
     @PostMapping("/{id}/payment-preview")
@@ -119,12 +164,41 @@ public class LoanFinanceController {
     @PutMapping("/{id}/moratory-terms")
     @PreAuthorize(APPROVERS)
     @Operation(summary = "Capturar las condiciones de mora del contrato")
-    public LoanFinanceService.Finance terms(@PathVariable Long id, @Valid @RequestBody TermsRequest request,
-                                            Authentication authentication) {
-        finance.saveTerms(id, new MoratoryTerms(null, request.rate(), request.ratePeriod(), request.dayBasis(),
-                request.rounding(), request.accrualStart(), request.contractReference()),
-                currentUser.from(authentication).getId());
-        return finance.finance(id);
+    public ResponseEntity<LoanFinanceService.Finance> terms(@PathVariable Long id,
+                                                            @Valid @RequestBody TermsRequest request,
+                                                            Authentication authentication) {
+        UUID me = currentUser.from(authentication).getId();
+        boolean applied = moratoryTerms.propose(id, new MoratoryTermsService.Proposal(new MoratoryTerms(null,
+                request.rate(), request.ratePeriod(), request.dayBasis(), request.rounding(), request.accrualStart(),
+                request.contractReference()), request.effectiveFrom(), request.retroactive(), request.reason()), me);
+        // 202: queda pendiente de que otra persona lo autorice
+        return ResponseEntity.status(applied ? HttpStatus.OK : HttpStatus.ACCEPTED).body(finance.finance(id, me));
+    }
+
+    @GetMapping("/{id}/moratory-terms/changes")
+    @PreAuthorize(OFFICE)
+    @Operation(summary = "Auditoría de cambios de las condiciones de mora")
+    public List<MoratoryTermsService.Change> termsChanges(@PathVariable Long id, Authentication authentication) {
+        return moratoryTerms.changes(id, currentUser.from(authentication).getId());
+    }
+
+    @PostMapping("/{id}/moratory-terms/changes/{changeId}/authorize")
+    @PreAuthorize(APPROVERS)
+    public LoanFinanceService.Finance authorizeTerms(@PathVariable Long id, @PathVariable Long changeId,
+                                                     Authentication authentication) {
+        UUID me = currentUser.from(authentication).getId();
+        moratoryTerms.authorize(id, changeId, me);
+        return finance.finance(id, me);
+    }
+
+    @PostMapping("/{id}/moratory-terms/changes/{changeId}/reject")
+    @PreAuthorize(APPROVERS)
+    public LoanFinanceService.Finance rejectTerms(@PathVariable Long id, @PathVariable Long changeId,
+                                                  @Valid @RequestBody NoteRequest request,
+                                                  Authentication authentication) {
+        UUID me = currentUser.from(authentication).getId();
+        moratoryTerms.reject(id, changeId, me, request.note());
+        return finance.finance(id, me);
     }
 
     @PutMapping("/{id}/advance-consent")
@@ -132,8 +206,9 @@ public class LoanFinanceController {
     @Operation(summary = "Guardar la evidencia de autorización del cliente sobre su pago adelantado")
     public LoanFinanceService.Finance consent(@PathVariable Long id, @Valid @RequestBody ConsentRequest request,
                                               Authentication authentication) {
-        finance.recordConsent(id, request.reference(), currentUser.from(authentication).getId());
-        return finance.finance(id);
+        UUID me = currentUser.from(authentication).getId();
+        finance.recordConsent(id, request.reference(), me);
+        return finance.finance(id, me);
     }
 
     @GetMapping("/{id}/adjustments")

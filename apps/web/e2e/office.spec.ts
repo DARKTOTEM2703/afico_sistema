@@ -1,4 +1,4 @@
-import { createClient, createLoan, expect, loginAs, test } from "./fixtures";
+import { createClient, createLoan, expect, loginAs, signIn, test } from "./fixtures";
 
 test("el resumen muestra la cartera y una falla no parece un cero", async ({ page }) => {
   await loginAs(page, "gerente");
@@ -122,4 +122,69 @@ test("cuota fija sobre saldos: la vista previa del servidor y los cuatro apartad
   await page.getByRole("button", { name: "Morosidad" }).click();
   await expect(page.getByText("= Total exigible vencido")).toBeVisible();
   await expect(page.getByText("Al corriente").first()).toBeVisible();
+});
+
+test("liquidar hoy sin interés futuro y autorizar entre dos personas un cambio que reduce la mora", async ({ page }) => {
+  const shot = (name: string) =>
+    process.env.E2E_SHOTS ? page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true }) : null;
+  await loginAs(page, "gerente");
+  const person = await createClient(page);
+  await page.goto("/admin/prestamos");
+  await page.getByRole("button", { name: "Nuevo préstamo" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Buscar cliente").fill(person.name);
+  const client = dialog.getByLabel("Cliente", { exact: true });
+  await expect(client.locator("option")).toHaveCount(2);
+  await client.selectOption({ index: 1 });
+  await dialog.getByLabel("Capital").fill("10000");
+  await dialog.getByLabel("Tasa de interés anual (%)").fill("24");
+  await dialog.getByLabel("Plazo en meses").fill("12");
+  await dialog.getByLabel("Frecuencia").selectOption("MONTHLY");
+  await expect(dialog.getByRole("region", { name: "Vista previa" }).getByText("$945.60")).toBeVisible();
+  await dialog.getByRole("button", { name: "Otorgar préstamo" }).click();
+  await page.waitForURL(/\/admin\/prestamos\/\d+/);
+  const id = page.url().split("/").pop()!;
+
+  // Condiciones de mora: agregarlas rige de inmediato; bajarlas lo autoriza otra persona
+  await page.getByRole("button", { name: "Intereses" }).click();
+  const saveTerms = async (rate: string, reason?: string) => {
+    await page.getByRole("button", { name: "Condiciones de mora" }).click();
+    await dialog.getByLabel("Referencia del contrato").fill("Contrato de prueba");
+    await dialog.getByLabel("Tasa moratoria (%)").fill(rate);
+    await dialog.getByLabel("Tipo de tasa").selectOption("ANNUAL");
+    await dialog.getByLabel("Base de días").selectOption("360");
+    await dialog.getByLabel("Redondeo").selectOption("HALF_UP");
+    if (reason) await dialog.getByLabel("Motivo").fill(reason);
+    await shot(`condiciones-${rate}`);
+    await dialog.getByRole("button", { name: "Guardar condiciones" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await saveTerms("36");
+  await saveTerms("12", "Acuerdo con el cliente");
+  const pending = page.getByRole("group", { name: "Cambio de mora por autorizar" });
+  await expect(pending).toContainText("Motivo: Acuerdo con el cliente");
+  await expect(pending.getByRole("button", { name: "Autorizar cambio" })).toHaveCount(0); // lo pidió esta persona
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await signIn(page, "admin@demo.afico.local");
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(/tiempo real/);
+  await page.goto(`/admin/prestamos/${id}`);
+  await page.getByRole("button", { name: "Intereses" }).click();
+  await shot("mora-por-autorizar");
+  await pending.getByRole("button", { name: "Autorizar cambio" }).click();
+  await expect(pending).toHaveCount(0);
+  await page.getByText("Historial de cambios (2)").click();
+  await shot("mora-historial");
+
+  // Liquidar el mismo día: solo el capital
+  await page.getByRole("button", { name: "Liquidar hoy" }).click();
+  await expect(dialog.getByText("$10,000.00").first()).toBeVisible();
+  await expect(dialog.getByText("No se cobran $1,347.15")).toBeVisible();
+  await shot("liquidar-hoy");
+  await dialog.getByRole("button", { name: "Liquidar hoy" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Resumen", exact: true }).click();
+  await expect(page.getByText("No se cobraron $1,347.15 de interés.", { exact: false })).toBeVisible();
+  await shot("liquidado");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("liquidado-movil");
 });

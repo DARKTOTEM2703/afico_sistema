@@ -19,6 +19,7 @@ public class AmortizationSchedule {
     private BigDecimal principalAmount;
     private BigDecimal interestAmount;
     private BigDecimal totalAmount;
+    private BigDecimal interestNotCharged = BigDecimal.ZERO; // pactado que no se cobra por liquidar antes
     private BigDecimal paidAmount;
     private String status; // PENDING, PARTIAL, PAID (la mora se deriva de dueDate)
     private LocalDate paymentDate;
@@ -81,16 +82,30 @@ public class AmortizationSchedule {
         this.principalAmount = principalAmount;
     }
 
+    /** Interés que se cobra: el pactado menos el que se dejó de cobrar por liquidar antes. */
     public BigDecimal getInterestAmount() {
+        return interestNotCharged.signum() == 0 ? interestAmount : interestAmount.subtract(interestNotCharged);
+    }
+
+    public BigDecimal getScheduledInterest() {
         return interestAmount;
+    }
+
+    public BigDecimal getInterestNotCharged() {
+        return interestNotCharged;
+    }
+
+    public void setInterestNotCharged(BigDecimal interestNotCharged) {
+        this.interestNotCharged = interestNotCharged;
     }
 
     public void setInterestAmount(BigDecimal interestAmount) {
         this.interestAmount = interestAmount;
     }
 
+    /** Lo que hay que cubrir de la cuota. */
     public BigDecimal getTotalAmount() {
-        return totalAmount;
+        return interestNotCharged.signum() == 0 ? totalAmount : totalAmount.subtract(interestNotCharged);
     }
 
     public void setTotalAmount(BigDecimal totalAmount) {

@@ -62,6 +62,11 @@ public final class InstallmentAllocator {
                 .map(AmortizationSchedule::getDueDate);
     }
 
+    /** Recalcula el estado cuando cambia lo que hay que cubrir de una cuota. */
+    public static void refresh(AmortizationSchedule installment, LocalDate paidOn) {
+        updateStatus(installment, paidOn);
+    }
+
     private static void updateStatus(AmortizationSchedule installment, LocalDate paidOn) {
         boolean covered = installment.getPaidAmount().compareTo(installment.getTotalAmount()) >= 0;
         if (covered) {

@@ -4,13 +4,16 @@ import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.model.AmortizationSchedule;
 import com.afico.domain.model.Loan;
 import com.afico.domain.model.MoratoryTerms;
+import com.afico.domain.model.MoratoryTimeline;
 import com.afico.domain.model.Movement;
 import com.afico.domain.model.Movement.Allocation;
 import com.afico.domain.model.Movement.Concept;
 import com.afico.domain.model.Movement.Kind;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -38,18 +41,43 @@ public class LoanLedger {
     public record Charge(Long paymentId, MoratoryInterest.Accrual accrual, BigDecimal charged) {
     }
 
+    /**
+     * Saldo para liquidar en la fecha indicada un préstamo de cuota fija sobre saldos. Es la misma cuenta al
+     * liquidar y al refinanciar.
+     *
+     * @param principal          capital sin cubrir
+     * @param interestOverdue    interés de cuotas ya vencidas (o que vencen hoy), sin cubrir
+     * @param interestCurrent    interés del periodo en curso, por los días transcurridos, sin cubrir
+     * @param credit             saldo a favor que se descuenta
+     * @param amount             lo que falta por pagar
+     * @param interestNotCharged interés pactado que todavía no se genera y no se cobra
+     */
+    public record Payoff(LocalDate asOf, BigDecimal principal, BigDecimal interestOverdue,
+                         BigDecimal interestCurrent, BigDecimal moratory, BigDecimal credit, BigDecimal amount,
+                         BigDecimal interestNotCharged) {
+
+        public BigDecimal creditUsed() {
+            return principal.add(interestOverdue).add(interestCurrent).add(moratory).subtract(amount);
+        }
+    }
+
     private final Loan loan;
     private final List<Movement> history;
     private final List<Movement> added = new ArrayList<>();
     private final List<Charge> charges = new ArrayList<>();
-    private final MoratoryTerms terms;
+    private final MoratoryTimeline timeline;
     private final UUID actor;
     private final LocalDate today;
+    private boolean payoffVoided;
 
     public LoanLedger(Loan loan, List<Movement> history, MoratoryTerms terms, UUID actor, LocalDate today) {
+        this(loan, history, MoratoryTimeline.of(terms), actor, today);
+    }
+
+    public LoanLedger(Loan loan, List<Movement> history, MoratoryTimeline timeline, UUID actor, LocalDate today) {
         this.loan = loan;
         this.history = new ArrayList<>(history);
-        this.terms = terms;
+        this.timeline = timeline;
         this.actor = actor;
         this.today = today;
     }
@@ -58,8 +86,22 @@ public class LoanLedger {
         return loan;
     }
 
+    /** Las condiciones de mora que rigen hoy. */
     public MoratoryTerms terms() {
-        return terms;
+        return timeline.on(today);
+    }
+
+    public MoratoryTimeline timeline() {
+        return timeline;
+    }
+
+    public UUID actor() {
+        return actor;
+    }
+
+    /** true si una devolución volvió a cobrar el interés que se había dejado de cobrar al liquidar. */
+    public boolean payoffVoided() {
+        return payoffVoided;
     }
 
     public List<Movement> added() {
@@ -82,7 +124,7 @@ public class LoanLedger {
             return ZERO;
         }
         return loan.getSchedule().stream()
-                .map(i -> MoratoryInterest.due(i, history, terms, on))
+                .map(i -> MoratoryInterest.due(i, history, timeline, on))
                 .reduce(ZERO, BigDecimal::add);
     }
 
@@ -122,6 +164,11 @@ public class LoanLedger {
     }
 
     // ==================== Operaciones ====================
+
+    /** Vuelve a evaluar estado y próximo cobro cuando cambian las condiciones de mora. */
+    public void reassess(LocalDate on) {
+        settle(on);
+    }
 
     /** Aplica el saldo a favor a las cuotas que ya vencieron o vencen hoy, con fecha de su vencimiento. */
     public void applyDueAdvance(LocalDate upTo) {
@@ -189,6 +236,173 @@ public class LoanLedger {
         ordered().forEach(i -> fromAdvance(i, Allocation.PREPAYMENT, on));
         loan.credit(counted().subtract(before));
         loan.refreshNextPaymentDate();
+    }
+
+    // ==================== Liquidación ====================
+
+    /** Cuánto se necesita para dejar en cero el préstamo en la fecha dada. */
+    public Payoff payoffQuote(LocalDate on) {
+        requirePayoff();
+        applyDueAdvance(on);
+        BigDecimal principal = ZERO;
+        BigDecimal overdue = ZERO;
+        BigDecimal current = ZERO;
+        BigDecimal notCharged = ZERO;
+        LocalDate periodStart = firstPeriodStart();
+        for (AmortizationSchedule installment : ordered()) {
+            BigDecimal interestCovered = installment.getPaidAmount().min(installment.getInterestAmount());
+            BigDecimal chargeable = chargeableInterest(installment, periodStart, on);
+            principal = principal.add(installment.getPrincipalAmount()
+                    .subtract(installment.getPaidAmount().subtract(interestCovered)).max(ZERO));
+            if (installment.getDueDate().isAfter(on)) {
+                current = current.add(chargeable.subtract(interestCovered));
+            } else {
+                overdue = overdue.add(chargeable.subtract(interestCovered));
+            }
+            notCharged = notCharged.add(installment.getInterestAmount().subtract(chargeable));
+            periodStart = installment.getDueDate();
+        }
+        BigDecimal moratory = moratoryDue(on);
+        BigDecimal credit = loan.getAdvanceAmount();
+        BigDecimal amount = principal.add(overdue).add(current).add(moratory).subtract(credit).max(ZERO);
+        return new Payoff(on, principal, overdue, current, moratory, credit, amount, notCharged);
+    }
+
+    /**
+     * Liquida el préstamo con lo que marca {@link #payoffQuote}: deja de cobrar el interés no generado y cubre todo
+     * lo demás con el saldo a favor y el dinero recibido.
+     *
+     * @param paymentId null si el saldo a favor alcanza y no entra dinero
+     * @param amount    el importe que se confirmó; si ya no es el saldo para liquidar, se rechaza
+     */
+    public Payoff payOff(Long paymentId, BigDecimal amount, LocalDate on) {
+        Payoff quote = payoffQuote(on);
+        if (amount.compareTo(quote.amount()) != 0) {
+            throw new BusinessRuleException("El saldo para liquidar es $" + quote.amount()
+                    + ". Revise el importe y confirme de nuevo.");
+        }
+        BigDecimal before = counted();
+        if (amount.signum() > 0) {
+            add(Kind.RECEIPT, paymentId, null, null, null, null, amount, on);
+            loan.setAdvanceAmount(loan.getAdvanceAmount().add(amount));
+            loan.setLastPaymentDate(on);
+        }
+        settleWithAdvance(before, on);
+        return quote;
+    }
+
+    /**
+     * Cierra el préstamo para pasarlo a uno nuevo por {@link Payoff#amount()}: deja de cobrar el interés no
+     * generado y aplica el saldo a favor.
+     */
+    public Payoff closeForRefinance(LocalDate on) {
+        Payoff quote = payoffQuote(on);
+        settleWithAdvance(counted(), on);
+        return quote;
+    }
+
+    /** Interés cubierto que todavía no se genera (solo pasa al pagar todo por adelantado). */
+    public BigDecimal interestCoveredAhead(LocalDate on) {
+        if (!supportsPayoff()) {
+            return ZERO;
+        }
+        BigDecimal ahead = ZERO;
+        LocalDate periodStart = firstPeriodStart();
+        for (AmortizationSchedule installment : ordered()) {
+            ahead = ahead.add(installment.getPaidAmount().min(installment.getInterestAmount())
+                    .subtract(generatedInterest(installment, periodStart, on)).max(ZERO));
+            periodStart = installment.getDueDate();
+        }
+        return ahead;
+    }
+
+    /** ¿Se puede calcular el saldo para liquidar? Cuota fija sobre saldos, con calendario desglosado. */
+    public boolean supportsPayoff() {
+        return loan.getInterestMethod() == Amortization.Method.AMORTIZED && !loan.getSchedule().isEmpty()
+                && loan.getSchedule().stream().noneMatch(AmortizationSchedule::isBreakdownMissing);
+    }
+
+    private void requirePayoff() {
+        if (loan.getInterestMethod() != Amortization.Method.AMORTIZED) {
+            throw new BusinessRuleException("La liquidación anticipada sin interés futuro solo aplica a préstamos de "
+                    + "cuota fija sobre saldos");
+        }
+        if (!loan.acceptsPayments()) {
+            throw new BusinessRuleException("El préstamo no admite pagos (estado " + loan.getStatus() + ")");
+        }
+        if (!supportsPayoff()) {
+            throw new BusinessRuleException("Sin calendario separado en capital e interés no se puede calcular el "
+                    + "saldo para liquidar: pendiente de revisión");
+        }
+    }
+
+    private LocalDate firstPeriodStart() {
+        LocalDate firstDue = ordered().get(0).getDueDate();
+        LocalDate granted = loan.getGrantedOn();
+        return granted != null ? granted : firstDue.minusDays(365L / Amortization.periodsPerYear(loan.getFrequency()));
+    }
+
+    /** Lo que se cobra de interés de la cuota: el ya generado, y nunca menos de lo que ya se cubrió. */
+    private BigDecimal chargeableInterest(AmortizationSchedule installment, LocalDate periodStart, LocalDate on) {
+        return generatedInterest(installment, periodStart, on).min(installment.getInterestAmount())
+                .max(installment.getPaidAmount().min(installment.getInterestAmount()));
+    }
+
+    /** Interés ya generado de la cuota, por días dentro de su periodo. */
+    private BigDecimal generatedInterest(AmortizationSchedule installment, LocalDate periodStart, LocalDate on) {
+        BigDecimal interest = installment.getScheduledInterest();
+        BigDecimal generated = interest;
+        if (on.isBefore(installment.getDueDate())) {
+            long elapsed = Math.max(0, ChronoUnit.DAYS.between(periodStart, on));
+            long days = Math.max(1, ChronoUnit.DAYS.between(periodStart, installment.getDueDate()));
+            generated = interest.multiply(BigDecimal.valueOf(elapsed))
+                    .divide(BigDecimal.valueOf(days), 2, RoundingMode.HALF_UP).min(interest);
+        }
+        return generated;
+    }
+
+    /**
+     * Deja de cobrar el interés no generado y cubre cuota por cuota (interés, mora y capital) con el saldo a favor.
+     *
+     * @param before lo que contaba como pagado antes de recibir el dinero
+     */
+    private void settleWithAdvance(BigDecimal before, LocalDate on) {
+        LocalDate periodStart = firstPeriodStart();
+        for (AmortizationSchedule installment : ordered()) {
+            BigDecimal notCharged = installment.getInterestAmount()
+                    .subtract(chargeableInterest(installment, periodStart, on));
+            if (notCharged.signum() > 0) {
+                installment.setInterestNotCharged(installment.getInterestNotCharged().add(notCharged));
+                InstallmentAllocator.refresh(installment, on);
+                loan.forgoInterest(notCharged);
+            }
+            periodStart = installment.getDueDate();
+        }
+        for (AmortizationSchedule installment : ordered()) {
+            Allocation allocation = installment.getDueDate().isAfter(on) ? Allocation.PREPAYMENT : Allocation.DUE;
+            BigDecimal interest = installment.getInterestAmount().subtract(installment.getPaidAmount()).max(ZERO);
+            fromAdvance(installment, interest, allocation, on);
+            moratoryFromAdvance(installment, on);
+            fromAdvance(installment, allocation, on);
+        }
+        loan.credit(counted().subtract(before));
+        settle(on);
+    }
+
+    /**
+     * Devolver dinero deshace la liquidación solo en las cuotas que quedaron sin nada cubierto: ahí vuelve a regir
+     * el interés pactado, que se cobra conforme se genere. En una cuota con algo cubierto no se restituye, para que
+     * ningún peso ya recibido pase a ser interés que no se ha generado.
+     */
+    private void restoreInterest(LocalDate on) {
+        for (AmortizationSchedule installment : ordered()) {
+            BigDecimal notCharged = installment.getInterestNotCharged();
+            if (notCharged.signum() > 0 && installment.getPaidAmount().signum() == 0) {
+                installment.setInterestNotCharged(ZERO);
+                InstallmentAllocator.refresh(installment, on);
+                loan.forgoInterest(notCharged.negate());
+            }
+        }
     }
 
     /** Recibe el dinero de un pago y lo reparte. */
@@ -276,6 +490,10 @@ public class LoanLedger {
             if (unsplit.signum() > 0) {
                 add(Kind.REVERSAL, paymentId, adjustmentId, Concept.BALANCE, null, null, unsplit.negate(), on);
             }
+            if (loan.getInterestNotCharged().signum() > 0) {
+                restoreInterest(on); // ya sin el dinero devuelto
+                payoffVoided = true;
+            }
         }
         add(Kind.REFUND, paymentId, adjustmentId, null, null, null, amount.negate(), on);
         loan.credit(counted().subtract(before).subtract(unsplit));
@@ -297,7 +515,7 @@ public class LoanLedger {
         }
         BigDecimal remaining = amount;
         for (AmortizationSchedule installment : ordered()) {
-            BigDecimal part = remaining.min(MoratoryInterest.due(installment, history, terms, on));
+            BigDecimal part = remaining.min(MoratoryInterest.due(installment, history, timeline, on));
             if (part.signum() > 0) {
                 add(Kind.WAIVER, null, adjustmentId, Concept.MORATORY, null, installment.getInstallmentNumber(),
                         part, on);
@@ -374,7 +592,7 @@ public class LoanLedger {
         if (available.signum() <= 0) {
             return ZERO;
         }
-        MoratoryInterest.Accrual accrual = MoratoryInterest.accrued(installment, history, terms, on);
+        MoratoryInterest.Accrual accrual = MoratoryInterest.accrued(installment, history, timeline, on);
         BigDecimal due = accrual.total()
                 .subtract(MoratoryInterest.paid(installment.getInstallmentNumber(), history)).max(ZERO);
         BigDecimal amount = available.min(due);
@@ -386,9 +604,14 @@ public class LoanLedger {
         return amount;
     }
 
-    /** Aplica saldo a favor, tomando primero el dinero más antiguo. */
     private void fromAdvance(AmortizationSchedule installment, Allocation allocation, LocalDate on) {
-        BigDecimal amount = loan.getAdvanceAmount().min(pending(installment));
+        fromAdvance(installment, pending(installment), allocation, on);
+    }
+
+    /** Aplica saldo a favor, tomando primero el dinero más antiguo. */
+    private void fromAdvance(AmortizationSchedule installment, BigDecimal upTo, Allocation allocation,
+                             LocalDate on) {
+        BigDecimal amount = loan.getAdvanceAmount().min(upTo);
         if (amount.signum() <= 0) {
             return;
         }
@@ -402,6 +625,28 @@ public class LoanLedger {
             }
         }
         toInstallment(installment, null, amount, allocation, on);
+    }
+
+    private void moratoryFromAdvance(AmortizationSchedule installment, LocalDate on) {
+        MoratoryInterest.Accrual accrual = MoratoryInterest.accrued(installment, history, timeline, on);
+        BigDecimal amount = loan.getAdvanceAmount().min(accrual.total()
+                .subtract(MoratoryInterest.paid(installment.getInstallmentNumber(), history)).max(ZERO));
+        if (amount.signum() <= 0) {
+            return;
+        }
+        loan.setAdvanceAmount(loan.getAdvanceAmount().subtract(amount));
+        int number = installment.getInstallmentNumber();
+        for (var entry : unusedByPayment().entrySet()) {
+            BigDecimal part = amount.min(entry.getValue());
+            if (part.signum() > 0) {
+                add(Kind.APPLICATION, entry.getKey(), null, Concept.MORATORY, Allocation.DUE, number, part, on);
+                charges.add(new Charge(entry.getKey(), accrual, part));
+                amount = amount.subtract(part);
+            }
+        }
+        if (amount.signum() > 0) {
+            add(Kind.APPLICATION, null, null, Concept.MORATORY, Allocation.DUE, number, amount, on);
+        }
     }
 
     /** Deshace lo que aplicó un pago, en orden inverso al de aplicación: capital, mora e interés. */
@@ -537,7 +782,7 @@ public class LoanLedger {
             return;
         }
         loan.setNextPaymentDate(ordered().stream()
-                .filter(i -> pending(i).signum() > 0 || MoratoryInterest.due(i, history, terms, on).signum() > 0)
+                .filter(i -> pending(i).signum() > 0 || MoratoryInterest.due(i, history, timeline, on).signum() > 0)
                 .map(AmortizationSchedule::getDueDate)
                 .findFirst().orElse(null));
     }

@@ -8,5 +8,5 @@ import com.afico.domain.model.Loan;
  */
 public interface RefinanceLoanUseCase {
 
-    Loan refinanceLoan(Long previousLoanId);
+    Loan refinanceLoan(Long previousLoanId, java.util.UUID actor);
 }
