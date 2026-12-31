@@ -19,14 +19,17 @@ public record PaymentView(
         Boolean gpsValidated,
         Boolean qrValidated,
         BigDecimal distanceMeters,
-        String status) {
+        String status,
+        /** Lo devuelto de este pago; si es total, igual al monto. */
+        BigDecimal refundedAmount) {
 
-    public static PaymentView of(Payment payment) {
+    public static PaymentView of(Payment payment, BigDecimal refunded) {
         return new PaymentView(payment.getId(), payment.getPaymentCode(), payment.getAmount(),
                 payment.getAppliedAmount(), payment.getPaymentMethod(), payment.getPaymentDate(),
                 payment.getClient().getFullName(), String.valueOf(payment.getLoan().getId()),
                 payment.getLoan().getLoanCode(),
                 payment.getCollector() == null ? null : payment.getCollector().getFullName(),
-                payment.getGpsValidated(), payment.getQrValidated(), payment.getDistanceMeters(), payment.getStatus());
+                payment.getGpsValidated(), payment.getQrValidated(), payment.getDistanceMeters(), payment.getStatus(),
+                "REFUNDED".equals(payment.getStatus()) ? payment.getAmount() : refunded);
     }
 }

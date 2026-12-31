@@ -31,6 +31,8 @@ function Lines({ rows }: { rows: [label: string, value: string, strong?: boolean
 
 export function SummarySection({ loan, statement: s }: { loan: Loan; statement: Statement }) {
   const collecting = ["ACTIVE", "OVERDUE", "DEFAULTED"].includes(loan.status);
+  // Lo que faltaba ya es capital del préstamo nuevo: mostrarlo aquí contaría la deuda dos veces
+  const rolledOver = loan.status === "ROLLED_OVER";
   const adds = Math.abs(s.totalPayable - s.paid - s.balance) < 0.005;
   return (
     <div className="space-y-4">
@@ -43,8 +45,8 @@ export function SummarySection({ loan, statement: s }: { loan: Loan; statement: 
         />
         <Stat
           label="Falta por pagar"
-          value={money(s.totalDue)}
-          detail={`${adds ? `${money(s.totalPayable)} − ${money(s.paid)} pagado` : "Saldo registrado"}${s.moratoryDue > 0 ? ` + ${money(s.moratoryDue)} de mora` : ""}`}
+          value={money(rolledOver ? 0 : s.totalDue)}
+          detail={rolledOver ? "Trasladado al préstamo nuevo" : `${adds ? `${money(s.totalPayable)} − ${money(s.paid)} pagado` : "Saldo registrado"}${s.moratoryDue > 0 ? ` + ${money(s.moratoryDue)} de mora` : ""}`}
         />
         <Stat
           label={collecting && s.daysOverdue > 0 ? "Sin pagar desde" : "Próximo pago"}

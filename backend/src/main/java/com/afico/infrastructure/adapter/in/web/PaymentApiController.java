@@ -39,6 +39,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 /** Cobros en campo y consulta de pagos. Las reglas del cobro viven en {@link ProcessPaymentUseCase}. */
@@ -80,6 +82,8 @@ public class PaymentApiController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "200") int limit) {
+        requireSensibleYear(from);
+        requireSensibleYear(to);
         LocalDate end = to != null ? to : calendar.today();
         LocalDateTime start = (from != null ? from : end.minusDays(DEFAULT_RANGE_DAYS)).atStartOfDay();
         LocalDateTime until = end.plusDays(1).atStartOfDay();
@@ -88,6 +92,12 @@ public class PaymentApiController {
                 ? payments.searchByDateRange(start, until, page)
                 : payments.searchByDateRangeAndStatus(start, until, status.toUpperCase(), page);
         return views(found);
+    }
+
+    private static void requireSensibleYear(LocalDate date) {
+        if (date != null && (date.getYear() < 1900 || date.getYear() > 9999)) {
+            throw new IllegalArgumentException("Fecha fuera de rango");
+        }
     }
 
     @GetMapping("/today")
@@ -115,8 +125,12 @@ public class PaymentApiController {
         return views(payments.findByClientIdOrderByPaymentDateDesc(portal.clientFor(token).getId()));
     }
 
-    private static List<PaymentView> views(List<Payment> found) {
-        return found.stream().map(PaymentView::of).toList();
+    private List<PaymentView> views(List<Payment> found) {
+        Map<Long, BigDecimal> refunded = found.isEmpty() ? Map.of()
+                : payments.refunds(found.stream().map(Payment::getId).toList()).stream()
+                        .collect(Collectors.toMap(PaymentRepository.Refunded::getPaymentId,
+                                PaymentRepository.Refunded::getTotal));
+        return found.stream().map(p -> PaymentView.of(p, refunded.getOrDefault(p.getId(), BigDecimal.ZERO))).toList();
     }
 
     /** La posición del cliente no se recibe: se toma de la base para que el cobrador no pueda alterarla. */

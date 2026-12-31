@@ -38,7 +38,7 @@ public class PasswordRecoveryService {
         }
         long start = System.nanoTime();
         try {
-            users.findByEmail(address.trim()).filter(this::canRecover).ifPresent(links::sendPasswordReset);
+            users.findByLogin(address.trim()).filter(this::canRecover).ifPresent(links::sendPasswordReset);
         } catch (RuntimeException e) {
             log.error("No se pudo procesar la recuperación de contraseña: {}", e.getMessage());
         }

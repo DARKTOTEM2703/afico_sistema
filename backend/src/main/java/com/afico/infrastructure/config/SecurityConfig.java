@@ -58,7 +58,10 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             // 401 = token ausente o vencido (el cliente renueva la sesión); 403 = autenticado pero sin permiso
-            .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .exceptionHandling(errors -> errors
+                .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED))
+                // Sin esto el 403 se reenvía a /error, que exige sesión, y sale como 401
+                .accessDeniedHandler((request, response, denied) -> response.setStatus(HttpStatus.FORBIDDEN.value())))
             .authorizeHttpRequests(authz -> authz
                 // Public access to Swagger/OpenAPI documentation
                 .requestMatchers(

@@ -72,6 +72,8 @@ function CollectForm({ loan }: { loan: Loan }) {
   const [scanning, setScanning] = useState(false);
 
   const register = useMutation({
+    // Sin señal también debe ejecutarse: aquí se guarda el intento en el teléfono antes de enviarlo
+    networkMode: "always",
     mutationFn: async (payment: NewPayment) => {
       paymentAttempt.save(payment);
       try {
@@ -95,7 +97,7 @@ function CollectForm({ loan }: { loan: Loan }) {
 
   // El desglose se muestra antes de confirmar; nada se guarda hasta "Confirmar pago"
   const [confirming, setConfirming] = useState<NewPayment | null>(null);
-  const preview = useMutation({ mutationFn: (value: number) => financeService.preview(loan.id, value) });
+  const preview = useMutation({ networkMode: "always", mutationFn: (value: number) => financeService.preview(loan.id, value) });
   const [locating, setLocating] = useState(false);
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

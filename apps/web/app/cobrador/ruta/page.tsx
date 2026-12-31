@@ -8,6 +8,7 @@ import { DelinquencyBadge, QueryState } from "@/components/kit/feedback";
 import { Card, PageHeader, Stat } from "@/components/kit/layout";
 import { money } from "@/lib/format";
 import { useAuth } from "@/lib/hooks/useAuth";
+import { netAmount } from "@/lib/payment-labels";
 import { loanService } from "@/lib/services/loan.service";
 import { paymentService } from "@/lib/services/payment.service";
 import { mapsUrl, planRoute, type PlannedStop } from "@/lib/services/route.service";
@@ -73,8 +74,8 @@ export default function CobradorRutaPage() {
               <Stat label="Visitas" value={stops.length} detail={`${late} con atraso`} />
               <Stat
                 label="Cobraste hoy"
-                value={collected.data ? money(collected.data.reduce((sum, p) => sum + p.amount, 0)) : "—"}
-                detail={collected.isError ? "No se pudo consultar" : `${collected.data?.length ?? 0} pagos`}
+                value={collected.data ? money(collected.data.reduce((sum, p) => sum + netAmount(p), 0)) : "—"}
+                detail={collected.isError ? "No se pudo consultar" : `${collected.data?.filter((p) => p.status === "COMPLETED").length ?? 0} pagos`}
               />
               <Stat label="Efectivo por entregar" value={cash === undefined ? "—" : money(cash)} detail="Cobros de hoy en efectivo" />
             </div>

@@ -82,17 +82,17 @@ public class SimulationController {
 
     public record ScenarioRequest(@NotBlank @Size(max = 60) String name,
                                   @NotNull @DecimalMin("0.00") @DecimalMax("100.00") BigDecimal uncollectedPercent,
-                                  @NotNull @DecimalMin("0.00") BigDecimal operatingCost,
+                                  @NotNull @DecimalMin("0.00") @DecimalMax("10000000.00") BigDecimal operatingCost,
                                   @Min(0) @Max(365) int delayDays) {
     }
 
-    public record MoratoryRequest(BigDecimal rate, MoratoryTerms.RatePeriod ratePeriod, Integer dayBasis,
+    public record MoratoryRequest(@DecimalMin("0") @DecimalMax("999.999999") BigDecimal rate, MoratoryTerms.RatePeriod ratePeriod, Integer dayBasis,
                                   MoratoryTerms.Rounding rounding) {
     }
 
     public record SimulationRequest(@NotEmpty @Size(max = 4) List<@Valid OfferRequest> offers,
                                     @NotEmpty @Size(max = 4) List<@Valid ScenarioRequest> scenarios,
-                                    MoratoryRequest moratory, Long clientId) {
+                                    @Valid MoratoryRequest moratory, Long clientId) {
     }
 
     private final SimulationDashboardService dashboard;

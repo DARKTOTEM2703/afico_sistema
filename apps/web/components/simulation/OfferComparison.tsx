@@ -9,7 +9,7 @@ import { ROUNDING } from "@/components/loans/PaymentBreakdown";
 import { METHOD_OPTIONS } from "@/components/loans/LoanDialog";
 import { FREQUENCY_LABELS, day, money } from "@/lib/format";
 import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
-import { text } from "@/lib/forms";
+import { fieldErrors, text } from "@/lib/forms";
 import { clientService } from "@/lib/services/client.service";
 import { simulationService } from "@/lib/services/simulation.service";
 import type { Frequency, InterestMethod, Rounding, SimulationInput } from "@/lib/types/api.types";
@@ -65,6 +65,8 @@ export function OfferComparison() {
     compare.mutate(read(new FormData(event.currentTarget), today));
   };
   const result = compare.data;
+  // El servidor nombra "offers[0].principal", "scenarios[2].operatingCost" o "moratory.rate"
+  const errors = fieldErrors(compare.error);
 
   return (
     <Card className="space-y-4 p-5">
@@ -78,31 +80,31 @@ export function OfferComparison() {
           </SelectField>
           <TextField id="startDate" label="Fecha del primer pago" hint="Vacío: un periodo después (sobre saldos) u hoy (cargo fijo)." type="date" min={today} />
         </div>
-        {OFFERS.slice(0, second ? 2 : 1).map((o) => (
+        {OFFERS.slice(0, second ? 2 : 1).map((o, index) => (
           <fieldset key={o} className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 text-sm font-semibold">Oferta {o}</legend>
             <SelectField id={`method${o}`} label={`Cálculo ${o}`} required className="sm:col-span-2" value={methods[o]} onChange={(e) => setMethods((m) => ({ ...m, [o]: e.target.value as InterestMethod }))}>
               {Object.entries(METHOD_OPTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </SelectField>
-            <TextField id={`principal${o}`} label={`Capital ${o}`} type="number" required min={1} step="0.01" />
-            <TextField id={`rate${o}`} label={methods[o] === "AMORTIZED" ? `Tasa anual % ${o}` : `Interés % ${o}`} type="number" required min={0} max={100} step="0.01" />
-            <TextField id={`length${o}`} label={methods[o] === "AMORTIZED" ? `Plazo en meses ${o}` : `Cuotas ${o}`} type="number" required min={1} max={methods[o] === "AMORTIZED" ? 360 : 365} step={1} />
+            <TextField id={`principal${o}`} label={`Capital ${o}`} type="number" required min={1} max={10000000} step="0.01" error={errors[`offers[${index}].principal`]} />
+            <TextField id={`rate${o}`} label={methods[o] === "AMORTIZED" ? `Tasa anual % ${o}` : `Interés % ${o}`} type="number" required min={0} max={100} step="0.01" error={errors[`offers[${index}].interestRate`]} />
+            <TextField id={`length${o}`} label={methods[o] === "AMORTIZED" ? `Plazo en meses ${o}` : `Cuotas ${o}`} type="number" required min={1} max={methods[o] === "AMORTIZED" ? 360 : 365} step={1} error={errors[`offers[${index}].termMonths`] ?? errors[`offers[${index}].installments`]} />
             <SelectField id={`frequency${o}`} label={`Frecuencia ${o}`} required>
               {Object.entries(FREQUENCY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </SelectField>
           </fieldset>
         ))}
         <Button variant="outline" onClick={() => setSecond(!second)}>{second ? "Quitar oferta B" : "Comparar con otra oferta"}</Button>
-        {SCENARIOS.map((name) => (
+        {SCENARIOS.map((name, index) => (
           <fieldset key={name} className="grid gap-3 sm:grid-cols-3">
             <legend className="mb-2 text-sm font-semibold">Escenario {name.toLowerCase()}</legend>
-            <TextField id={`uncollected${name}`} label="% que no se cobra" type="number" required min={0} max={100} step="0.01" />
-            <TextField id={`cost${name}`} label="Costo de operarlo" type="number" required min={0} step="0.01" />
-            <TextField id={`delay${name}`} label="Días de atraso por cuota" type="number" required min={0} max={365} step={1} />
+            <TextField id={`uncollected${name}`} label="% que no se cobra" type="number" required min={0} max={100} step="0.01" error={errors[`scenarios[${index}].uncollectedPercent`]} />
+            <TextField id={`cost${name}`} label="Costo de operarlo" type="number" required min={0} max={10000000} step="0.01" error={errors[`scenarios[${index}].operatingCost`]} />
+            <TextField id={`delay${name}`} label="Días de atraso por cuota" type="number" required min={0} max={365} step={1} error={errors[`scenarios[${index}].delayDays`]} />
           </fieldset>
         ))}
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField id="moratoryRate" label="Tasa moratoria anual %" hint="Vacío: no se estima ingreso por mora." type="number" min={0} step="any" />
+          <TextField id="moratoryRate" label="Tasa moratoria anual %" hint="Vacío: no se estima ingreso por mora." type="number" min={0} max={999.999999} step="any" error={errors["moratory.rate"]} />
           <SelectField id="dayBasis" label="Base de días">
             <option value="">Elegir</option>
             <option value="360">360</option>

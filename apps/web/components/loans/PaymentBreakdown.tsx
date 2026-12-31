@@ -32,7 +32,8 @@ export function PaymentBreakdown({ breakdown: b, withTotals = true }: { breakdow
         {optional.filter(([, value]) => value !== 0).map(([label, value]) => <Row key={label} label={label} value={value} />)}
         {withTotals && <Row label={MONEY_LABELS.pending} value={b.balance} />}
       </dl>
-      {covered && <p>Cuotas cubiertas: {covered}</p>}
+      {b.refunded > 0 && b.refunded >= b.received ? <p>Pago devuelto: no cubre ninguna cuota.</p>
+        : covered && <p>Cuotas cubiertas: {covered}</p>}
       {b.pendingInstallments.length > 0 && <p className="text-muted-foreground">Cuotas pendientes: {b.pendingInstallments.length}</p>}
       {b.toCredit > 0 && (
         <p className="text-xs text-muted-foreground">

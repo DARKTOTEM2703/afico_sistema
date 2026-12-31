@@ -13,6 +13,9 @@ import java.time.LocalDate;
 public record LoanConditions(BigDecimal principal, BigDecimal interestRate, String frequency,
                              Amortization.Method method, int installments, Integer termMonths) {
 
+    /** Tope holgado contra fechas mal capturadas; no es una política de plazos de gracia. */
+    private static final int MAX_YEARS_TO_FIRST_PAYMENT = 10;
+
     /**
      * @param method null usa cuota fija sobre saldos (tasa anual)
      * @param installments null si se captura el plazo en meses
@@ -32,7 +35,21 @@ public record LoanConditions(BigDecimal principal, BigDecimal interestRate, Stri
             throw new BusinessRuleException("El plazo da " + count + " cuotas; el máximo es "
                     + Amortization.MAX_INSTALLMENTS + ". Reduzca el plazo o cambie la frecuencia.");
         }
+        requireAmortizing(chosen, principal, interestRate, frequency, count);
         return new LoanConditions(principal, interestRate, frequency, chosen, count, termMonths);
+    }
+
+    /**
+     * En cuota fija sobre saldos cada cuota debe abonar a capital; si no, todo se cobra de golpe al final.
+     * Solo se revisa al cotizar u otorgar: los préstamos que ya existen se siguen calculando igual.
+     */
+    private static void requireAmortizing(Amortization.Method method, BigDecimal principal, BigDecimal rate,
+                                          String frequency, int count) {
+        if (method == Amortization.Method.AMORTIZED && count > 1
+                && Amortization.schedule(method, principal, rate, frequency, count).get(0).principal().signum() == 0) {
+            throw new BusinessRuleException("Con ese capital, tasa y plazo las cuotas no abonan a capital. "
+                    + "Reduzca el plazo.");
+        }
     }
 
     /**
@@ -45,6 +62,10 @@ public record LoanConditions(BigDecimal principal, BigDecimal interestRate, Stri
         boolean amortized = method == Amortization.Method.AMORTIZED;
         if (requested == null) {
             return amortized ? Amortization.periodAfter(today, frequency) : today;
+        }
+        if (requested.isAfter(today.plusYears(MAX_YEARS_TO_FIRST_PAYMENT))) {
+            throw new BusinessRuleException("La fecha del primer pago no puede pasar de "
+                    + MAX_YEARS_TO_FIRST_PAYMENT + " años");
         }
         if (amortized && !requested.isAfter(today)) {
             throw new BusinessRuleException("En cuota fija sobre saldos la fecha del primer pago debe ser posterior al "

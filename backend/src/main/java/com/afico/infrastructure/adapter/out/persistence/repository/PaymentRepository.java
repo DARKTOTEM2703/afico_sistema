@@ -43,18 +43,30 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByCollectorBetween(@Param("collectorId") UUID collectorId,
                                          @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-    @Query("SELECT COUNT(p) AS count, COALESCE(SUM(p.amount), 0) AS total FROM Payment p " +
-           "WHERE p.status = 'COMPLETED' AND p.paymentDate >= :from AND p.paymentDate < :to")
+    // Cobrado = lo recibido menos lo ya devuelto de ese mismo pago (un reembolso total deja el pago en REFUNDED)
+    @Query(value = "SELECT COUNT(*) AS count, COALESCE(SUM(p.amount - COALESCE((SELECT -SUM(m.amount) FROM loan_movements m " +
+           "WHERE m.payment_id = p.id AND m.kind = 'REFUND'), 0)), 0) AS total FROM payments p " +
+           "WHERE p.status = 'COMPLETED' AND p.payment_date >= :from AND p.payment_date < :to", nativeQuery = true)
     CollectionTotals collectedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-    @Query("SELECT CAST(p.paymentDate AS LocalDate) AS day, SUM(p.amount) AS total FROM Payment p " +
-           "WHERE p.status = 'COMPLETED' AND p.paymentDate >= :from AND p.paymentDate < :to " +
-           "GROUP BY CAST(p.paymentDate AS LocalDate) ORDER BY CAST(p.paymentDate AS LocalDate)")
+    @Query(value = "SELECT CAST(p.payment_date AS date) AS day, SUM(p.amount - COALESCE((SELECT -SUM(m.amount) FROM loan_movements m " +
+           "WHERE m.payment_id = p.id AND m.kind = 'REFUND'), 0)) AS total FROM payments p " +
+           "WHERE p.status = 'COMPLETED' AND p.payment_date >= :from AND p.payment_date < :to " +
+           "GROUP BY CAST(p.payment_date AS date) ORDER BY 1", nativeQuery = true)
     List<DailyCollection> dailyCollection(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     @Query("SELECT p.loan.id AS loanId, MAX(p.paymentDate) AS paidAt FROM Payment p " +
            "WHERE p.status = 'COMPLETED' AND p.loan.id IN :loanIds GROUP BY p.loan.id")
     List<LastPayment> lastPayments(@Param("loanIds") Collection<Long> loanIds);
+
+    @Query(value = "SELECT payment_id AS paymentId, -SUM(amount) AS total FROM loan_movements " +
+           "WHERE kind = 'REFUND' AND payment_id IN (:ids) GROUP BY payment_id", nativeQuery = true)
+    List<Refunded> refunds(@Param("ids") Collection<Long> ids);
+
+    interface Refunded {
+        Long getPaymentId();
+        BigDecimal getTotal();
+    }
 
     /** Siguiente número de la secuencia usada para generar el código legible. */
     @Query(value = "select nextval('payment_code_seq')", nativeQuery = true)
