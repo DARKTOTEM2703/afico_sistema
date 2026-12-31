@@ -39,6 +39,7 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
     private final SaveAmortizationSchedulePort saveAmortizationSchedulePort;
     private final LoanService loanService;
     private final BusinessCalendar calendar;
+    private final com.afico.application.dto.FirstPaymentLimit firstPaymentLimit;
 
     @Override
     public Loan createLoan(Long clientId, LoanConditions conditions, LocalDate startDate, java.util.UUID collectorId) {
@@ -55,7 +56,8 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
 
         // Step 2: Map DTO to Entity
         Loan loan = new Loan(clientId, conditions.principal(), conditions.interestRate(), conditions.frequency(),
-                conditions.installments(), conditions.firstPayment(startDate, calendar.today()), conditions.method());
+                conditions.installments(), conditions.firstPayment(startDate, calendar.today(), firstPaymentLimit.days()),
+                conditions.method());
         loan.setTermMonths(conditions.termMonths());
         loan.setGrantedOn(calendar.today());
         loan.setStatus("ACTIVE");

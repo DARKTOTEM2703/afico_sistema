@@ -1,6 +1,6 @@
 import { netAmount, paymentNote } from "@/lib/payment-labels";
 import { describe, expect, it } from "vitest";
-import { day, defaultFirstPayment, isoDay, money, parseDay } from "@/lib/format";
+import { day, defaultFirstPayment, isoDay, latestFirstPayment, money, parseDay } from "@/lib/format";
 import { destinationAfterLogin, homeFor, rolesFor } from "@/lib/roles";
 import { mapsUrl, planRoute } from "@/lib/services/route.service";
 import type { RouteStop } from "@/lib/types/api.types";
@@ -86,5 +86,13 @@ describe("pagos devueltos", () => {
     expect(paymentNote({ ...paid, refundedAmount: 400 })).toBe("Devuelto $400.00");
     expect(netAmount({ ...paid, status: "REFUNDED", refundedAmount: 1000 })).toBe(0);
     expect(paymentNote({ ...paid, status: "REFUNDED" })).toBe("Reembolsado");
+  });
+});
+
+describe("límite del primer pago", () => {
+  it("cuenta los días desde la fecha de negocio y sin el dato del servidor no acota", () => {
+    expect(latestFirstPayment("2026-12-30", 90)).toBe("2027-03-30");
+    expect(latestFirstPayment("2028-01-01", 90)).toBe("2028-03-31");
+    expect(latestFirstPayment("2026-12-30", undefined)).toBeUndefined();
   });
 });

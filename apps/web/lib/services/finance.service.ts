@@ -2,6 +2,7 @@ import type {
   Adjustment,
   AdjustmentEffect,
   AdjustmentInput,
+  CashSource,
   Breakdown,
   LoanFinance,
   MoratoryTermsInput,
@@ -23,7 +24,8 @@ export const financeService = {
   adjustments: (loanId: string) => apiService.get<Adjustment[]>(`/loans/${loanId}/adjustments`),
   effect: (loanId: string, input: AdjustmentInput) => apiService.post<AdjustmentEffect>(`/loans/${loanId}/adjustments/preview`, input),
   request: (loanId: string, input: AdjustmentInput) => apiService.post<Adjustment>(`/loans/${loanId}/adjustments`, input),
-  authorize: (loanId: string, id: number) => apiService.post<Adjustment>(`/loans/${loanId}/adjustments/${id}/authorize`, {}),
+  authorize: (loanId: string, id: number, cashDeliveredBy?: CashSource) =>
+    apiService.post<Adjustment>(`/loans/${loanId}/adjustments/${id}/authorize`, { cashDeliveredBy }),
   reject: (loanId: string, id: number) => apiService.post<Adjustment>(`/loans/${loanId}/adjustments/${id}/reject`, {}),
   execute: (loanId: string, id: number, reference: string) =>
     apiService.post<Adjustment>(`/loans/${loanId}/adjustments/${id}/execute`, { reference }),

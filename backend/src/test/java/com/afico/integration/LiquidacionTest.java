@@ -198,7 +198,7 @@ class LiquidacionTest extends IntegrationTest {
                     .status()).as(step).isEqualTo(422);
             assertThat(call(HttpMethod.POST, url(loan, "/refinance"), admin.token(), null).status()).as(step)
                     .isEqualTo(422);
-            call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/authorize"), admin.token(), null);
+            call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/authorize"), admin.token(), Map.of("cashDeliveredBy", "OFFICE"));
         }
 
         assertThat(call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/execute"), operator.token(),
@@ -333,7 +333,7 @@ class LiquidacionTest extends IntegrationTest {
         Map<String, Object> request = Map.of("type", "PAYMENT_REFUND", "paymentId", payment, "amount",
                 new BigDecimal(amount), "reason", "Registrado por error");
         long id = call(HttpMethod.POST, url(loan, "/adjustments"), operator.token(), request).body().path("id").asLong();
-        call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/authorize"), admin.token(), null);
+        call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/authorize"), admin.token(), Map.of("cashDeliveredBy", "OFFICE"));
         assertThat(call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/execute"), operator.token(),
                 Map.of("reference", "comprobante")).status()).isEqualTo(200);
     }

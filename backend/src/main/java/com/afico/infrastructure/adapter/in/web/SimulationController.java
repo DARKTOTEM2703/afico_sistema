@@ -54,7 +54,7 @@ public class SimulationController {
     private static final String MANAGERS = "hasAnyRole('ADMIN', 'GERENTE')";
 
     public record Mode(String mode, boolean realOperationsEnabled, List<String> locks, LocalDate realDate,
-                       LocalDate businessDate) {
+                       LocalDate businessDate, int maxDaysToFirstPayment) {
     }
 
     public record DateRequest(@NotNull LocalDate date) {
@@ -100,6 +100,7 @@ public class SimulationController {
     private final JdbcTemplate jdbc;
     private final CurrentUser currentUser;
     private final SimulationDateService clockService;
+    private final com.afico.application.dto.FirstPaymentLimit firstPaymentLimit;
 
     /** Solo lectura: no existe ninguna operación para cambiar el modo. */
     @GetMapping("/mode")
@@ -108,7 +109,8 @@ public class SimulationController {
         return new Mode(FinancialMode.CURRENT, false, List.of(
                 "La pasarela solo acepta credenciales de prueba (TEST-)",
                 "La base rechaza cualquier registro que no sea simulado",
-                "No existe ajuste, ruta ni rol que habilite dinero real"), date.realDate(), date.businessDate());
+                "No existe ajuste, ruta ni rol que habilite dinero real"), date.realDate(), date.businessDate(),
+                firstPaymentLimit.days());
     }
 
     @GetMapping("/date")
@@ -191,6 +193,7 @@ public class SimulationController {
         LoanConditions conditions = LoanConditions.of(o.principal(), o.interestRate(), o.frequency(),
                 o.interestMethod(), o.installments(), o.termMonths());
         return new SimulationService.Offer(conditions,
-                conditions.firstPayment(o.startDate(), clockService.state().businessDate()));
+                conditions.firstPayment(o.startDate(), clockService.state().businessDate(),
+                        firstPaymentLimit.days()));
     }
 }

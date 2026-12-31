@@ -152,3 +152,51 @@ test("sin señal el cobro queda guardado en el teléfono aunque se cierre la app
   await again.getByRole("button", { name: "Reintentar" }).click();
   await expect(again.getByRole("heading", { name: "Pago registrado" })).toBeVisible();
 });
+
+test("al autorizar una devolución se indica quién entrega el dinero y baja el efectivo por entregar del cobrador", async ({ browser, page }) => {
+  const options = { baseURL: test.info().project.use.baseURL, locale: "es-MX", timezoneId: "America/Merida" };
+  const office = await browser.newContext(options);
+  const desk = await office.newPage();
+  await loginAs(desk, "operador");
+  const person = await createClient(desk);
+  const loanId = await createLoan(desk, person.name, "Cobrador Norte Demo");
+
+  await loginAs(page, "cobrador1");
+  await page.goto(`/cobrador/cobrar/${loanId}`);
+  await page.getByRole("button", { name: "Registrar $300.00" }).click();
+  await page.getByRole("button", { name: "Confirmar pago" }).click();
+  await expect(page.getByRole("heading", { name: "Pago registrado" })).toBeVisible();
+  const cash = async () => {
+    await page.goto("/cobrador/ruta");
+    const value = page.getByText("Efectivo por entregar").locator("..").getByText(/^\$/);
+    await expect(value).toBeVisible();
+    return Number((await value.innerText()).replace(/[^0-9.]/g, ""));
+  };
+  const before = await cash();
+
+  await desk.goto(`/admin/prestamos/${loanId}`);
+  await desk.getByRole("button", { name: "Detalle" }).click();
+  await desk.getByRole("button", { name: "Solicitar reembolso" }).click();
+  const dialog = desk.getByRole("dialog");
+  await dialog.getByLabel("Importe").fill("100");
+  await dialog.getByLabel("Motivo").fill("Cobro de más");
+  await dialog.getByRole("button", { name: "Ver qué cambia" }).click();
+  await dialog.getByRole("button", { name: "Enviar a autorización" }).click();
+  await expect(dialog).toBeHidden();
+
+  const approval = await browser.newContext(options);
+  const boss = await approval.newPage();
+  await loginAs(boss, "gerente");
+  await boss.goto(`/admin/prestamos/${loanId}`);
+  await boss.getByRole("button", { name: "Autorizar", exact: true }).click(); // sin elegir no se envía
+  const source = boss.getByLabel("¿Quién entrega el dinero?");
+  await expect(source).toBeVisible();
+  await source.selectOption({ label: "El cobrador" });
+  await boss.getByRole("button", { name: "Autorizar", exact: true }).click();
+  await boss.getByLabel("Comprobante de la devolución ya hecha").fill("Recibo de prueba");
+  await boss.getByRole("button", { name: "Registrar devolución" }).click();
+  await expect(boss.getByText("entrega el dinero: El cobrador", { exact: false })).toBeVisible();
+
+  expect(await cash()).toBe(before - 100);
+  await Promise.all([office.close(), approval.close()]);
+});
