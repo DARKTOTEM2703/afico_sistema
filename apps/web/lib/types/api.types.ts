@@ -353,6 +353,8 @@ export interface Breakdown {
   totalDue: number;
   moratoryCalculations: MoratoryCalculation[];
   notes: string[];
+  /** Solo en la revisión de un cobro que pagaría interés que todavía no se genera. */
+  ahead?: { interest: number; payoffAmount: number; payoffSavings: number } | null;
 }
 
 export interface MoratoryCalculation {

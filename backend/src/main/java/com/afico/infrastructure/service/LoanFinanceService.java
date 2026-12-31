@@ -85,7 +85,23 @@ public class LoanFinanceService {
                             BigDecimal toBalance, BigDecimal toCredit, BigDecimal refunded,
                             List<InstallmentShare> installments, List<Integer> pendingInstallments,
                             BigDecimal balance, BigDecimal totalDue, List<LedgerPort.ChargeLine> moratoryCalculations,
-                            List<String> notes) {
+                            List<String> notes, Ahead ahead) {
+
+        Breakdown with(Ahead warning) {
+            return new Breakdown(paymentId, paymentCode, status, received, toInterest, toMoratory, toPrincipal,
+                    toBalance, toCredit, refunded, installments, pendingInstallments, balance, totalDue,
+                    moratoryCalculations, notes, warning);
+        }
+    }
+
+    /**
+     * El cobro que se está revisando pagaría interés que todavía no se genera.
+     *
+     * @param interest      ese interés
+     * @param payoffAmount  lo que costaría dejar el préstamo en cero con "Liquidar hoy"
+     * @param payoffSavings cuánto se ahorra frente a pagar todo como un cobro normal
+     */
+    public record Ahead(BigDecimal interest, BigDecimal payoffAmount, BigDecimal payoffSavings) {
     }
 
     public record Difference(String concept, BigDecimal recorded, BigDecimal expected) {
@@ -211,6 +227,7 @@ public class LoanFinanceService {
 
     /** Cuánto costaría liquidar hoy. No guarda nada. */
     public LoanLedger.Payoff payoff(Long loanId) {
+        accounts.requireNoOpenRefunds(loanId);
         return accounts.read(loanId).payoffQuote(accounts.today());
     }
 
@@ -375,7 +392,10 @@ public class LoanFinanceService {
         if (amount.compareTo(ledger.totalDue(today)) > 0) {
             throw new BusinessRuleException("El monto excede el saldo pendiente de $" + ledger.totalDue(today));
         }
+        LoanLedger.Payoff payoff = ledger.supportsPayoff() ? ledger.payoffQuote(today) : null;
+        BigDecimal aheadBefore = ledger.interestCoveredAhead(today);
         ledger.receive(PREVIEW, amount.setScale(2), today);
+        BigDecimal ahead = ledger.interestCoveredAhead(today).subtract(aheadBefore);
         List<LedgerPort.ChargeLine> charges = ledger.charges().stream()
                 .flatMap(c -> c.accrual().segments().stream().map(s -> new LedgerPort.ChargeLine(
                         c.accrual().installment(), s.from(), s.to(), s.days(), s.principal(), s.amount(),
@@ -383,7 +403,11 @@ public class LoanFinanceService {
                         name(s.terms().ratePeriod()), s.terms().dayBasis(),
                         name(s.terms().rounding()))))
                 .toList();
-        return breakdown(ledger, PREVIEW, null, "PREVIEW", amount.setScale(2), charges, new ArrayList<>());
+        Breakdown breakdown = breakdown(ledger, PREVIEW, null, "PREVIEW", amount.setScale(2), charges,
+                new ArrayList<>());
+        return ahead.signum() > 0
+                ? breakdown.with(new Ahead(ahead, payoff.amount(), payoff.interestNotCharged()))
+                : breakdown;
     }
 
     public Breakdown detail(Long loanId, Long paymentId) {
@@ -447,7 +471,7 @@ public class LoanFinanceService {
         }
         return new Breakdown(PREVIEW.equals(paymentId) ? null : paymentId, code, status, received, interest, moratory,
                 principal, balance, credit, refunded, shares, pending, ledger.loan().getOutstandingBalance(),
-                ledger.totalDue(today), charges, notes);
+                ledger.totalDue(today), charges, notes, null);
     }
 
     // ==================== Conciliación ====================

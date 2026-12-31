@@ -300,8 +300,8 @@ public class FileStorageController {
     }
 
     /**
-     * La oficina abre todo. Una foto de perfil la abre además su dueño y, si es de un cliente, el cobrador que lo
-     * tiene asignado. Un cobrador abre solo los comprobantes que él subió. Lo anterior sin dueño en el nombre,
+     * La oficina abre todo. Una foto de perfil la abre además su dueño y, si es de un cliente, el cobrador que tiene con
+     * él un préstamo vigente o vencido. Un cobrador abre solo los comprobantes que él subió. Lo anterior sin dueño en el nombre,
      * solo la oficina.
      */
     private void requireFileAccess(String objectName, org.springframework.security.core.Authentication authentication) {
@@ -323,13 +323,17 @@ public class FileStorageController {
     private boolean assignedCollectorOf(String filename, org.springframework.security.core.Authentication authentication) {
         var client = CLIENT_PHOTO.matcher(filename);
         return collector(authentication) && client.matches()
-                && loans.existsByClientIdAndCollectorId(Long.valueOf(client.group(1)),
-                        currentUser.from(authentication).getId());
+                && collects(Long.valueOf(client.group(1)), authentication);
+    }
+
+    /** El cobrador tiene hoy un préstamo vigente o vencido de este cliente; uno ya cerrado no basta. */
+    private boolean collects(Long clientId, org.springframework.security.core.Authentication authentication) {
+        return loans.existsByClientIdAndCollectorIdAndStatusIn(clientId, currentUser.from(authentication).getId(),
+                java.util.List.of("ACTIVE", "OVERDUE", "DEFAULTED"));
     }
 
     private String clientPrefix(Long clientId, org.springframework.security.core.Authentication authentication) {
-        if (!office(authentication) && !(collector(authentication)
-                && loans.existsByClientIdAndCollectorId(clientId, currentUser.from(authentication).getId()))) {
+        if (!office(authentication) && !(collector(authentication) && collects(clientId, authentication))) {
             throw new com.afico.domain.exception.ForbiddenOperationException("Este cliente no está en su cartera");
         }
         return "client-" + clientId + "_";

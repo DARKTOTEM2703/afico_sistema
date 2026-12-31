@@ -7,6 +7,8 @@ import io.minio.MinioClient;
 import io.minio.StatObjectResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class FotosDePerfilTest extends IntegrationTest {
 
     @MockitoBean MinioClient storage;
+    @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
     void elAlmacenamientoResponde() throws Exception {
@@ -59,6 +62,13 @@ class FotosDePerfilTest extends IntegrationTest {
         assertThat(open(other, photo)).isEqualTo(403);
         assertThat(upload(other, client.getId()).status()).isEqualTo(403);
         assertThat(upload(assigned, client.getId()).status()).isEqualTo(200);
+
+        jdbc.update("UPDATE loans SET status = 'OVERDUE' WHERE client_id = ?", client.getId());
+        assertThat(open(assigned, photo)).isEqualTo(200);
+        jdbc.update("UPDATE loans SET status = 'PAID' WHERE client_id = ?", client.getId());
+        assertThat(open(assigned, photo)).isEqualTo(403);
+        assertThat(upload(assigned, client.getId()).status()).isEqualTo(403);
+        assertThat(open(office, photo)).isEqualTo(200);
     }
 
     @Test

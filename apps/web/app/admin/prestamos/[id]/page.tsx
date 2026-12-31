@@ -85,14 +85,22 @@ function RefinanceDialog({ loan, onClose }: { loan: Loan; onClose: () => void })
         </p>
         {quote.isError && <Alert>{quote.error.message}</Alert>}
         {quote.data && <PayoffLines quote={quote.data} />}
+        {loan.moratoryDue > 0 && (
+          <Alert>
+            Hay {money(loan.moratoryDue)} de interés moratorio por cobrar. Cóbralo, o condónalo con autorización, antes de
+            refinanciar.
+          </Alert>
+        )}
         <Alert tone="warning">
           {onBalances
-            ? "No se puede deshacer. El interés y la mora ya generados pasan al préstamo nuevo, que cobra interés sobre ellos."
+            ? "No se puede deshacer. El interés ya generado y no pagado pasa al préstamo nuevo, que cobra interés sobre él."
             : "No se puede deshacer. El saldo incluye intereses del préstamo actual, también los que aún no vencen, y el préstamo nuevo cobra interés sobre ese saldo."}
         </Alert>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} autoFocus>Cancelar</Button>
-          <Button variant="danger" onClick={() => refinance.mutate()} busy={refinance.isPending}>Refinanciar</Button>
+          <Button variant="danger" onClick={() => refinance.mutate()} busy={refinance.isPending} disabled={loan.moratoryDue > 0}>
+            Refinanciar
+          </Button>
         </div>
       </div>
     </Dialog>

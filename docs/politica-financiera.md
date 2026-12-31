@@ -34,8 +34,11 @@ capital pendiente + interés vencido sin pagar + interés del periodo en curso p
 - El periodo en curso va del vencimiento anterior (o del otorgamiento) al siguiente; se cobran los días transcurridos sobre los días del periodo, redondeado al centavo.
 - El interés que todavía no se genera **no se cobra**: queda registrado en el préstamo y en cada cuota, visible en el estado. El calendario pactado no se reescribe.
 - Liquidar hoy exige confirmar el importe exacto; si cambió, se rechaza y se muestra el nuevo.
-- Devolver dinero de un préstamo así liquidado anula la liquidación y vuelve a cobrar el interés pactado.
-- En cuota fija, el préstamo nuevo de un refinanciamiento nace por ese saldo (el interés y la mora ya generados pasan a ser capital). Los de cargo fijo no cambian.
+- Devolver dinero de un préstamo así liquidado anula la liquidación. Solo se vuelve a deber **lo devuelto más el interés que se genere**: el interés pactado se restituye en las cuotas que quedan sin nada cubierto y se cobra conforme se genera; en una cuota con algo cubierto no se restituye (a favor del cliente).
+- Con una devolución abierta (pedida o autorizada sin aplicar) no se liquida ni se refinancia.
+- Si un cobro normal va a pagar interés que aún no se genera, la confirmación lo avisa y muestra cuánto se ahorra con Liquidar hoy. El dinero se aplica igual que siempre.
+- **La mora no pasa al préstamo nuevo** (sería mora sobre mora): antes de refinanciar se cobra, o se condona con autorización.
+- En cuota fija, el préstamo nuevo de un refinanciamiento nace por ese saldo (el interés ya generado pasa a ser capital). En cargo fijo, por el saldo registrado, como antes.
 
 **Ejemplo** (ficticio). $10,000 al 24% anual a 12 meses, refinanciado el mismo día: el préstamo nuevo nace por $10,000.00, no por $11,347.15.
 
@@ -113,7 +116,7 @@ No se ha verificado que ninguna de estas normas esté vigente o aplique a AFICO;
 
 ## 10. Limitaciones conocidas
 
-- El refinanciamiento convierte en capital el interés ya generado y no pagado. En cargo fijo traslada el saldo completo (sin cambios) y no permite refinanciar con mora pendiente.
+- El refinanciamiento convierte en capital el interés ya generado y no pagado; en cargo fijo traslada el saldo completo (sin cambios). Con mora pendiente no permite refinanciar.
 - El tablero de indicadores no incluye la mora, y el tablero y la ruta solo consideran préstamos en estado `ACTIVE` (comportamiento anterior).
 - El saldo a favor vencido se aplica al consultar o al cobrar, no con una tarea programada.
 - Préstamos cargados directamente por SQL (incluidos los de demostración) no tienen historial y aparecen con diferencias al conciliar.

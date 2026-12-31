@@ -95,6 +95,7 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
         if (existing.isPresent()) {
             return resend(existing.get(), loan, amount);
         }
+        accounts.requireNoOpenRefunds(loan.getId());
 
         Payment payment = null;
         if (amount.signum() > 0) {

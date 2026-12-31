@@ -1,11 +1,14 @@
 package com.afico.application.usecase;
 
+import com.afico.application.port.out.AdjustmentPort;
 import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.port.out.LedgerPort;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.application.port.out.SaveLoanPort;
+import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.Loan;
+import com.afico.domain.model.LoanAdjustment;
 import com.afico.domain.service.LoanLedger;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +32,16 @@ public class LoanAccounts {
     private final LedgerPort ledgers;
     private final PlatformTransactionManager transactions;
     private final BusinessCalendar calendar;
+    private final AdjustmentPort adjustments;
+
+    /** Con dinero por devolver sin resolver no se sabe cuánto se debe: no se liquida ni se refinancia. */
+    public void requireNoOpenRefunds(Long loanId) {
+        if (adjustments.findByLoanId(loanId).stream()
+                .anyMatch(a -> a.open() && a.type() != LoanAdjustment.Type.MORATORY_WAIVER)) {
+            throw new BusinessRuleException("El préstamo tiene una devolución abierta: aplíquela o rechácela antes "
+                    + "de liquidar o refinanciar");
+        }
+    }
 
     public LocalDate today() {
         return calendar.today();

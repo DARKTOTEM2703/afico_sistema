@@ -38,22 +38,20 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
             throw new BusinessRuleException("Solo se refinancian préstamos activos o en incumplimiento (estado " + previousLoan.getStatus() + ")");
         }
 
+        accounts.requireNoOpenRefunds(previousLoanId);
         LocalDate today = accounts.today();
         ledger.applyDueAdvance(today);
+        BigDecimal moratory = ledger.moratoryDue(today);
+        if (moratory.signum() > 0) {
+            // La mora no pasa al préstamo nuevo: sería cobrar mora sobre mora
+            throw new BusinessRuleException("Hay interés moratorio por cobrar ($" + moratory
+                    + "). Cóbrelo, o condónelo con autorización, antes de refinanciar.");
+        }
         // Sobre saldos: se traslada lo mismo que costaría liquidar hoy, sin interés que todavía no se genera
         boolean onBalances = previousLoan.getInterestMethod() == Amortization.Method.AMORTIZED;
-        BigDecimal outstandingBalance;
-        if (onBalances) {
-            outstandingBalance = ledger.payoffQuote(today).amount();
-        } else {
-            BigDecimal moratory = ledger.moratoryDue(today);
-            if (moratory.signum() > 0) {
-                // Si la mora se capitaliza o se perdona es una decisión del dueño: no se resuelve sola
-                throw new BusinessRuleException("Hay interés moratorio por cobrar ($" + moratory
-                        + "). Cóbrelo antes de refinanciar.");
-            }
-            outstandingBalance = previousLoan.getOutstandingBalance();
-        }
+        BigDecimal outstandingBalance = onBalances
+                ? ledger.payoffQuote(today).amount()
+                : previousLoan.getOutstandingBalance();
 
         // Validate outstanding balance
         if (outstandingBalance == null || outstandingBalance.compareTo(BigDecimal.ZERO) <= 0) {

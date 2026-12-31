@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +40,8 @@ public interface LoanRepository extends JpaRepository<Loan, Long>, JpaSpecificat
     List<Loan> findByClientIdOrderByCreatedAtDesc(Long clientId);
 
     boolean existsByClientIdAndCollectorId(Long clientId, UUID collectorId);
+
+    boolean existsByClientIdAndCollectorIdAndStatusIn(Long clientId, UUID collectorId, Collection<String> statuses);
 
     /**
      * Cartera por cobrar (activa, vencida o en incumplimiento) con cuota vencida o que vence a más tardar en la

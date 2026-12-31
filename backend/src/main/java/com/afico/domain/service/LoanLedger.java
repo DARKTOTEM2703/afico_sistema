@@ -301,6 +301,27 @@ public class LoanLedger {
         return quote;
     }
 
+    /** Interés cubierto que todavía no se genera (solo pasa al pagar todo por adelantado). */
+    public BigDecimal interestCoveredAhead(LocalDate on) {
+        if (!supportsPayoff()) {
+            return ZERO;
+        }
+        BigDecimal ahead = ZERO;
+        LocalDate periodStart = firstPeriodStart();
+        for (AmortizationSchedule installment : ordered()) {
+            ahead = ahead.add(installment.getPaidAmount().min(installment.getInterestAmount())
+                    .subtract(generatedInterest(installment, periodStart, on)).max(ZERO));
+            periodStart = installment.getDueDate();
+        }
+        return ahead;
+    }
+
+    /** ¿Se puede calcular el saldo para liquidar? Cuota fija sobre saldos, con calendario desglosado. */
+    public boolean supportsPayoff() {
+        return loan.getInterestMethod() == Amortization.Method.AMORTIZED && !loan.getSchedule().isEmpty()
+                && loan.getSchedule().stream().noneMatch(AmortizationSchedule::isBreakdownMissing);
+    }
+
     private void requirePayoff() {
         if (loan.getInterestMethod() != Amortization.Method.AMORTIZED) {
             throw new BusinessRuleException("La liquidación anticipada sin interés futuro solo aplica a préstamos de "
@@ -309,8 +330,7 @@ public class LoanLedger {
         if (!loan.acceptsPayments()) {
             throw new BusinessRuleException("El préstamo no admite pagos (estado " + loan.getStatus() + ")");
         }
-        if (loan.getSchedule().isEmpty()
-                || loan.getSchedule().stream().anyMatch(AmortizationSchedule::isBreakdownMissing)) {
+        if (!supportsPayoff()) {
             throw new BusinessRuleException("Sin calendario separado en capital e interés no se puede calcular el "
                     + "saldo para liquidar: pendiente de revisión");
         }
@@ -322,8 +342,14 @@ public class LoanLedger {
         return granted != null ? granted : firstDue.minusDays(365L / Amortization.periodsPerYear(loan.getFrequency()));
     }
 
-    /** Interés ya generado de la cuota (por días dentro de su periodo); nunca menos de lo que ya se cubrió. */
+    /** Lo que se cobra de interés de la cuota: el ya generado, y nunca menos de lo que ya se cubrió. */
     private BigDecimal chargeableInterest(AmortizationSchedule installment, LocalDate periodStart, LocalDate on) {
+        return generatedInterest(installment, periodStart, on)
+                .max(installment.getPaidAmount().min(installment.getInterestAmount()));
+    }
+
+    /** Interés ya generado de la cuota, por días dentro de su periodo. */
+    private BigDecimal generatedInterest(AmortizationSchedule installment, LocalDate periodStart, LocalDate on) {
         BigDecimal interest = installment.getInterestAmount();
         BigDecimal generated = interest;
         if (on.isBefore(installment.getDueDate())) {
@@ -332,7 +358,7 @@ public class LoanLedger {
             generated = interest.multiply(BigDecimal.valueOf(elapsed))
                     .divide(BigDecimal.valueOf(days), 2, RoundingMode.HALF_UP).min(interest);
         }
-        return generated.max(installment.getPaidAmount().min(interest));
+        return generated;
     }
 
     /**
@@ -363,18 +389,20 @@ public class LoanLedger {
         settle(on);
     }
 
-    /** Devolver dinero deshace la liquidación: se vuelve a cobrar el interés pactado. */
-    private void restoreInterest(Long adjustmentId, LocalDate on) {
+    /**
+     * Devolver dinero deshace la liquidación solo en las cuotas que quedaron sin nada cubierto: ahí vuelve a regir
+     * el interés pactado, que se cobra conforme se genere. En una cuota con algo cubierto no se restituye, para que
+     * ningún peso ya recibido pase a ser interés que no se ha generado.
+     */
+    private void restoreInterest(LocalDate on) {
         for (AmortizationSchedule installment : ordered()) {
             BigDecimal notCharged = installment.getInterestNotCharged();
-            if (notCharged.signum() > 0) {
+            if (notCharged.signum() > 0 && installment.getPaidAmount().signum() == 0) {
                 installment.setInterestNotCharged(ZERO);
                 InstallmentAllocator.refresh(installment, on);
                 loan.forgoInterest(notCharged.negate());
-                interestFirst(installment, adjustmentId, on);
             }
         }
-        payoffVoided = true;
     }
 
     /** Recibe el dinero de un pago y lo reparte. */
@@ -440,9 +468,6 @@ public class LoanLedger {
         BigDecimal unsplit = ZERO;
 
         if (rest.signum() > 0 && (loan.acceptsPayments() || "PAID".equals(loan.getStatus()))) {
-            if (loan.getInterestNotCharged().signum() > 0) {
-                restoreInterest(adjustmentId, on);
-            }
             BigDecimal owed = tracked ? rest : rest.min(appliedWithoutHistory).max(ZERO);
             BigDecimal left = owed;
             if (loan.getSchedule().isEmpty()) {
@@ -464,6 +489,10 @@ public class LoanLedger {
             }
             if (unsplit.signum() > 0) {
                 add(Kind.REVERSAL, paymentId, adjustmentId, Concept.BALANCE, null, null, unsplit.negate(), on);
+            }
+            if (loan.getInterestNotCharged().signum() > 0) {
+                restoreInterest(on); // ya sin el dinero devuelto
+                payoffVoided = true;
             }
         }
         add(Kind.REFUND, paymentId, adjustmentId, null, null, null, amount.negate(), on);

@@ -147,6 +147,19 @@ function CollectForm({ loan }: { loan: Loan }) {
         {register.isError && <Alert>{register.error.message}</Alert>}
         {preview.isPending && <p role="status" className="text-sm text-muted-foreground">Calculando el desglose…</p>}
         {preview.data && <PaymentBreakdown breakdown={preview.data} />}
+        {preview.data?.ahead && (
+          <Alert tone="warning">
+            Este pago cubre {money(preview.data.ahead.interest)} de interés que todavía no se genera. Con «Liquidar hoy», en
+            la oficina, el préstamo se cierra con {money(preview.data.ahead.payoffAmount)}: se ahorran{" "}
+            {money(preview.data.ahead.payoffSavings)}.
+          </Alert>
+        )}
+        {preview.isError && !rejected && loan.interestMethod === "AMORTIZED" && confirming.amount >= loan.totalDue && (
+          <Alert tone="warning">
+            Este pago cubre todo el préstamo, también interés que todavía no se genera. Con «Liquidar hoy», en la oficina,
+            se paga menos.
+          </Alert>
+        )}
         {preview.isError && (
           <Alert tone={rejected ? "error" : "warning"}>
             {rejected ? preview.error.message : "No se pudo calcular el desglose. Puedes registrar el pago y revisarlo después."}

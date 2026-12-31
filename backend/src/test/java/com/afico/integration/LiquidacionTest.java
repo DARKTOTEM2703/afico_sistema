@@ -106,7 +106,7 @@ class LiquidacionTest extends IntegrationTest {
     }
 
     @Test
-    void elSaldoAFavorSeDescuentaYDevolverElPagoVuelveACobrarElInteres() {
+    void elSaldoAFavorSeDescuentaYDevolverElPagoNuncaPideMasQueLoDevuelto() {
         admin = login(User.UserRole.ADMIN);
         Session operator = login(User.UserRole.OPERADOR);
         long loan = amortized(24);
@@ -115,23 +115,104 @@ class LiquidacionTest extends IntegrationTest {
         JsonNode quote = get(url(loan, "/payoff"));
         assertThat(number(quote, "credit")).isEqualByComparingTo("400");
         assertThat(number(quote, "amount")).isEqualByComparingTo("9600");
-        BigDecimal balanceBefore = balance(admin, loan);
-        Response paid = call(HttpMethod.POST, url(loan, "/payoff"), operator.token(), payoff(new BigDecimal("9600")));
-        assertThat(paid.body().path("loanStatus").asText()).isEqualTo("PAID");
+        long payment = liquidate(operator, loan, "9600");
         assertReconciled(loan);
 
-        Map<String, Object> refund = Map.of("type", "PAYMENT_REFUND", "paymentId", paid.body().path("paymentId").asLong(),
-                "amount", 9600, "reason", "Registrado por error");
-        long id = call(HttpMethod.POST, url(loan, "/adjustments"), operator.token(), refund).body().path("id").asLong();
-        call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/authorize"), admin.token(), null);
-        assertThat(call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/execute"), operator.token(),
-                Map.of("reference", "comprobante")).status()).isEqualTo(200);
+        refund(operator, loan, payment, "9600");
+
+        assertThat(number(get(url(loan, "/payoff")), "amount")).isEqualByComparingTo("9600");
+        JsonNode after = get(url(loan, "/statement"));
+        // Los 400 quedaron en el capital de la cuota 1: su interés no se vuelve a cobrar; el de las otras once sí
+        assertThat(number(after, "interestNotCharged")).isEqualByComparingTo("200");
+        assertThat(after.path("settlements")).isEmpty(); // anulada
+        assertReconciled(loan);
+    }
+
+    @Test
+    void unaLiquidacionDevueltaCompletaVuelveALoPactado() {
+        admin = login(User.UserRole.ADMIN);
+        Session operator = login(User.UserRole.OPERADOR);
+        long loan = amortized(24);
+        long payment = liquidate(operator, loan, "10000");
+
+        refund(operator, loan, payment, "10000");
 
         JsonNode after = get(url(loan, "/statement"));
         assertThat(number(after, "interestNotCharged")).isEqualByComparingTo("0");
-        assertThat(after.path("settlements")).isEmpty(); // anulada
-        assertThat(balance(admin, loan)).isEqualByComparingTo(balanceBefore);
+        assertThat(balance(admin, loan)).isEqualByComparingTo("11347.15");
         assertReconciled(loan);
+    }
+
+    @Test
+    void devolverUnPesoTrasLiquidarDebeUnPesoYNoElInteresFuturo() {
+        admin = login(User.UserRole.ADMIN);
+        Session operator = login(User.UserRole.OPERADOR);
+        long loan = amortized(24);
+        moveDate(LocalDate.now().plusDays(10));
+        BigDecimal amount = number(get(url(loan, "/payoff")), "amount");
+        long payment = liquidate(operator, loan, amount.toPlainString());
+
+        refund(operator, loan, payment, "1");
+
+        assertThat(number(get(url(loan, "/payoff")), "amount")).isEqualByComparingTo("1");
+        assertThat(balance(admin, loan)).isEqualByComparingTo("1");
+        assertThat(number(get(url(loan, "/statement")), "totalPayable")).isEqualByComparingTo(amount);
+        assertReconciled(loan);
+        liquidate(operator, loan, "1");
+        assertReconciled(loan);
+    }
+
+    @Test
+    void devolverUnaCuotaPagadaAntesDeLiquidarSoloVuelveADeberEsaCuota() {
+        admin = login(User.UserRole.ADMIN);
+        Session operator = login(User.UserRole.OPERADOR);
+        long loan = amortized(24);
+        moveDate(due(loan, 0));
+        Response first = pay(operator, loan, "945.60", UUID.randomUUID());
+        assertThat(first.status()).isEqualTo(201);
+        liquidate(operator, loan, number(get(url(loan, "/payoff")), "amount").toPlainString());
+
+        refund(operator, loan, first.body().path("paymentId").asLong(), "945.60");
+
+        assertThat(number(get(url(loan, "/payoff")), "amount")).isEqualByComparingTo("945.60");
+        assertThat(balance(admin, loan)).isEqualByComparingTo("945.60");
+        assertReconciled(loan);
+    }
+
+    @Test
+    void conUnaDevolucionAbiertaNoSeLiquidaNiSeRefinancia() {
+        admin = login(User.UserRole.ADMIN);
+        Session operator = login(User.UserRole.OPERADOR);
+        long loan = amortized(24);
+        Response ahead = pay(operator, loan, "100", UUID.randomUUID());
+        Map<String, Object> request = Map.of("type", "PAYMENT_REFUND", "paymentId",
+                ahead.body().path("paymentId").asLong(), "amount", 100, "reason", "Cobro duplicado");
+        long id = call(HttpMethod.POST, url(loan, "/adjustments"), operator.token(), request).body().path("id").asLong();
+
+        for (String step : new String[] {"pedida", "autorizada"}) {
+            assertThat(call(HttpMethod.GET, url(loan, "/payoff"), admin.token(), null).status()).as(step).isEqualTo(422);
+            assertThat(call(HttpMethod.POST, url(loan, "/payoff"), operator.token(), payoff(new BigDecimal("9900")))
+                    .status()).as(step).isEqualTo(422);
+            assertThat(call(HttpMethod.POST, url(loan, "/refinance"), admin.token(), null).status()).as(step)
+                    .isEqualTo(422);
+            call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/authorize"), admin.token(), null);
+        }
+
+        assertThat(call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/execute"), operator.token(),
+                Map.of("reference", "comprobante")).status()).isEqualTo(200);
+        assertThat(number(get(url(loan, "/payoff")), "amount")).isEqualByComparingTo("10000");
+    }
+
+    @Test
+    void elCobroQueRevisaElCobradorAvisaSiPagaInteresQueNoSeGenera() {
+        admin = login(User.UserRole.ADMIN);
+        long loan = amortized(24);
+
+        assertThat(preview(loan, "945.60").hasNonNull("ahead")).isFalse();
+        JsonNode ahead = preview(loan, "11347.15").path("ahead");
+        assertThat(number(ahead, "interest")).isEqualByComparingTo("1347.15");
+        assertThat(number(ahead, "payoffAmount")).isEqualByComparingTo("10000");
+        assertThat(number(ahead, "payoffSavings")).isEqualByComparingTo("1347.15");
     }
 
     @Test
@@ -157,10 +238,19 @@ class LiquidacionTest extends IntegrationTest {
         assertThat(number(detail, "toMoratory")).isEqualByComparingTo("7.46");
         assertReconciled(loan);
 
-        BigDecimal owed = number(get(url(other, "/payoff")), "amount");
+        // Al refinanciar la mora no pasa al préstamo nuevo: antes se cobra o se condona con autorización
+        assertThat(call(HttpMethod.POST, url(other, "/refinance"), admin.token(), null).status()).isEqualTo(422);
+        JsonNode pending = get(url(other, "/payoff"));
+        Session operator = login(User.UserRole.OPERADOR);
+        long waiver = call(HttpMethod.POST, url(other, "/adjustments"), operator.token(), Map.of("type",
+                "MORATORY_WAIVER", "amount", number(pending, "moratory"), "reason", "Acuerdo")).body().path("id").asLong();
+        call(HttpMethod.POST, url(other, "/adjustments/" + waiver + "/authorize"), admin.token(), null);
+        call(HttpMethod.POST, url(other, "/adjustments/" + waiver + "/execute"), operator.token(),
+                Map.of("reference", "acta"));
         Response renewed = call(HttpMethod.POST, url(other, "/refinance"), admin.token(), null);
         assertThat(renewed.status()).as(renewed.body().toString()).isEqualTo(201);
-        assertThat(renewed.body().path("amount").decimalValue()).isEqualByComparingTo(owed);
+        assertThat(renewed.body().path("amount").decimalValue())
+                .isEqualByComparingTo(number(pending, "amount").subtract(number(pending, "moratory")));
     }
 
     @Test
@@ -179,6 +269,30 @@ class LiquidacionTest extends IntegrationTest {
         Response response = call(HttpMethod.POST, "/api/v1/loans", admin.token(), request);
         assertThat(response.status()).as(response.body().toString()).isEqualTo(201);
         return response.body().path("id").asLong();
+    }
+
+    private long liquidate(Session office, long loan, String amount) {
+        Response paid = call(HttpMethod.POST, url(loan, "/payoff"), office.token(), payoff(new BigDecimal(amount)));
+        assertThat(paid.status()).as(paid.body().toString()).isEqualTo(200);
+        assertThat(paid.body().path("loanStatus").asText()).isEqualTo("PAID");
+        return paid.body().path("paymentId").asLong();
+    }
+
+    /** La pide quien opera, la autoriza otra persona y se registra con su comprobante. */
+    private void refund(Session operator, long loan, long payment, String amount) {
+        Map<String, Object> request = Map.of("type", "PAYMENT_REFUND", "paymentId", payment, "amount",
+                new BigDecimal(amount), "reason", "Registrado por error");
+        long id = call(HttpMethod.POST, url(loan, "/adjustments"), operator.token(), request).body().path("id").asLong();
+        call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/authorize"), admin.token(), null);
+        assertThat(call(HttpMethod.POST, url(loan, "/adjustments/" + id + "/execute"), operator.token(),
+                Map.of("reference", "comprobante")).status()).isEqualTo(200);
+    }
+
+    private JsonNode preview(long loan, String amount) {
+        Response response = call(HttpMethod.POST, url(loan, "/payment-preview"), admin.token(),
+                Map.of("amount", new BigDecimal(amount)));
+        assertThat(response.status()).as(response.body().toString()).isEqualTo(200);
+        return response.body();
     }
 
     private static Map<String, Object> payoff(BigDecimal amount) {
