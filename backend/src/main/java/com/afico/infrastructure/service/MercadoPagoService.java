@@ -7,6 +7,8 @@ import com.afico.application.port.out.PaymentGatewayPort.CardCharge;
 import com.afico.application.port.out.PaymentGatewayPort.Checkout;
 import com.afico.application.port.out.PaymentGatewayPort.CheckoutRequest;
 import com.afico.application.port.out.SaveLoanPort;
+import com.afico.application.usecase.LoanAccounts;
+import com.afico.domain.exception.ConflictException;
 import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.PaymentGatewayException;
 import com.afico.domain.exception.ResourceNotFoundException;
@@ -32,9 +34,15 @@ public class MercadoPagoService {
     private final ProcessPaymentUseCase processPayment;
     private final PaymentIdempotencyService idempotency;
     private final SaveLoanPort loans;
+    private final LoanAccounts accounts;
 
     public Checkout createCheckout(CheckoutRequest request) {
         requirePayable(request.loanId(), request.amount());
+        // Mientras no se sepa si el cargo anterior se cobró, no se ofrece otra forma de pagar lo mismo
+        if (idempotency.hasOpenCharge(request.loanId())) {
+            throw new ConflictException("Hay un cobro con tarjeta de este préstamo sin confirmar. "
+                    + "Revise el historial antes de volver a cobrar.");
+        }
         return gateway.createCheckout(request);
     }
 
@@ -106,8 +114,12 @@ public class MercadoPagoService {
         if (!loan.acceptsPayments()) {
             throw new BusinessRuleException("El préstamo no admite pagos (estado " + loan.getStatus() + ")");
         }
+        // Por encima del saldo solo puede haber interés moratorio
         if (amount.compareTo(loan.getOutstandingBalance()) > 0) {
-            throw new BusinessRuleException("El monto excede el saldo pendiente de $" + loan.getOutstandingBalance());
+            BigDecimal due = accounts.totalDue(loanId);
+            if (amount.compareTo(due) > 0) {
+                throw new BusinessRuleException("El monto excede el saldo pendiente de $" + due);
+            }
         }
     }
 

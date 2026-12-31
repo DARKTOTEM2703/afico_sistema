@@ -34,6 +34,7 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
         // Solo lo que cambia durante la vida del préstamo; las condiciones pactadas no se reescriben
         entity.setPaidAmount(loan.getTotalPaid());
         entity.setBalance(loan.getOutstandingBalance());
+        entity.setAdvanceAmount(loan.getAdvanceAmount());
         entity.setStatus(loan.getStatus());
         entity.setLastPaymentDate(loan.getLastPaymentDate());
         entity.setNextPaymentDate(loan.getNextPaymentDate());
@@ -99,6 +100,7 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
         loan.setRolloverDate(e.getRolloverDate());
         loan.setOutstandingBalance(e.getBalance());
         loan.setTotalPaid(e.getPaidAmount());
+        loan.setAdvanceAmount(e.getAdvanceAmount().setScale(2));
         loan.setLastPaymentDate(e.getLastPaymentDate());
         loan.setNextPaymentDate(e.getNextPaymentDate());
         loan.setCollectorId(e.getCollector() != null ? e.getCollector().getId() : null);

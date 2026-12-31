@@ -9,11 +9,14 @@ import { QrScanner } from "@/components/QrScanner";
 import { Button, SelectField, TextField, buttonClass } from "@/components/kit/controls";
 import { Alert, LoanBadge, QueryState } from "@/components/kit/feedback";
 import { Card, PageHeader } from "@/components/kit/layout";
+import { PaymentBreakdown } from "@/components/loans/PaymentBreakdown";
 import { METHOD_LABELS, money } from "@/lib/format";
 import { text } from "@/lib/forms";
 import { currentPosition } from "@/lib/geolocation";
 import { paymentAttempt } from "@/lib/payment-attempt";
+import { MONEY_LABELS } from "@/lib/payment-labels";
 import { ApiError } from "@/lib/services/api.service";
+import { financeService } from "@/lib/services/finance.service";
 import { loanService } from "@/lib/services/loan.service";
 import { paymentService } from "@/lib/services/payment.service";
 import type { Loan, NewPayment, PaymentReceipt } from "@/lib/types/api.types";
@@ -21,7 +24,11 @@ import type { Loan, NewPayment, PaymentReceipt } from "@/lib/types/api.types";
 /** Sin respuesta o con error del servidor no se sabe si el pago quedó guardado. */
 const isUncertain = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status >= 500);
 
-function Receipt({ receipt, client, scanned }: { receipt: PaymentReceipt; client: string; scanned: boolean }) {
+function Receipt({ receipt, loanId, client, scanned }: { receipt: PaymentReceipt; loanId: string; client: string; scanned: boolean }) {
+  const detail = useQuery({
+    queryKey: ["payments", "detail", loanId, receipt.paymentId],
+    queryFn: () => financeService.payment(loanId, receipt.paymentId),
+  });
   return (
     <Card className="space-y-4 p-6 text-center">
       <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -33,16 +40,17 @@ function Receipt({ receipt, client, scanned }: { receipt: PaymentReceipt; client
       </div>
       <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted/60 p-4 text-sm">
         <div>
-          <dt className="text-muted-foreground">Recibido</dt>
+          <dt className="text-muted-foreground">{MONEY_LABELS.received}</dt>
           <dd className="text-lg font-semibold">{money(receipt.amount)}</dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Saldo restante</dt>
+          <dt className="text-muted-foreground">{MONEY_LABELS.pending}</dt>
           <dd className="text-lg font-semibold">{money(receipt.newBalance)}</dd>
         </div>
       </dl>
+      {detail.data && <PaymentBreakdown breakdown={detail.data} withTotals={false} />}
       <div className="space-y-2 text-left">
-        {receipt.newBalance === 0 && <Alert tone="success">El préstamo quedó liquidado.</Alert>}
+        {receipt.loanStatus === "PAID" && <Alert tone="success">El préstamo quedó liquidado.</Alert>}
         {scanned && !receipt.qrValidated && (
           <Alert tone="warning">El código QR no corresponde a este cliente. El pago se guardó y la oficina lo revisará.</Alert>
         )}
@@ -58,7 +66,7 @@ function Receipt({ receipt, client, scanned }: { receipt: PaymentReceipt; client
 function CollectForm({ loan }: { loan: Loan }) {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(() => paymentAttempt.pending(loan.id));
-  const suggested = Math.min(loan.paymentAmount, loan.balance);
+  const suggested = Math.min(Number((loan.paymentAmount + loan.moratoryDue).toFixed(2)), loan.totalDue);
   const [amount, setAmount] = useState(String(suggested));
   const [qrCode, setQrCode] = useState<string>();
   const [scanning, setScanning] = useState(false);
@@ -85,6 +93,9 @@ function CollectForm({ loan }: { loan: Loan }) {
     },
   });
 
+  // El desglose se muestra antes de confirmar; nada se guarda hasta "Confirmar pago"
+  const [confirming, setConfirming] = useState<NewPayment | null>(null);
+  const preview = useMutation({ mutationFn: (value: number) => financeService.preview(loan.id, value) });
   const [locating, setLocating] = useState(false);
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -92,7 +103,8 @@ function CollectForm({ loan }: { loan: Loan }) {
     setLocating(true);
     const position = await currentPosition(8_000);
     setLocating(false);
-    register.mutate({
+    preview.mutate(Number(amount));
+    setConfirming({
       loanId: loan.id,
       amount: Number(amount),
       paymentMethod: text(data, "paymentMethod") ?? "EFECTIVO",
@@ -105,7 +117,7 @@ function CollectForm({ loan }: { loan: Loan }) {
   };
 
   if (register.data) {
-    return <Receipt receipt={register.data} client={loan.clientName} scanned={!!register.variables?.qrCode} />;
+    return <Receipt receipt={register.data} loanId={loan.id} client={loan.clientName} scanned={!!register.variables?.qrCode} />;
   }
 
   if (pending) {
@@ -124,9 +136,38 @@ function CollectForm({ loan }: { loan: Loan }) {
     );
   }
 
-  if (!(loan.balance > 0)) return <Alert tone="success">{loan.clientName} ya no tiene saldo en {loan.loanCode}.</Alert>;
+  if (!(loan.totalDue > 0)) return <Alert tone="success">{loan.clientName} ya no tiene saldo en {loan.loanCode}.</Alert>;
 
-  const busy = locating || register.isPending;
+  if (confirming) {
+    // Sin señal no hay desglose, pero el cobro no se detiene; un rechazo del servidor sí lo detiene
+    const rejected = preview.isError && !isUncertain(preview.error);
+    return (
+      <Card className="space-y-4 p-6">
+        <h1 className="text-xl font-semibold">Revisa el pago de {money(confirming.amount)}</h1>
+        {register.isError && <Alert>{register.error.message}</Alert>}
+        {preview.isPending && <p role="status" className="text-sm text-muted-foreground">Calculando el desglose…</p>}
+        {preview.data && <PaymentBreakdown breakdown={preview.data} />}
+        {preview.isError && (
+          <Alert tone={rejected ? "error" : "warning"}>
+            {rejected ? preview.error.message : "No se pudo calcular el desglose. Puedes registrar el pago y revisarlo después."}
+          </Alert>
+        )}
+        <Button
+          className="min-h-12 w-full text-base"
+          busy={register.isPending}
+          disabled={preview.isPending || rejected}
+          onClick={() => register.mutate(confirming)}
+        >
+          Confirmar pago
+        </Button>
+        <Button variant="outline" className="w-full" disabled={register.isPending} onClick={() => { setConfirming(null); register.reset(); }}>
+          Corregir
+        </Button>
+      </Card>
+    );
+  }
+
+  const busy = locating;
   return (
     <div className="space-y-6">
       <PageHeader title={loan.clientName} subtitle={`${loan.loanCode} · saldo ${money(loan.balance)}`}>
@@ -138,12 +179,14 @@ function CollectForm({ loan }: { loan: Loan }) {
           <TextField
             id="amount"
             label="Monto recibido"
-            hint={`Cuota de ${money(loan.paymentAmount)}. Máximo: ${money(loan.balance)}.`}
+            hint={`Cuota de ${money(loan.paymentAmount)}. Máximo: ${money(loan.totalDue)}${
+              loan.moratoryDue > 0 ? ` (incluye ${money(loan.moratoryDue)} de interés moratorio)` : ""
+            }.`}
             type="number"
             inputMode="decimal"
             required
             min={0.01}
-            max={loan.balance}
+            max={loan.totalDue}
             step="0.01"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
@@ -177,7 +220,7 @@ function CollectForm({ loan }: { loan: Loan }) {
           </div>
           <TextField id="notes" label="Notas" maxLength={500} autoComplete="off" />
           <Button type="submit" busy={busy} className="min-h-12 w-full text-base">
-            {busy ? "Registrando…" : `Registrar ${Number(amount) > 0 ? money(Number(amount)) : "pago"}`}
+            {busy ? "Preparando…" : `Registrar ${Number(amount) > 0 ? money(Number(amount)) : "pago"}`}
           </Button>
         </form>
       </Card>

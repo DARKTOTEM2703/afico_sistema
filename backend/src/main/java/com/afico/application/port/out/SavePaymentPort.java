@@ -16,6 +16,8 @@ public interface SavePaymentPort {
 
     List<Payment> findByLoanId(Long loanId);
 
+    Optional<Payment> findById(Long id);
+
     /** Busca por el UUID de la operación (cobro offline o pago de pasarela) para no duplicarla. */
     Optional<Payment> findByAppTransactionId(UUID appTransactionId);
 }

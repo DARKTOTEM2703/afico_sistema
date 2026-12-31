@@ -14,6 +14,8 @@ import java.util.List;
 public interface PaymentScheduleRepository extends JpaRepository<PaymentSchedule, Long> {
     List<PaymentSchedule> findByLoanIdOrderByPaymentNumberAsc(Long loanId);
 
+    List<PaymentSchedule> findByLoanIdInOrderByPaymentNumberAsc(Collection<Long> loanIds);
+
     /** Lo exigible a la fecha (cuotas vencidas más la del día) por préstamo. */
     @Query("SELECT s.loanId AS loanId, SUM(s.expectedAmount - COALESCE(s.paidAmount, 0)) AS amount, COUNT(s) AS installments " +
            "FROM PaymentSchedule s WHERE s.loanId IN :loanIds AND s.dueDate <= :until AND s.status <> 'PAID' " +

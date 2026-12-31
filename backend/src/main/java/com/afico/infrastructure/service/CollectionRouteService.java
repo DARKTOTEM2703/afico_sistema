@@ -33,6 +33,7 @@ public class CollectionRouteService {
     private final LoanRepository loans;
     private final PaymentScheduleRepository schedules;
     private final PaymentRepository payments;
+    private final LoanFinanceService finance;
     private final Clock clock;
 
     /** @param collectorId limita la ruta a la cartera de un cobrador; null devuelve la de toda la cartera */
@@ -50,23 +51,27 @@ public class CollectionRouteService {
                 .collect(Collectors.toMap(AmountDue::getLoanId, Function.identity()));
         Map<Long, LocalDate> lastPayments = payments.lastPayments(ids).stream()
                 .collect(Collectors.toMap(LastPayment::getLoanId, p -> p.getPaidAt().toLocalDate()));
+        Map<Long, LoanFinanceService.Summary> summaries = finance.summaries(due);
         return due.stream()
-                .map(l -> stop(l, amounts.get(l.getId()), lastPayments.get(l.getId()), today))
+                .map(l -> stop(l, amounts.get(l.getId()), lastPayments.get(l.getId()), summaries.get(l.getId()), today))
                 .sorted(Comparator.comparingInt(RouteStop::priority).thenComparing(RouteStop::amountDue).reversed())
                 .toList();
     }
 
-    /** @param due null en préstamos sin cronograma (anteriores al sistema): se cobra una cuota */
-    private static RouteStop stop(Loan loan, AmountDue due, LocalDate lastPayment, LocalDate today) {
+    /** @param due null si no hay capital vencido (solo mora) o el préstamo no tiene cronograma: se cobra una cuota */
+    private static RouteStop stop(Loan loan, AmountDue due, LocalDate lastPayment, LoanFinanceService.Summary money,
+                                  LocalDate today) {
         var client = loan.getClient();
         int days = DelinquencyPolicy.daysOverdue(loan.getNextPaymentDate(), today);
-        BigDecimal amountDue = due == null ? loan.getPaymentAmount() : due.getAmount();
+        BigDecimal installments = due != null ? due.getAmount()
+                : money.scheduled() ? BigDecimal.ZERO : loan.getPaymentAmount();
+        BigDecimal amountDue = installments.add(money.moratoryDue());
         Priority priority = CollectionPriority.of(days, due == null ? 1 : due.getInstallments(),
                 lastPayment == null ? null : Math.toIntExact(ChronoUnit.DAYS.between(lastPayment, today)));
         return new RouteStop(loan.getId().toString(), loan.getLoanCode(), client.getId().toString(),
                 client.getFullName(), client.getPhone(), client.getAddress(), client.getLatitude(), client.getLongitude(),
                 loan.getCollector() == null ? null : loan.getCollector().getFullName(),
-                amountDue.min(loan.getBalance()), loan.getBalance(), days, DelinquencyPolicy.statusFor(days),
+                amountDue.min(money.totalDue()), money.totalDue(), days, DelinquencyPolicy.statusFor(days),
                 priority.score(), priority.reasons());
     }
 

@@ -34,6 +34,7 @@ test("cobro en campo: si se corta la red, reintentar no cobra dos veces y el cli
     return sent === 1 ? route.abort("connectionreset") : route.fulfill({ response });
   });
   await page.getByRole("button", { name: "Registrar $300.00" }).click();
+  await page.getByRole("button", { name: "Confirmar pago" }).click(); // primero se revisa el desglose
   await expect(page.getByRole("heading", { name: "Pago sin confirmar" })).toBeVisible();
   await page.reload(); // el teléfono se reinicia o el cobrador cierra la app
   await page.getByRole("button", { name: "Reintentar" }).click();

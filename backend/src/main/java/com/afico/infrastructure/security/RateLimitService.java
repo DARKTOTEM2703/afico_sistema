@@ -58,13 +58,13 @@ public class RateLimitService {
         // Si alcanzó el máximo de intentos, bloquear
         if (attempt.shouldLock(maxLoginAttempts)) {
             attempt.lock(lockoutDurationMinutes);
-            log.warn("Account locked due to too many failed attempts: {} from IP: {}", email, ipAddress);
+            log.warn("Account locked due to too many failed attempts: {} from IP: {}", LogMask.email(email), ipAddress);
         }
 
         loginAttemptRepository.save(attempt);
 
         log.info("Failed login attempt recorded for: {} (attempt {}/{})",
-                 email, attempt.getFailedAttempts(), maxLoginAttempts);
+                 LogMask.email(email), attempt.getFailedAttempts(), maxLoginAttempts);
     }
 
     /**
@@ -80,7 +80,7 @@ public class RateLimitService {
                 .ifPresent(attempt -> {
                     attempt.unlock();
                     loginAttemptRepository.save(attempt);
-                    log.info("Login attempts reset for: {}", email);
+                    log.info("Login attempts reset for: {}", LogMask.email(email));
                 });
     }
 

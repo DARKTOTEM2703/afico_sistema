@@ -7,6 +7,7 @@ import { useState } from "react";
 import { SearchField, Segmented } from "@/components/kit/controls";
 import { Badge, QueryState } from "@/components/kit/feedback";
 import { Card, DataTable, PageHeader, Stat } from "@/components/kit/layout";
+import { PaymentDetailDialog } from "@/components/loans/LoanFinance";
 import { METHOD_LABELS, dateTime, isoDay, money, percent } from "@/lib/format";
 import { paymentService } from "@/lib/services/payment.service";
 import type { Payment } from "@/lib/types/api.types";
@@ -36,6 +37,7 @@ const matches = (payment: Payment, term: string) =>
 export default function AdminPagosPage() {
   const [search, setSearch] = useState("");
   const [range, setRange] = useState<Range>("0");
+  const [selected, setSelected] = useState<Payment | null>(null);
   const payments = useQuery({
     queryKey: ["payments", "list", range],
     queryFn: () => {
@@ -98,6 +100,14 @@ export default function AdminPagosPage() {
                         ),
                       },
                       { header: "Fecha", cell: (p) => dateTime(p.paymentDate) },
+                      {
+                        header: "Desglose",
+                        cell: (p) => (
+                          <button type="button" className="min-h-8 underline underline-offset-4" onClick={() => setSelected(p)}>
+                            Detalle
+                          </button>
+                        ),
+                      },
                     ]}
                   />
                 )}
@@ -106,6 +116,7 @@ export default function AdminPagosPage() {
           );
         }}
       </QueryState>
+      {selected && <PaymentDetailDialog loanId={selected.loanId} payment={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }

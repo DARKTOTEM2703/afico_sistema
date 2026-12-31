@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.afico.infrastructure.service.LoanFinanceService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -44,6 +45,7 @@ public class LoanController {
     private final RefinanceLoanUseCase refinanceLoan;
     private final LoanRepository loans;
     private final UserRepository users;
+    private final LoanFinanceService finance;
     private final Clock clock;
 
     @PostMapping
@@ -76,7 +78,8 @@ public class LoanController {
         Loan loan = loans.findByIdForUpdate(loanId)
                 .orElseThrow(() -> new ResourceNotFoundException("Préstamo no encontrado"));
         loan.setCollector(request.collectorId() == null ? null : requireActiveCollector(request.collectorId()));
-        return LoanView.of(loan, LocalDate.now(clock));
+        loans.flush();
+        return LoanView.of(loan, LocalDate.now(clock), finance.summary(loan));
     }
 
     private User requireActiveCollector(UUID id) {
@@ -90,7 +93,8 @@ public class LoanController {
 
     private LoanView view(Long id) {
         loans.flush();
-        return LoanView.of(loans.findDetailById(id).orElseThrow(), LocalDate.now(clock));
+        var loan = loans.findDetailById(id).orElseThrow();
+        return LoanView.of(loan, LocalDate.now(clock), finance.summary(loan));
     }
 
     public record AssignCollectorRequest(UUID collectorId) {

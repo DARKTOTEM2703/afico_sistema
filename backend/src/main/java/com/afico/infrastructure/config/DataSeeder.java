@@ -102,7 +102,8 @@ public class DataSeeder {
 
             userRepository.save(admin);
 
-            log.warn("Administrador inicial creado: {}. Debe cambiar su contraseña al entrar.", initialAdminEmail);
+            log.warn("Administrador inicial creado: {}. Debe cambiar su contraseña al entrar.",
+                    com.afico.infrastructure.security.LogMask.email(initialAdminEmail));
 
         } catch (Exception e) {
             log.error("Error al crear usuario ADMIN inicial: {}", e.getMessage(), e);

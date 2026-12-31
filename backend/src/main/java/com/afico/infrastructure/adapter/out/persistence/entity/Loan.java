@@ -102,6 +102,20 @@ public class Loan {
     @Column(name = "rollover_date")
     private LocalDate rolloverDate;
 
+    /** Saldo a favor: dinero recibido que aún no se aplica a ninguna cuota. */
+    @Builder.Default
+    @Column(name = "advance_amount", nullable = false, precision = 15, scale = 2)
+    private BigDecimal advanceAmount = BigDecimal.ZERO;
+
+    @Column(name = "advance_consent_reference", length = 200)
+    private String advanceConsentReference;
+
+    @Column(name = "advance_consent_recorded_by")
+    private java.util.UUID advanceConsentRecordedBy;
+
+    @Column(name = "advance_consent_recorded_at")
+    private LocalDateTime advanceConsentRecordedAt;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

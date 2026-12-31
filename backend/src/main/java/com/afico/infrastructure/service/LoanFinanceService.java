@@ -1,0 +1,395 @@
+package com.afico.infrastructure.service;
+
+import com.afico.application.port.out.LedgerPort;
+import com.afico.application.port.out.SavePaymentPort;
+import com.afico.application.usecase.LoanAccounts;
+import com.afico.domain.exception.BusinessRuleException;
+import com.afico.domain.exception.ResourceNotFoundException;
+import com.afico.domain.model.AmortizationSchedule;
+import com.afico.domain.model.MoratoryTerms;
+import com.afico.domain.model.Movement;
+import com.afico.domain.model.Payment;
+import com.afico.domain.service.LoanLedger;
+import com.afico.domain.service.MoratoryInterest;
+import com.afico.infrastructure.adapter.out.persistence.AmortizationSchedulePersistenceAdapter;
+import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
+import com.afico.infrastructure.adapter.out.persistence.entity.PaymentSchedule;
+import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentScheduleRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/** Lo que la oficina, el cobrador y el cliente ven del dinero de un préstamo. */
+@Slf4j
+@Service
+@Transactional(readOnly = true)
+public class LoanFinanceService {
+
+    private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2);
+    private static final Long PREVIEW = -1L;
+
+    /** @param review true si no se puede determinar la mora de este préstamo vigente */
+    public record Summary(BigDecimal credit, BigDecimal moratoryDue, BigDecimal totalDue, boolean review,
+                          boolean scheduled) {
+    }
+
+    public record Terms(BigDecimal rate, String ratePeriod, Integer dayBasis, String rounding, LocalDate accrualStart,
+                        String contractReference, List<String> missing) {
+    }
+
+    /** Cómo se calculó la mora de una cuota a la fecha de hoy. */
+    public record MoratoryLine(int installment, LocalDate from, LocalDate to, int days, BigDecimal principal,
+                               BigDecimal amount) {
+    }
+
+    public record Consent(String reference, LocalDateTime recordedAt) {
+    }
+
+    public record Finance(BigDecimal balance, BigDecimal credit, BigDecimal creditToReturn, BigDecimal moratoryDue,
+                          BigDecimal totalDue, List<String> reviewReasons, Terms terms,
+                          List<MoratoryLine> moratoryLines, Consent consent, String legalFigure) {
+    }
+
+    public record InstallmentShare(int number, LocalDate dueDate, BigDecimal interest, BigDecimal moratory,
+                                   BigDecimal principal, boolean fullyPaid) {
+    }
+
+    /**
+     * A dónde fue cada peso de un pago. received = toInterest + toMoratory + toPrincipal + toBalance + toCredit
+     * + refunded (en pagos con desglose).
+     */
+    public record Breakdown(Long paymentId, String paymentCode, String status, BigDecimal received,
+                            BigDecimal toInterest, BigDecimal toMoratory, BigDecimal toPrincipal,
+                            BigDecimal toBalance, BigDecimal toCredit, BigDecimal refunded,
+                            List<InstallmentShare> installments, List<Integer> pendingInstallments,
+                            BigDecimal balance, BigDecimal totalDue, List<LedgerPort.ChargeLine> moratoryCalculations,
+                            List<String> notes) {
+    }
+
+    public record Difference(String concept, BigDecimal recorded, BigDecimal expected) {
+    }
+
+    public record Reconciliation(boolean matches, BigDecimal recordedPaid, BigDecimal moneyReceived,
+                                 List<Difference> differences, List<String> pending) {
+    }
+
+    private final LoanAccounts accounts;
+    private final LedgerPort ledgers;
+    private final SavePaymentPort payments;
+    private final LoanRepository loans;
+    private final PaymentScheduleRepository schedules;
+    private final PaymentIdempotencyService idempotency;
+    private final Clock clock;
+    private final String legalFigure;
+
+    public LoanFinanceService(LoanAccounts accounts, LedgerPort ledgers, SavePaymentPort payments,
+                              LoanRepository loans, PaymentScheduleRepository schedules,
+                              PaymentIdempotencyService idempotency, Clock clock,
+                              @Value("${afico.legal.figure:PENDIENTE}") String legalFigure) {
+        this.accounts = accounts;
+        this.ledgers = ledgers;
+        this.payments = payments;
+        this.loans = loans;
+        this.schedules = schedules;
+        this.idempotency = idempotency;
+        this.clock = clock;
+        this.legalFigure = legalFigure;
+    }
+
+    // ==================== Cartera ====================
+
+    public Map<Long, Summary> summaries(Collection<Loan> list) {
+        List<Long> ids = list.stream().map(Loan::getId).toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<PaymentSchedule>> installments = schedules.findByLoanIdInOrderByPaymentNumberAsc(ids).stream()
+                .collect(Collectors.groupingBy(PaymentSchedule::getLoanId));
+        Map<Long, List<Movement>> movements = ledgers.movements(ids);
+        Map<Long, MoratoryTerms> terms = ledgers.terms(ids);
+        return list.stream().collect(Collectors.toMap(Loan::getId, loan -> summary(loan,
+                installments.getOrDefault(loan.getId(), List.of()), movements.getOrDefault(loan.getId(), List.of()),
+                terms.getOrDefault(loan.getId(), MoratoryTerms.NONE))));
+    }
+
+    public Summary summary(Loan loan) {
+        return summaries(List.of(loan)).get(loan.getId());
+    }
+
+    private Summary summary(Loan entity, List<PaymentSchedule> rows, List<Movement> movements, MoratoryTerms terms) {
+        com.afico.domain.model.Loan loan = new com.afico.domain.model.Loan();
+        loan.setId(entity.getId());
+        loan.setStatus(entity.getStatus());
+        loan.setOutstandingBalance(entity.getBalance());
+        loan.setTotalPaid(entity.getPaidAmount());
+        loan.setAdvanceAmount(entity.getAdvanceAmount());
+        loan.setSchedule(rows.stream().map(AmortizationSchedulePersistenceAdapter::toDomain).toList());
+        LoanLedger ledger = new LoanLedger(loan, movements, terms, null, accounts.today());
+        BigDecimal moratory = ledger.moratoryDue(accounts.today());
+        return new Summary(entity.getAdvanceAmount(), moratory, entity.getBalance().add(moratory),
+                loan.acceptsPayments() && !reviewReasons(loan.getSchedule(), terms).isEmpty(), !rows.isEmpty());
+    }
+
+    private static List<String> reviewReasons(List<AmortizationSchedule> schedule, MoratoryTerms terms) {
+        List<String> reasons = new ArrayList<>();
+        if (schedule.isEmpty()) {
+            reasons.add("El préstamo no tiene calendario de cuotas");
+        } else if (schedule.stream().anyMatch(AmortizationSchedule::isBreakdownMissing)) {
+            reasons.add("Hay cuotas sin separar capital e interés");
+        }
+        if (!terms.complete()) {
+            reasons.add("Falta del contrato: " + String.join(", ", terms.missing()));
+        }
+        return reasons;
+    }
+
+    // ==================== Detalle de un préstamo ====================
+
+    /** Mora por cobrar hoy de cada cuota. */
+    public Map<Integer, BigDecimal> moratoryByInstallment(Long loanId) {
+        LoanLedger ledger = accounts.read(loanId);
+        if (!ledger.loan().acceptsPayments()) {
+            return Map.of();
+        }
+        return ledger.loan().getSchedule().stream().collect(Collectors.toMap(
+                AmortizationSchedule::getInstallmentNumber,
+                i -> MoratoryInterest.due(i, ledger.movements(), ledger.terms(), accounts.today())));
+    }
+
+    public Finance finance(Long loanId) {
+        Loan entity = entity(loanId);
+        LoanLedger ledger = accounts.read(loanId);
+        ledger.applyDueAdvance(accounts.today());
+        com.afico.domain.model.Loan loan = ledger.loan();
+        MoratoryTerms terms = ledger.terms();
+        BigDecimal moratory = ledger.moratoryDue(accounts.today());
+        List<MoratoryLine> lines = !loan.acceptsPayments() ? List.of() : loan.getSchedule().stream()
+                .filter(i -> MoratoryInterest.due(i, ledger.movements(), terms, accounts.today()).signum() > 0)
+                .flatMap(i -> MoratoryInterest.accrued(i, ledger.movements(), terms, accounts.today()).segments()
+                        .stream().map(s -> new MoratoryLine(i.getInstallmentNumber(), s.from(), s.to(), s.days(),
+                                s.principal(), s.amount())))
+                .toList();
+        Consent consent = entity.getAdvanceConsentReference() == null ? null
+                : new Consent(entity.getAdvanceConsentReference(), entity.getAdvanceConsentRecordedAt());
+        return new Finance(loan.getOutstandingBalance(), loan.getAdvanceAmount(), ledger.surplus(), moratory,
+                loan.getOutstandingBalance().add(moratory),
+                loan.acceptsPayments() ? reviewReasons(loan.getSchedule(), terms) : List.of(),
+                new Terms(terms.rate(), name(terms.ratePeriod()), terms.dayBasis(), name(terms.rounding()),
+                        terms.accrualStart(), terms.contractReference(), terms.missing()),
+                lines, consent, legalFigure);
+    }
+
+    @Transactional
+    public void saveTerms(Long loanId, MoratoryTerms terms, UUID user) {
+        accounts.lock(loanId, user);
+        ledgers.saveTerms(loanId, terms, user);
+        log.info("Condiciones de mora registradas: préstamo={} completas={}", loanId, terms.complete());
+    }
+
+    /** Solo guarda la evidencia: no cambia cómo se aplica el dinero. */
+    @Transactional
+    public void recordConsent(Long loanId, String reference, UUID user) {
+        if (reference == null || reference.isBlank()) {
+            throw new BusinessRuleException("Capture la referencia del documento firmado");
+        }
+        accounts.lock(loanId, user);
+        Loan entity = entity(loanId);
+        if (entity.getAdvanceConsentReference() != null) {
+            throw new BusinessRuleException("Ya hay una autorización registrada para este préstamo");
+        }
+        entity.setAdvanceConsentReference(reference.trim());
+        entity.setAdvanceConsentRecordedBy(user);
+        entity.setAdvanceConsentRecordedAt(LocalDateTime.now(clock));
+        loans.save(entity);
+    }
+
+    // ==================== Pagos ====================
+
+    public boolean hasPayment(Long loanId, Long paymentId) {
+        return payments.findById(paymentId).map(p -> p.getLoanId().equals(loanId)).orElse(false);
+    }
+
+    /** Cómo se repartiría un cobro hecho hoy. No guarda nada. */
+    public Breakdown preview(Long loanId, BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.stripTrailingZeros().scale() > 2) {
+            throw new BusinessRuleException("El importe debe ser mayor a cero y con máximo dos decimales");
+        }
+        LoanLedger ledger = accounts.read(loanId);
+        if (!ledger.loan().acceptsPayments()) {
+            throw new BusinessRuleException("El préstamo no admite pagos (estado " + ledger.loan().getStatus() + ")");
+        }
+        LocalDate today = accounts.today();
+        ledger.applyDueAdvance(today);
+        if (amount.compareTo(ledger.totalDue(today)) > 0) {
+            throw new BusinessRuleException("El monto excede el saldo pendiente de $" + ledger.totalDue(today));
+        }
+        ledger.receive(PREVIEW, amount.setScale(2), today);
+        List<LedgerPort.ChargeLine> charges = ledger.charges().stream()
+                .flatMap(c -> c.accrual().segments().stream().map(s -> new LedgerPort.ChargeLine(
+                        c.accrual().installment(), s.from(), s.to(), s.days(), s.principal(), s.amount(),
+                        c.accrual().total(), c.charged(), ledger.terms().rate(),
+                        name(ledger.terms().ratePeriod()), ledger.terms().dayBasis(),
+                        name(ledger.terms().rounding()))))
+                .toList();
+        return breakdown(ledger, PREVIEW, null, "PREVIEW", amount.setScale(2), charges, new ArrayList<>());
+    }
+
+    public Breakdown detail(Long loanId, Long paymentId) {
+        Payment payment = payments.findById(paymentId)
+                .filter(p -> p.getLoanId().equals(loanId))
+                .orElseThrow(() -> new ResourceNotFoundException("Pago no encontrado"));
+        LoanLedger ledger = accounts.read(loanId);
+        boolean received = Payment.STATUS_COMPLETED.equals(payment.getStatus())
+                || Payment.STATUS_REFUNDED.equals(payment.getStatus());
+        List<String> notes = new ArrayList<>();
+        if (!received) {
+            notes.add(Payment.STATUS_PENDING.equals(payment.getStatus())
+                    ? "Pago sin confirmar: todavía no cuenta" : "Pago rechazado o cancelado: no cuenta");
+        } else if (ledger.movements().stream().noneMatch(m -> m.kind() == Movement.Kind.RECEIPT
+                && paymentId.equals(m.paymentId()))) {
+            notes.add("Pago registrado antes del desglose: solo se conoce que aplicó $"
+                    + (payment.getAppliedAmount() == null ? ZERO : payment.getAppliedAmount()) + " al préstamo");
+        }
+        return breakdown(ledger, paymentId, payment.getPaymentCode(), payment.getStatus(),
+                received ? payment.getAmount() : ZERO, ledgers.charges(paymentId), notes);
+    }
+
+    private Breakdown breakdown(LoanLedger ledger, Long paymentId, String code, String status,
+                                       BigDecimal received, List<LedgerPort.ChargeLine> charges, List<String> notes) {
+        List<Movement> own = ledger.movements().stream()
+                .filter(m -> paymentId.equals(m.paymentId()))
+                .toList();
+        BigDecimal interest = sum(own, Movement.Concept.INTEREST);
+        BigDecimal moratory = sum(own, Movement.Concept.MORATORY);
+        BigDecimal principal = sum(own, Movement.Concept.PRINCIPAL);
+        BigDecimal balance = sum(own, Movement.Concept.BALANCE);
+        BigDecimal refunded = ledger.refunded(paymentId);
+        boolean tracked = own.stream().anyMatch(m -> m.kind() == Movement.Kind.RECEIPT);
+        BigDecimal credit = tracked ? received.subtract(interest).subtract(moratory).subtract(principal)
+                .subtract(balance).subtract(refunded) : ZERO;
+
+        Map<Integer, AmortizationSchedule> schedule = ledger.loan().getSchedule().stream()
+                .collect(Collectors.toMap(AmortizationSchedule::getInstallmentNumber, Function.identity()));
+        List<InstallmentShare> shares = own.stream()
+                .map(Movement::installment)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .map(number -> {
+                    List<Movement> part = own.stream().filter(m -> number.equals(m.installment())).toList();
+                    AmortizationSchedule installment = schedule.get(number);
+                    return new InstallmentShare(number, installment.getDueDate(),
+                            sum(part, Movement.Concept.INTEREST), sum(part, Movement.Concept.MORATORY),
+                            sum(part, Movement.Concept.PRINCIPAL),
+                            installment.getPaidAmount().compareTo(installment.getTotalAmount()) >= 0);
+                })
+                .toList();
+        List<Integer> pending = ledger.loan().getSchedule().stream()
+                .filter(i -> i.getPaidAmount().compareTo(i.getTotalAmount()) < 0)
+                .map(AmortizationSchedule::getInstallmentNumber)
+                .sorted()
+                .toList();
+        LocalDate today = accounts.today();
+        if (ledger.loan().getSchedule().isEmpty()) {
+            notes.add("El préstamo no tiene calendario de cuotas: el dinero se abona al saldo");
+        }
+        return new Breakdown(PREVIEW.equals(paymentId) ? null : paymentId, code, status, received, interest, moratory,
+                principal, balance, credit, refunded, shares, pending, ledger.loan().getOutstandingBalance(),
+                ledger.totalDue(today), charges, notes);
+    }
+
+    // ==================== Conciliación ====================
+
+    /** Compara lo guardado con el historial y con los pagos registrados. Informa; no corrige. */
+    public Reconciliation reconcile(Long loanId) {
+        Loan entity = entity(loanId);
+        LoanLedger ledger = accounts.read(loanId);
+        com.afico.domain.model.Loan loan = ledger.loan();
+        List<Movement> movements = ledger.movements();
+        List<Difference> differences = new ArrayList<>();
+
+        BigDecimal credit = ledger.unusedByPayment().values().stream().reduce(ZERO, BigDecimal::add)
+                .add(movements.stream()
+                        .filter(m -> m.kind() == Movement.Kind.REFUND && m.paymentId() == null)
+                        .map(Movement::amount).reduce(ZERO, BigDecimal::add));
+        BigDecimal scheduledPending = loan.getSchedule().stream()
+                .map(i -> i.getTotalAmount().subtract(i.getPaidAmount()).max(ZERO))
+                .reduce(ZERO, BigDecimal::add);
+        boolean counts = loan.acceptsPayments() || "PAID".equals(loan.getStatus());
+        BigDecimal rebuiltPaid = sum(movements, Movement.Concept.INTEREST)
+                .add(sum(movements, Movement.Concept.PRINCIPAL))
+                .add(sum(movements, Movement.Concept.BALANCE))
+                .add(counts ? credit.min(scheduledPending) : ZERO);
+        differ(differences, "Pagado del préstamo contra el historial", entity.getPaidAmount(), rebuiltPaid);
+        differ(differences, "Saldo a favor contra el historial", entity.getAdvanceAmount(), credit);
+        differ(differences, "Saldo pendiente contra total menos pagado", entity.getBalance(),
+                entity.getTotalAmount().subtract(entity.getPaidAmount()));
+        for (AmortizationSchedule installment : loan.getSchedule()) {
+            List<Movement> part = movements.stream()
+                    .filter(m -> Objects.equals(installment.getInstallmentNumber(), m.installment()))
+                    .toList();
+            differ(differences, "Cuota " + installment.getInstallmentNumber() + " contra el historial",
+                    installment.getPaidAmount(),
+                    sum(part, Movement.Concept.INTEREST).add(sum(part, Movement.Concept.PRINCIPAL)));
+        }
+
+        BigDecimal money = payments.findByLoanId(loanId).stream()
+                .filter(p -> Payment.STATUS_COMPLETED.equals(p.getStatus()))
+                .map(p -> p.getAmount().subtract(ledger.refunded(p.getId())))
+                .reduce(ZERO, BigDecimal::add);
+        BigDecimal reflected = entity.getPaidAmount().add(sum(movements, Movement.Concept.MORATORY))
+                .add(ledger.surplus());
+        if (reflected.compareTo(money) > 0) {
+            differences.add(new Difference("Pagado sin un pago registrado que lo respalde", reflected, money));
+        } else if (reflected.compareTo(money) < 0) {
+            differences.add(new Difference("Dinero recibido que no se refleja en el préstamo", reflected, money));
+        }
+
+        List<String> pending = new ArrayList<>();
+        if (idempotency.hasOpenCharge(loanId)) {
+            pending.add("Hay un cobro con tarjeta sin confirmar: consúltelo en la pasarela antes de volver a cobrar");
+        }
+        if (payments.findByLoanId(loanId).stream().anyMatch(p -> Payment.STATUS_PENDING.equals(p.getStatus()))) {
+            pending.add("Hay pagos pendientes de confirmación");
+        }
+        return new Reconciliation(differences.isEmpty(), entity.getPaidAmount(), money, differences, pending);
+    }
+
+    private static void differ(List<Difference> differences, String concept, BigDecimal recorded,
+                               BigDecimal expected) {
+        if (recorded.compareTo(expected) != 0) {
+            differences.add(new Difference(concept, recorded, expected));
+        }
+    }
+
+    /** Neto aplicado de un concepto (aplicaciones, reversos y apertura). */
+    private static BigDecimal sum(List<Movement> movements, Movement.Concept concept) {
+        return movements.stream()
+                .filter(m -> m.concept() == concept)
+                .map(Movement::amount)
+                .reduce(ZERO, BigDecimal::add);
+    }
+
+    private Loan entity(Long loanId) {
+        return loans.findById(loanId).orElseThrow(() -> new ResourceNotFoundException("Préstamo no encontrado"));
+    }
+
+    private static String name(Enum<?> value) {
+        return value == null ? null : value.name();
+    }
+}

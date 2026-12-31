@@ -22,6 +22,7 @@ public class AmortizationSchedule {
     private BigDecimal paidAmount;
     private String status; // PENDING, PARTIAL, PAID (la mora se deriva de dueDate)
     private LocalDate paymentDate;
+    private boolean breakdownMissing; // la base no separa capital e interés: no se puede calcular mora
 
     // Constructors
     public AmortizationSchedule() {
@@ -118,6 +119,14 @@ public class AmortizationSchedule {
 
     public void setPaymentDate(LocalDate paymentDate) {
         this.paymentDate = paymentDate;
+    }
+
+    public boolean isBreakdownMissing() {
+        return breakdownMissing;
+    }
+
+    public void setBreakdownMissing(boolean breakdownMissing) {
+        this.breakdownMissing = breakdownMissing;
     }
 
     @Override

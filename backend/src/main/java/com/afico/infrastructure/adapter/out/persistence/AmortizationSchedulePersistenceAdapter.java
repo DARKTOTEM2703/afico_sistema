@@ -36,7 +36,7 @@ public class AmortizationSchedulePersistenceAdapter implements SaveAmortizationS
 
     @Override
     public List<AmortizationSchedule> findByLoanId(Long loanId) {
-        return repository.findByLoanIdOrderByPaymentNumberAsc(loanId).stream().map(this::toDomain).toList();
+        return repository.findByLoanIdOrderByPaymentNumberAsc(loanId).stream().map(AmortizationSchedulePersistenceAdapter::toDomain).toList();
     }
 
     private static PaymentSchedule newEntity(AmortizationSchedule s) {
@@ -50,7 +50,7 @@ public class AmortizationSchedulePersistenceAdapter implements SaveAmortizationS
         return e;
     }
 
-    private AmortizationSchedule toDomain(PaymentSchedule e) {
+    public static AmortizationSchedule toDomain(PaymentSchedule e) {
         BigDecimal interest = e.getInterestAmount() != null ? e.getInterestAmount() : BigDecimal.ZERO;
         AmortizationSchedule s = new AmortizationSchedule(e.getLoanId(), e.getPaymentNumber(), e.getDueDate(),
                 e.getExpectedAmount().subtract(interest), interest);
@@ -58,6 +58,7 @@ public class AmortizationSchedulePersistenceAdapter implements SaveAmortizationS
         s.setPaidAmount(e.getPaidAmount() != null ? e.getPaidAmount() : BigDecimal.ZERO);
         s.setPaymentDate(e.getPaymentDate());
         s.setStatus(e.getStatus());
+        s.setBreakdownMissing(e.getInterestAmount() == null);
         return s;
     }
 }

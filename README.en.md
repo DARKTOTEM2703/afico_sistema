@@ -12,6 +12,8 @@ Field collection needs to know whom to visit first, avoid double charges and kee
 
 Office (clients, loans, refinancing, payments, users, collector location, optional AI portfolio summary); collector mobile view (prioritized route, geolocated collection, client QR, safe retries); client portal through an expiring personal link.
 
+Every payment shows where each peso went (interest, principal, late interest, advance payment). Money held in advance is applied to each installment on its due date; late interest is charged only when the loan's contract terms are fully captured; refunds need a second person. Policy (Spanish): [docs/politica-financiera.md](docs/politica-financiera.md).
+
 ## Architecture
 
 ```mermaid
@@ -50,9 +52,9 @@ Results for this copy (2026-12-30, local):
 
 | Check | Result |
 |---|---|
-| API (`mvn test`, Testcontainers) | 165/165 |
+| API (`mvn test`, Testcontainers) | 195/195 |
 | Web lint, types, build | Pass |
-| Web Vitest | 41/41 |
+| Web Vitest | 42/42 |
 | End to end (Playwright) | 16/16 |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
@@ -75,7 +77,9 @@ Web app as API proxy; a single payment use case keyed by UUID; rate limits in Po
 - A rotated refresh token is rejected, but reusing it does not revoke the other sessions.
 - A loan allows only one unconfirmed card charge. If the gateway's answer never arrives (no webhook, no retry with the same key), card charges for that loan stay on hold until reviewed by hand.
 - Two consecutive partial charges are not flagged as duplicates; payment links and cash collection are not blocked while a card charge is in flight.
-- Partial refunds are logged and reconciled by hand.
+- Refunds are requested, authorized and reconciled in the app, but money is returned outside it.
+- The lender's legal status is undetermined, VAT on interest is not modeled, and the late-interest and advance-payment rules need legal review.
+- Migration `V17` needs a backup first; it has a tested manual rollback. Not applied to production.
 - A collector can only open receipts they uploaded; older receipts are office-only.
 - Access tokens stay valid up to 15 minutes after logout.
 - No offline mode; phone QR scanning untested; legal review required before real use.
