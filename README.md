@@ -111,7 +111,7 @@ Sin demo pública enlazada.
 | Semáforo de atraso calculado al consultar | Sin datos desactualizados; más cálculo por consulta |
 | Arquitectura hexagonal parcial | Completa en préstamos y pagos; el resto usa repositorios directamente |
 
-Reglas principales: ninguna cuota vence en domingo; hasta 7 días de atraso es `ATRASADO`, después `MUY_ATRASADO`; la ruta prioriza por atraso, cuotas acumuladas y tiempo sin pagar (pesos iniciales, ajustables); interés fijo.
+Reglas principales: ninguna cuota vence en domingo; semáforo de 0, 1–7, 8–30 y 31+ días (límites ajustables); la ruta prioriza por atraso, cuotas acumuladas y tiempo sin pagar (pesos iniciales, ajustables); los préstamos nuevos usan cuota fija sobre saldos con tasa anual, y el cargo fijo queda como opción.
 
 ## Limitaciones y pendientes
 

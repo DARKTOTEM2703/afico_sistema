@@ -1,5 +1,8 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.application.port.out.BusinessCalendar;
+import com.afico.domain.service.DelinquencyPolicy;
+import com.afico.infrastructure.service.DelinquencyRanges;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.infrastructure.adapter.in.web.dto.InstallmentView;
 import com.afico.infrastructure.adapter.in.web.dto.LoanView;
@@ -25,11 +28,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Clock;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -55,7 +59,8 @@ public class LoanApiController {
     private final CollectionRouteService route;
     private final PortalAccessService portal;
     private final CurrentUser currentUser;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
+    private final DelinquencyRanges ranges;
 
     @GetMapping
     @Operation(summary = "Listar préstamos", description = "Paginado; el total va en X-Total-Count")
@@ -67,7 +72,7 @@ public class LoanApiController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             Authentication authentication) {
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = calendar.today();
         Specification<Loan> filter = Specification.allOf(
                 hasStatus(status == null || status.isBlank() ? null : status.toUpperCase()),
                 ofClient(clientId),
@@ -77,21 +82,44 @@ public class LoanApiController {
         Sort order = overdue ? Sort.by("nextPaymentDate", "id") : Sort.by(Sort.Direction.DESC, "createdAt", "id");
         var found = loans.findAll(filter, PagedResponse.pageable(page, size, order));
         var summaries = finance.summaries(found.getContent());
-        return PagedResponse.of(found, loan -> LoanView.of(loan, today, summaries.get(loan.getId())));
+        var levels = ranges.current();
+        return PagedResponse.of(found, loan -> LoanView.of(loan, today, summaries.get(loan.getId()), levels));
     }
 
     @GetMapping("/{id}")
     @Operation(summary = "Detalle de un préstamo")
     public LoanView get(@PathVariable Long id, Authentication authentication) {
         Loan loan = accessible(id, authentication);
-        return LoanView.of(loan, LocalDate.now(clock), finance.summary(loan));
+        return LoanView.of(loan, calendar.today(), finance.summary(loan), ranges.current());
+    }
+
+    @GetMapping("/{id}/statement")
+    @Operation(summary = "Resumen, intereses y morosidad del préstamo, con el origen de cada importe")
+    public LoanFinanceService.Statement statement(@PathVariable Long id, Authentication authentication) {
+        accessible(id, authentication);
+        return finance.statement(id, ranges.current());
+    }
+
+    @GetMapping("/delinquency-ranges")
+    @Operation(summary = "Rangos del semáforo de mora")
+    public DelinquencyPolicy.Ranges ranges() {
+        return ranges.current();
+    }
+
+    @PutMapping("/delinquency-ranges")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional
+    @Operation(summary = "Cambiar los rangos del semáforo (informativo: no aplica cargos)")
+    public DelinquencyPolicy.Ranges saveRanges(@RequestBody DelinquencyPolicy.Ranges request,
+                                               Authentication authentication) {
+        return ranges.save(request, currentUser.from(authentication).getId());
     }
 
     @GetMapping("/{id}/schedule")
     @Operation(summary = "Cronograma de cuotas")
     public List<InstallmentView> schedule(@PathVariable Long id, Authentication authentication) {
         accessible(id, authentication);
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = calendar.today();
         var moratory = finance.moratoryByInstallment(id);
         return schedules.findByLoanIdOrderByPaymentNumberAsc(id).stream()
                 .map(installment -> InstallmentView.of(installment, today,
@@ -115,11 +143,12 @@ public class LoanApiController {
     @GetMapping("/by-magic-link/{token}")
     @Operation(summary = "Portal: préstamos del cliente", description = "El token del enlace es la credencial")
     public List<LoanView> byMagicLink(@PathVariable String token) {
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = calendar.today();
         List<Loan> found = loans.findByClientIdOrderByCreatedAtDesc(portal.clientFor(token).getId());
         var summaries = finance.summaries(found);
+        var levels = ranges.current();
         return found.stream()
-                .map(loan -> LoanView.of(loan, today, summaries.get(loan.getId())))
+                .map(loan -> LoanView.of(loan, today, summaries.get(loan.getId()), levels))
                 .toList();
     }
 

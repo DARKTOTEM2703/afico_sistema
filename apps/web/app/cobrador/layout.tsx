@@ -7,6 +7,7 @@ import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
 import { AuthGate } from "@/components/AuthGate";
 import { LocationReporter } from "@/components/LocationReporter";
+import { SimulatedDateNotice } from "@/components/simulation/SimulatedDate";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { OFFICE_ROLES } from "@/lib/roles";
 
@@ -78,6 +79,7 @@ export default function CobradorLayout({ children }: { children: React.ReactNode
             </div>
           </div>
         </header>
+        <SimulatedDateNotice />
 
         <main id="main-content" className="mx-auto max-w-6xl px-4 py-6 md:px-6">
           {children}

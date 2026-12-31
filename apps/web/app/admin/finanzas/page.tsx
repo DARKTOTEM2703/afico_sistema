@@ -7,7 +7,10 @@ import { Alert, Badge, QueryState, type Tone } from "@/components/kit/feedback";
 import { Card, PageHeader } from "@/components/kit/layout";
 import { Expenses } from "@/components/simulation/Expenses";
 import { OfferComparison } from "@/components/simulation/OfferComparison";
-import { day, isoDay, money } from "@/lib/format";
+import { SimulatedDateCard } from "@/components/simulation/SimulatedDate";
+import { day, money } from "@/lib/format";
+import { useAuth } from "@/lib/hooks/useAuth";
+import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { simulationService } from "@/lib/services/simulation.service";
 import { staffService } from "@/lib/services/staff.service";
 import type { SimulationIndicator } from "@/lib/types/api.types";
@@ -46,8 +49,11 @@ function Indicator({ item }: { item: SimulationIndicator }) {
 }
 
 export default function FinancePage() {
-  const [from, setFrom] = useState(() => isoDay().slice(0, 8) + "01");
-  const [to, setTo] = useState(() => isoDay());
+  const { user } = useAuth();
+  const { date: today } = useBusinessDate();
+  const [range, setRange] = useState({ from: "", to: "" }); // vacío: del primer día del mes a la fecha en uso
+  const from = range.from || today.slice(0, 8) + "01";
+  const to = range.to || today;
   const [collectorId, setCollectorId] = useState("");
   const collectors = useQuery({ queryKey: ["collectors"], queryFn: staffService.activeCollectors });
   const board = useQuery({
@@ -59,9 +65,10 @@ export default function FinancePage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Simulación financiera" subtitle="Cartera ficticia. Nada de esto es dinero real." />
+      {user?.role === "ADMIN" && <SimulatedDateCard />}
       <div className="grid gap-3 sm:grid-cols-3">
-        <TextField id="from" label="Desde" type="date" filter value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        <TextField id="to" label="Hasta" type="date" filter value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+        <TextField id="from" label="Desde" type="date" filter value={from} max={to} onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))} />
+        <TextField id="to" label="Hasta" type="date" filter value={to} min={from} onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))} />
         <div className="space-y-1.5">
           <label htmlFor="collector-filter" className="block text-sm font-medium">Cobrador</label>
           <select

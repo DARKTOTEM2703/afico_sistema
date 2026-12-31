@@ -8,7 +8,8 @@ import { SearchField, Segmented } from "@/components/kit/controls";
 import { Badge, QueryState } from "@/components/kit/feedback";
 import { Card, DataTable, PageHeader, Stat } from "@/components/kit/layout";
 import { PaymentDetailDialog } from "@/components/loans/LoanFinance";
-import { METHOD_LABELS, dateTime, isoDay, money, percent } from "@/lib/format";
+import { METHOD_LABELS, dateTime, isoDay, money, parseDay, percent } from "@/lib/format";
+import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { paymentService } from "@/lib/services/payment.service";
 import type { Payment } from "@/lib/types/api.types";
 
@@ -38,12 +39,13 @@ export default function AdminPagosPage() {
   const [search, setSearch] = useState("");
   const [range, setRange] = useState<Range>("0");
   const [selected, setSelected] = useState<Payment | null>(null);
+  const { date: today } = useBusinessDate();
   const payments = useQuery({
-    queryKey: ["payments", "list", range],
+    queryKey: ["payments", "list", range, today],
     queryFn: () => {
-      const from = new Date();
+      const from = parseDay(today);
       from.setDate(from.getDate() - Number(range));
-      return paymentService.list(isoDay(from), isoDay(), LIMIT);
+      return paymentService.list(isoDay(from), today, LIMIT);
     },
     placeholderData: keepPreviousData,
   });

@@ -51,11 +51,11 @@ class LoanMathTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,AL_CORRIENTE", "1,ATRASADO", "7,ATRASADO", "8,MUY_ATRASADO"})
+    @CsvSource({"0,AL_CORRIENTE", "1,ATRASADO", "7,ATRASADO", "8,MUY_ATRASADO", "30,MUY_ATRASADO", "31,PROLONGADO"})
     void semaforoDeMora(int days, String expected) {
         LocalDate today = LocalDate.of(2026, 1, 20);
         assertThat(DelinquencyPolicy.daysOverdue(today.minusDays(days), today)).isEqualTo(days);
-        assertThat(DelinquencyPolicy.statusFor(days)).isEqualTo(expected);
+        assertThat(DelinquencyPolicy.statusFor(days, DelinquencyPolicy.Ranges.DEFAULT)).isEqualTo(expected);
     }
 
     @Test

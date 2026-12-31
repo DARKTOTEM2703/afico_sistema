@@ -6,7 +6,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -40,12 +39,9 @@ public class LoanService {
 
         List<AmortizationSchedule> schedule = new ArrayList<>();
 
-        // Cuotas iguales redondeadas hacia abajo; la última absorbe los centavos para que la suma sea exacta
         int count = loan.getNumberOfInstallments();
-        BigDecimal installmentAmount = loan.getInstallmentAmount();
-        BigDecimal installmentInterest = loan.getTotalInterest()
-                .divide(BigDecimal.valueOf(count), 2, RoundingMode.DOWN);
-        BigDecimal allButLast = BigDecimal.valueOf(count - 1L);
+        List<Amortization.Share> shares = Amortization.schedule(loan.getInterestMethod(), loan.getPrincipalAmount(),
+                loan.getInterestRate(), loan.getFrequency(), count);
 
         LocalDate currentDate = loan.getStartDate();
 
@@ -58,15 +54,8 @@ public class LoanService {
             // RN-01: Skip Sundays for ALL frequencies
             currentDate = skipSundays(currentDate);
 
-            boolean last = i == count;
-            BigDecimal amount = last
-                    ? loan.getTotalPayableAmount().subtract(installmentAmount.multiply(allButLast))
-                    : installmentAmount;
-            BigDecimal interest = last
-                    ? loan.getTotalInterest().subtract(installmentInterest.multiply(allButLast))
-                    : installmentInterest;
-
-            schedule.add(new AmortizationSchedule(loan.getId(), i, currentDate, amount.subtract(interest), interest));
+            Amortization.Share share = shares.get(i - 1);
+            schedule.add(new AmortizationSchedule(loan.getId(), i, currentDate, share.principal(), share.interest()));
         }
 
         loan.setSchedule(schedule);
@@ -120,7 +109,7 @@ public class LoanService {
      */
     public Loan handleLoanRefinancing(Loan previousLoan, BigDecimal outstandingBalance,
                                       String newFrequency, int newNumberOfInstallments,
-                                      BigDecimal newInterestRate) {
+                                      BigDecimal newInterestRate, LocalDate today) {
         log.info("Refinancing loan {} with outstanding balance: {}", previousLoan.getId(), outstandingBalance);
 
         Loan newLoan = new Loan(
@@ -129,12 +118,14 @@ public class LoanService {
             newInterestRate,
             newFrequency,
             newNumberOfInstallments,
-            LocalDate.now()
+            today,
+            previousLoan.getInterestMethod() // el refinanciamiento conserva el método del original
         );
+        newLoan.setTermMonths(previousLoan.getTermMonths());
         newLoan.setStatus("ACTIVE");
         newLoan.setPreviousLoanId(previousLoan.getId());
         newLoan.setRolloverBalance(outstandingBalance);
-        newLoan.setRolloverDate(LocalDate.now());
+        newLoan.setRolloverDate(today);
         newLoan.setCollectorId(previousLoan.getCollectorId());
 
         log.info("New refinanced loan created (unsaved) for client: {}", newLoan.getClientId());

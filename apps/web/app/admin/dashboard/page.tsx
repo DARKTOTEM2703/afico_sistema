@@ -8,14 +8,17 @@ import { PortfolioSummary } from "@/components/PortfolioSummary";
 import { buttonClass } from "@/components/kit/controls";
 import { QueryState } from "@/components/kit/feedback";
 import { Card, DataTable, PageHeader, Stat } from "@/components/kit/layout";
-import { dateTime, isoDay, money, percent } from "@/lib/format";
+import { Semaphore } from "@/components/loans/Semaphore";
+import { dateTime, money, percent } from "@/lib/format";
+import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { loanService } from "@/lib/services/loan.service";
 import { paymentService } from "@/lib/services/payment.service";
 
 export default function AdminDashboardPage() {
   const dashboard = useQuery({ queryKey: ["loans", "dashboard"], queryFn: loanService.dashboard });
   const route = useQuery({ queryKey: ["loans", "route"], queryFn: loanService.route, select: (stops) => stops.filter((s) => s.priority > 0) });
-  const today = useQuery({ queryKey: ["payments", "list", "0"], queryFn: () => paymentService.list(isoDay(), isoDay()) });
+  const { date } = useBusinessDate();
+  const today = useQuery({ queryKey: ["payments", "list", "0", date], queryFn: () => paymentService.list(date, date) });
 
   return (
     <div className="space-y-8">
@@ -30,13 +33,13 @@ export default function AdminDashboardPage() {
         {(d) => (
           <div className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Stat label="Saldo por cobrar" value={money(d.saldoPendiente)} detail={`${d.prestamosActivos} préstamos activos`} />
+              <Stat label="Saldo por cobrar" value={money(d.saldoPendiente)} detail={`${d.prestamosActivos} préstamos por cobrar`} />
               <Stat label="Cobrado hoy" value={money(d.montoRecuperadoHoy)} detail={`${d.pagosHoy} pagos`} />
               <Stat label="Saldo con atraso" value={money(d.saldoVencido)} detail={`${d.morosos} préstamos con atraso`} />
               <Stat
                 label="Cartera en riesgo"
                 value={percent(d.carteraEnRiesgo)}
-                detail={`${d.muyAtrasados} con más de 7 días: ${money(d.saldoMuyAtrasado)}`}
+                detail={`${d.muyAtrasados} con más de ${d.rangos.recentMaxDays} días: ${money(d.saldoMuyAtrasado)}`}
               />
             </div>
             <div className="grid gap-6 lg:grid-cols-3">
@@ -45,7 +48,7 @@ export default function AdminDashboardPage() {
                 <CollectionChart data={d.cobranzaDiaria} />
               </Card>
               <Card className="p-6">
-                <h2 className="text-base font-semibold">Préstamos activos</h2>
+                <h2 className="text-base font-semibold">Préstamos por cobrar</h2>
                 <dl className="mt-4 space-y-3 text-sm">
                   {[
                     ["Capital colocado", money(d.capitalColocado)],
@@ -61,6 +64,7 @@ export default function AdminDashboardPage() {
                 </dl>
               </Card>
             </div>
+            <Semaphore dashboard={d} />
           </div>
         )}
       </QueryState>

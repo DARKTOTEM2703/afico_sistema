@@ -157,7 +157,7 @@ class AccessTest extends IntegrationTest {
         assertThat(route.path(0).path("loanId").asLong()).isEqualTo(late);
         assertThat(route.path(0).path("priority").asInt()).isPositive();
         assertThat(route.path(0).path("reasons").toString())
-                .contains("7 días de atraso", "Mañana pasa a muy atrasado", "cuotas por cobrar", "No ha hecho ningún pago");
+                .contains("7 días de atraso", "Mañana pasa a requerir seguimiento", "cuotas por cobrar", "No ha hecho ningún pago");
         assertThat(route.path(1).path("reasons").path(0).asText()).isEqualTo("Vence hoy");
     }
 

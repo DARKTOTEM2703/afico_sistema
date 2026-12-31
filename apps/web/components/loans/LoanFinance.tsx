@@ -6,9 +6,10 @@ import { Button, SelectField, TextField } from "@/components/kit/controls";
 import { Alert, Badge, QueryState, type Tone } from "@/components/kit/feedback";
 import { Card, Dialog } from "@/components/kit/layout";
 import { PaymentBreakdown, RATE_PERIOD, ROUNDING } from "@/components/loans/PaymentBreakdown";
-import { dateTime, day, isoDay, money } from "@/lib/format";
+import { dateTime, day, money } from "@/lib/format";
 import { text } from "@/lib/forms";
 import { useAuth } from "@/lib/hooks/useAuth";
+import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { MONEY_LABELS } from "@/lib/payment-labels";
 import { financeService } from "@/lib/services/finance.service";
 import type {
@@ -131,6 +132,7 @@ export function PaymentDetailDialog({ loanId, payment, onClose }: { loanId: stri
 
 function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: LoanFinance; onClose: () => void }) {
   const refresh = useRefresh();
+  const { date: today } = useBusinessDate();
   const save = useMutation({
     mutationFn: (terms: MoratoryTermsInput) => financeService.saveTerms(loanId, terms),
     onSuccess: async () => {
@@ -172,7 +174,7 @@ function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: Lo
           <option value="">Sin dato</option>
           {Object.entries(ROUNDING).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </SelectField>
-        <TextField id="accrualStart" label="Cobrar mora desde" hint="Una fecha anterior a hoy cobra atrasos pasados." type="date" defaultValue={terms.accrualStart ?? isoDay()} />
+        <TextField id="accrualStart" label="Cobrar mora desde" hint="Una fecha anterior a hoy cobra atrasos pasados." type="date" defaultValue={terms.accrualStart ?? today} />
         {save.isError && <Alert>{save.error.message}</Alert>}
         <Button type="submit" busy={save.isPending} className="w-full">Guardar condiciones</Button>
       </form>
@@ -228,27 +230,28 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
   );
 }
 
-/** Mora, pago adelantado, devoluciones y conciliación de un préstamo (pantalla de oficina). */
-export function LoanFinanceCard({ loanId }: { loanId: string }) {
+const useFinance = (loanId: string) =>
+  useQuery({ queryKey: ["loans", loanId, "finance"], queryFn: () => financeService.get(loanId) });
+
+/** Interés moratorio: cuánto, de qué cuotas sale y con qué condiciones del contrato. */
+export function MoratoryCard({ loanId }: { loanId: string }) {
   const { user } = useAuth();
-  const refresh = useRefresh();
-  const [dialog, setDialog] = useState<"terms" | "return" | "waive" | null>(null);
-  const finance = useQuery({ queryKey: ["loans", loanId, "finance"], queryFn: () => financeService.get(loanId) });
-  const adjustments = useQuery({ queryKey: ["loans", loanId, "adjustments"], queryFn: () => financeService.adjustments(loanId) });
-  const reconciliation = useMutation({ mutationFn: () => financeService.reconcile(loanId) });
-  const consent = useMutation({ mutationFn: (reference: string) => financeService.saveConsent(loanId, reference), onSuccess: refresh });
+  const [dialog, setDialog] = useState<"terms" | "waive" | null>(null);
+  const finance = useFinance(loanId);
   const approver = user?.role === "ADMIN" || user?.role === "GERENTE";
 
   return (
     <Card className="space-y-4 p-5">
-      <h2 className="text-base font-semibold">Mora, adelantos y devoluciones</h2>
+      <h2 className="text-base font-semibold">Interés moratorio</h2>
       <QueryState query={finance} loading="Cargando…">
         {(f) => (
           <div className="space-y-4 text-sm">
+            <p className="text-muted-foreground">
+              Se cobra solo sobre el capital de cuotas vencidas, desde el día siguiente al vencimiento y únicamente con la
+              tasa del contrato. No genera mora sobre mora.
+            </p>
             <dl className="space-y-1.5">
-              <div className="flex justify-between gap-3"><dt>{MONEY_LABELS.credit}</dt><dd className="tabular-nums">{money(f.credit)}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Interés moratorio por cobrar</dt><dd className="tabular-nums">{money(f.moratoryDue)}</dd></div>
-              <div className="flex justify-between gap-3 font-semibold"><dt>Total por cobrar</dt><dd className="tabular-nums">{money(f.totalDue)}</dd></div>
+              <div className="flex justify-between gap-3 font-semibold"><dt>Interés moratorio por cobrar</dt><dd className="tabular-nums">{money(f.moratoryDue)}</dd></div>
             </dl>
             {f.reviewReasons.length > 0 && <Alert tone="warning">Mora pendiente de revisión. {f.reviewReasons.join(". ")}.</Alert>}
             {f.moratoryLines.length > 0 && (
@@ -263,8 +266,38 @@ export function LoanFinanceCard({ loanId }: { loanId: string }) {
             {f.legalFigure === "PENDIENTE" && <p className="text-xs text-muted-foreground">Clasificación jurídica pendiente.</p>}
             <div className="flex flex-wrap gap-2">
               {approver && <Button variant="outline" onClick={() => setDialog("terms")}>Condiciones de mora</Button>}
-              {f.credit > 0 && <Button variant="outline" onClick={() => setDialog("return")}>Devolver adelanto</Button>}
               {f.moratoryDue > 0 && <Button variant="outline" onClick={() => setDialog("waive")}>Condonar mora</Button>}
+            </div>
+            {dialog === "terms" && <TermsDialog loanId={loanId} finance={f} onClose={() => setDialog(null)} />}
+            {dialog === "waive" && <RefundDialog loanId={loanId} type="MORATORY_WAIVER" max={f.moratoryDue} onClose={() => setDialog(null)} />}
+          </div>
+        )}
+      </QueryState>
+    </Card>
+  );
+}
+
+/** Pago adelantado, devoluciones, condonaciones por autorizar y conciliación (pantalla de oficina). */
+export function LoanFinanceCard({ loanId }: { loanId: string }) {
+  const { user } = useAuth();
+  const refresh = useRefresh();
+  const [returning, setReturning] = useState(false);
+  const finance = useFinance(loanId);
+  const adjustments = useQuery({ queryKey: ["loans", loanId, "adjustments"], queryFn: () => financeService.adjustments(loanId) });
+  const reconciliation = useMutation({ mutationFn: () => financeService.reconcile(loanId) });
+  const consent = useMutation({ mutationFn: (reference: string) => financeService.saveConsent(loanId, reference), onSuccess: refresh });
+
+  return (
+    <Card className="space-y-4 p-5">
+      <h2 className="text-base font-semibold">Adelantos, devoluciones y conciliación</h2>
+      <QueryState query={finance} loading="Cargando…">
+        {(f) => (
+          <div className="space-y-4 text-sm">
+            <dl className="space-y-1.5">
+              <div className="flex justify-between gap-3"><dt>{MONEY_LABELS.credit}</dt><dd className="tabular-nums">{money(f.credit)}</dd></div>
+            </dl>
+            <div className="flex flex-wrap gap-2">
+              {user && f.credit > 0 && <Button variant="outline" onClick={() => setReturning(true)}>Devolver adelanto</Button>}
               <Button variant="outline" busy={reconciliation.isPending} onClick={() => reconciliation.mutate()}>Conciliar</Button>
             </div>
             {f.consent ? (
@@ -292,9 +325,7 @@ export function LoanFinanceCard({ loanId }: { loanId: string }) {
                 {reconciliation.data.pending.map((p) => <span key={p} className="block">{p}</span>)}
               </Alert>
             )}
-            {dialog === "terms" && <TermsDialog loanId={loanId} finance={f} onClose={() => setDialog(null)} />}
-            {dialog === "return" && <RefundDialog loanId={loanId} type="ADVANCE_RETURN" max={f.credit} onClose={() => setDialog(null)} />}
-            {dialog === "waive" && <RefundDialog loanId={loanId} type="MORATORY_WAIVER" max={f.moratoryDue} onClose={() => setDialog(null)} />}
+            {returning && <RefundDialog loanId={loanId} type="ADVANCE_RETURN" max={f.credit} onClose={() => setReturning(false)} />}
           </div>
         )}
       </QueryState>

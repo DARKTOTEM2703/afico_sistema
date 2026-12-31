@@ -20,6 +20,7 @@ import { useAuth } from "@/lib/hooks/useAuth";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
 import { AuthGate } from "@/components/AuthGate";
+import { SimulatedDateNotice } from "@/components/simulation/SimulatedDate";
 import { ROLE_LABELS, rolesFor } from "@/lib/roles";
 
 const NAV_ITEMS = [
@@ -135,6 +136,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           <AccessibilityToolbar />
         </header>
+        <SimulatedDateNotice />
 
         <main id="main-content" className="mx-auto w-full max-w-[1440px] flex-1 p-5 md:p-8">
           {children}

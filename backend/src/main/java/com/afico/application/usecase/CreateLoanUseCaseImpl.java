@@ -1,6 +1,8 @@
 package com.afico.application.usecase;
 
+import com.afico.application.dto.LoanConditions;
 import com.afico.application.port.in.CreateLoanUseCase;
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.application.port.out.SaveLoanPort;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
@@ -12,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
@@ -37,28 +38,13 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
     private final LoadClientPort loadClientPort;
     private final SaveAmortizationSchedulePort saveAmortizationSchedulePort;
     private final LoanService loanService;
+    private final BusinessCalendar calendar;
 
-    /**
-     * Creates a new loan with complete orchestration of validation, business logic, and persistence.
-     *
-     * Hexagonal Architecture Flow:
-     * Input Port (REST Controller) → Use Case (this method) → Domain Service → Output Ports → Persistence
-     *
-     * @param clientId The ID of the client requesting the loan
-     * @param principalAmount The requested loan amount
-     * @param interestRate Annual interest rate (%)
-     * @param frequency Payment frequency (DAILY, WEEKLY, MONTHLY)
-     * @param numberOfInstallments Number of payment installments
-     * @param startDate Fecha de la primera cuota
-     * @param collectorId Cobrador asignado (opcional)
-     * @return The created Loan with generated amortization schedule
-     */
     @Override
-    public Loan createLoan(Long clientId, BigDecimal principalAmount, BigDecimal interestRate,
-                          String frequency, int numberOfInstallments, LocalDate startDate, java.util.UUID collectorId) {
+    public Loan createLoan(Long clientId, LoanConditions conditions, LocalDate startDate, java.util.UUID collectorId) {
 
-        log.info("Starting loan creation for clientId: {}, amount: {}, frequency: {}, installments: {}",
-                clientId, principalAmount, frequency, numberOfInstallments);
+        log.info("Starting loan creation for clientId: {}, frequency: {}, method: {}, installments: {}",
+                clientId, conditions.frequency(), conditions.method(), conditions.installments());
 
         // Step 1: Validate Client
         var client = loadClientPort.loadClientById(clientId)
@@ -68,10 +54,12 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
         }
 
         // Step 2: Map DTO to Entity
-        Loan loan = new Loan(clientId, principalAmount, interestRate, frequency, numberOfInstallments, startDate);
+        Loan loan = new Loan(clientId, conditions.principal(), conditions.interestRate(), conditions.frequency(),
+                conditions.installments(), startDate, conditions.method());
+        loan.setTermMonths(conditions.termMonths());
+        loan.setGrantedOn(calendar.today());
         loan.setStatus("ACTIVE");
         loan.setCollectorId(collectorId);
-        loan.setCreatedDate(LocalDate.now());
 
         log.debug("Created loan entity for clientId: {}, loanId will be assigned on persistence", clientId);
 

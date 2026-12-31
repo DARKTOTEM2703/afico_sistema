@@ -7,6 +7,7 @@ import { Button } from "./controls";
 const TONES = {
   good: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300",
   warning: "bg-amber-500/20 text-amber-900 dark:text-amber-300",
+  alert: "bg-orange-500/20 text-orange-900 dark:text-orange-300",
   bad: "bg-rose-500/15 text-rose-800 dark:text-rose-300",
   neutral: "bg-muted text-foreground",
 };
@@ -20,10 +21,11 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   );
 }
 
-const DELINQUENCY: Record<PaymentStatus, [Tone, string]> = {
+export const DELINQUENCY: Record<PaymentStatus, [Tone, string]> = {
   AL_CORRIENTE: ["good", "Al corriente"],
-  ATRASADO: ["warning", "Atrasado"],
-  MUY_ATRASADO: ["bad", "Muy atrasado"],
+  ATRASADO: ["warning", "Atraso reciente"],
+  MUY_ATRASADO: ["alert", "Requiere seguimiento"],
+  PROLONGADO: ["bad", "Morosidad prolongada"],
 };
 
 /** Semáforo de cobranza (RN-02). El texto acompaña siempre al color. */

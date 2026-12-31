@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { day, isoDay, money, parseDay } from "@/lib/format";
-import { loanQuote } from "@/lib/loan-quote";
 import { destinationAfterLogin, homeFor, rolesFor } from "@/lib/roles";
 import { mapsUrl, planRoute } from "@/lib/services/route.service";
 import type { RouteStop } from "@/lib/types/api.types";
@@ -43,16 +42,6 @@ describe("formatos", () => {
     expect(money(1234.5)).toBe("$1,234.50");
     expect(money(null)).toBe("$0.00");
     expect(day(null)).toBe("—");
-  });
-});
-
-describe("vista previa del préstamo", () => {
-  it("aplica el interés fijo sobre el capital", () => {
-    expect(loanQuote(1000, 20, 26)).toEqual({ interest: 200, total: 1200, installment: 46.15 });
-  });
-  it("no calcula con datos incompletos", () => {
-    expect(loanQuote(0, 20, 26)).toBeNull();
-    expect(loanQuote(1000, 20, 0)).toBeNull();
   });
 });
 

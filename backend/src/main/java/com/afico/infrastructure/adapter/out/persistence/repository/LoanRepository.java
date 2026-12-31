@@ -40,23 +40,35 @@ public interface LoanRepository extends JpaRepository<Loan, Long>, JpaSpecificat
 
     boolean existsByClientIdAndCollectorId(Long clientId, UUID collectorId);
 
-    /** Cartera activa con cuota vencida o que vence a más tardar en la fecha dada. */
+    /**
+     * Cartera por cobrar (activa, vencida o en incumplimiento) con cuota vencida o que vence a más tardar en la
+     * fecha dada. Los marcados como vencidos entran aunque no tengan fecha.
+     */
     @EntityGraph(attributePaths = {"client", "collector"})
-    @Query("SELECT l FROM Loan l WHERE l.status = 'ACTIVE' AND l.balance > 0 AND l.nextPaymentDate <= :until")
+    @Query("""
+            SELECT l FROM Loan l WHERE l.status IN ('ACTIVE', 'OVERDUE', 'DEFAULTED')
+               AND (l.nextPaymentDate <= :until
+                    OR (l.nextPaymentDate IS NULL AND l.balance > 0 AND l.dueDate <= :until)
+                    OR (l.status <> 'ACTIVE' AND l.balance > 0))
+            """)
     List<Loan> findDueUntil(@Param("until") LocalDate until);
 
-    /** Totales de la cartera activa en una sola consulta (no carga préstamos en memoria). */
+    /** Totales de la cartera por cobrar en una sola consulta (no carga préstamos en memoria). */
     @Query("""
             SELECT COUNT(l) AS activeLoans,
                    COALESCE(SUM(l.amount), 0) AS principal,
                    COALESCE(SUM(l.totalAmount), 0) AS totalAmount,
                    COALESCE(SUM(l.paidAmount), 0) AS paidAmount,
                    COALESCE(SUM(l.balance), 0) AS balance,
-                   COALESCE(SUM(CASE WHEN l.nextPaymentDate < :today THEN 1 ELSE 0 END), 0) AS overdueLoans,
-                   COALESCE(SUM(CASE WHEN l.nextPaymentDate < :today THEN l.balance ELSE 0 END), 0) AS overdueBalance,
-                   COALESCE(SUM(CASE WHEN l.nextPaymentDate < :veryLateBefore THEN 1 ELSE 0 END), 0) AS veryLateLoans,
-                   COALESCE(SUM(CASE WHEN l.nextPaymentDate < :veryLateBefore THEN l.balance ELSE 0 END), 0) AS veryLateBalance
-            FROM Loan l WHERE l.status = 'ACTIVE'
+                   COALESCE(SUM(CASE WHEN COALESCE(l.nextPaymentDate, l.dueDate) < :today OR l.status <> 'ACTIVE'
+                       THEN 1 ELSE 0 END), 0) AS overdueLoans,
+                   COALESCE(SUM(CASE WHEN COALESCE(l.nextPaymentDate, l.dueDate) < :today OR l.status <> 'ACTIVE'
+                       THEN l.balance ELSE 0 END), 0) AS overdueBalance,
+                   COALESCE(SUM(CASE WHEN COALESCE(l.nextPaymentDate, l.dueDate) < :veryLateBefore
+                       THEN 1 ELSE 0 END), 0) AS veryLateLoans,
+                   COALESCE(SUM(CASE WHEN COALESCE(l.nextPaymentDate, l.dueDate) < :veryLateBefore
+                       THEN l.balance ELSE 0 END), 0) AS veryLateBalance
+            FROM Loan l WHERE l.status IN ('ACTIVE', 'OVERDUE', 'DEFAULTED')
             """)
     PortfolioTotals portfolioTotals(@Param("today") LocalDate today, @Param("veryLateBefore") LocalDate veryLateBefore);
 

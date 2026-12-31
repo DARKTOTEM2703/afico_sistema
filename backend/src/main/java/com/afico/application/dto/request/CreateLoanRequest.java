@@ -1,5 +1,6 @@
 package com.afico.application.dto.request;
 
+import com.afico.application.dto.LoanConditions;
 import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -39,7 +40,15 @@ public class CreateLoanRequest {
     @Pattern(regexp = "DAILY|WEEKLY|BIWEEKLY|MONTHLY", message = "Frecuencia no soportada")
     private String frequency;
 
-    @NotNull(message = "Number of installments is required")
+    /** AMORTIZED (por omisión): cuota fija sobre saldos, tasa anual. FLAT: cargo fijo sobre el capital. */
+    @Pattern(regexp = "AMORTIZED|FLAT", message = "Método de cálculo no soportado")
+    private String interestMethod;
+
+    /** Se indica el plazo en meses o el número de cuotas. */
+    @Min(value = 1, message = "El plazo mínimo es 1 mes")
+    @Max(value = 360, message = "El plazo máximo es 360 meses")
+    private Integer termMonths;
+
     @Min(value = 1, message = "Minimum 1 installment")
     @Max(value = 365, message = "Maximum 365 installments")
     private Integer numberOfInstallments;
@@ -50,4 +59,9 @@ public class CreateLoanRequest {
 
     /** Cobrador asignado (opcional). */
     private java.util.UUID collectorId;
+
+    public LoanConditions conditions() {
+        return LoanConditions.of(principalAmount, interestRate, frequency, interestMethod, numberOfInstallments,
+                termMonths);
+    }
 }

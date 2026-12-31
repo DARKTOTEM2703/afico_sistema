@@ -96,6 +96,7 @@ public abstract class IntegrationTest {
         Map<String, Object> request = new HashMap<>(Map.of(
                 "clientId", client.getId().toString(), "principalAmount", 1000, "interestRate", 20,
                 "frequency", "DAILY", "numberOfInstallments", 7, "startDate", LocalDate.now().toString()));
+        request.put("interestMethod", "FLAT"); // estas pruebas esperan cargo fijo: 1,000 + 20 % = 1,200
         if (collector != null) {
             request.put("collectorId", collector.getId());
         }

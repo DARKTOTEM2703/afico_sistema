@@ -1,5 +1,6 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.dto.CollectorPayment;
 import com.afico.application.dto.PaymentReceipt;
 import com.afico.application.port.in.ProcessPaymentUseCase;
@@ -35,7 +36,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -56,7 +56,7 @@ public class PaymentApiController {
     private final LoanRepository loans;
     private final PortalAccessService portal;
     private final CurrentUser currentUser;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
 
     @PostMapping
     @Operation(summary = "Registrar un cobro",
@@ -80,7 +80,7 @@ public class PaymentApiController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "200") int limit) {
-        LocalDate end = to != null ? to : LocalDate.now(clock);
+        LocalDate end = to != null ? to : calendar.today();
         LocalDateTime start = (from != null ? from : end.minusDays(DEFAULT_RANGE_DAYS)).atStartOfDay();
         LocalDateTime until = end.plusDays(1).atStartOfDay();
         PageRequest page = PageRequest.of(0, Math.max(1, Math.min(limit, MAX_RESULTS)));
@@ -94,7 +94,7 @@ public class PaymentApiController {
     @Transactional(readOnly = true)
     @Operation(summary = "Cobros de hoy del usuario de la sesión")
     public List<PaymentView> today(Authentication authentication) {
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = calendar.today();
         return views(payments.findByCollectorBetween(currentUser.from(authentication).getId(),
                 today.atStartOfDay(), today.plusDays(1).atStartOfDay()));
     }

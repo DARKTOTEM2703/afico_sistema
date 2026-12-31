@@ -5,18 +5,26 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/kit/controls";
+import { Button, Segmented } from "@/components/kit/controls";
 import { Alert, Badge, LoanBadge, QueryState, type Tone } from "@/components/kit/feedback";
-import { Card, DataTable, Dialog, PageHeader, Stat } from "@/components/kit/layout";
+import { Card, DataTable, Dialog, PageHeader } from "@/components/kit/layout";
 import { CollectorSelect } from "@/components/loans/CollectorSelect";
-import { LoanFinanceCard, PaymentDetailDialog } from "@/components/loans/LoanFinance";
-import { FREQUENCY_LABELS, METHOD_LABELS, dateTime, day, money, percent } from "@/lib/format";
+import { LoanFinanceCard, MoratoryCard, PaymentDetailDialog } from "@/components/loans/LoanFinance";
+import { DelinquencySection, InterestSection, SummarySection } from "@/components/loans/LoanStatement";
+import { METHOD_LABELS, dateTime, day, money, percent } from "@/lib/format";
 import { text } from "@/lib/forms";
 import { useAuth } from "@/lib/hooks/useAuth";
-import { MONEY_LABELS } from "@/lib/payment-labels";
 import { loanService } from "@/lib/services/loan.service";
 import { paymentService } from "@/lib/services/payment.service";
 import type { Installment, Loan, Payment } from "@/lib/types/api.types";
+
+type Section = "resumen" | "calendario" | "intereses" | "morosidad";
+const SECTIONS = [
+  { value: "resumen", label: "Resumen" },
+  { value: "calendario", label: "Calendario" },
+  { value: "intereses", label: "Intereses" },
+  { value: "morosidad", label: "Morosidad" },
+] as const;
 
 const INSTALLMENT: Record<Installment["status"], [Tone, string]> = {
   PENDING: ["neutral", "Pendiente"],
@@ -64,9 +72,15 @@ function RefinanceDialog({ loan, onClose }: { loan: Loan; onClose: () => void })
         {refinance.isError && <Alert>{refinance.error.message}</Alert>}
         <p>
           Se cerrará este préstamo y se abrirá uno nuevo por su saldo de <strong>{money(loan.balance)}</strong>, con{" "}
-          {percent(loan.interestRate)} de interés sobre ese saldo, {loan.numberOfInstallments} cuotas y el mismo cobrador.
+          {loan.interestMethod === "AMORTIZED"
+            ? `${percent(loan.interestRate)} anual sobre saldos`
+            : `${percent(loan.interestRate)} de cargo fijo sobre ese saldo`}
+          , {loan.numberOfInstallments} cuotas y el mismo cobrador.
         </p>
-        <Alert tone="warning">No se puede deshacer. El saldo ya incluye intereses del préstamo actual.</Alert>
+        <Alert tone="warning">
+          No se puede deshacer. El saldo incluye intereses del préstamo actual, también los que aún no vencen, y el
+          préstamo nuevo cobra interés sobre ese saldo.
+        </Alert>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} autoFocus>Cancelar</Button>
           <Button variant="danger" onClick={() => refinance.mutate()} busy={refinance.isPending}>Refinanciar</Button>
@@ -81,6 +95,8 @@ export default function LoanDetailPage() {
   const { user } = useAuth();
   const [refinancing, setRefinancing] = useState(false);
   const [selected, setSelected] = useState<Payment | null>(null);
+  const [section, setSection] = useState<Section>("resumen");
+  const statement = useQuery({ queryKey: ["loans", id, "statement"], queryFn: () => loanService.statement(id) });
   const loan = useQuery({ queryKey: ["loans", id], queryFn: () => loanService.get(id) });
   const schedule = useQuery({ queryKey: ["loans", id, "schedule"], queryFn: () => loanService.schedule(id) });
   const payments = useQuery({ queryKey: ["payments", "loan", id], queryFn: () => paymentService.byLoan(id) });
@@ -101,17 +117,13 @@ export default function LoanDetailPage() {
                 <Button variant="outline" onClick={() => setRefinancing(true)}>Refinanciar</Button>
               )}
             </PageHeader>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Stat label={MONEY_LABELS.pending} value={money(l.balance)} detail={`Pagado: ${money(l.paidAmount)}`} />
-              <Stat label="Total del préstamo" value={money(l.totalAmount)} detail={`${money(l.amount)} + ${percent(l.interestRate)} de interés`} />
-              <Stat label="Cuota" value={money(l.paymentAmount)} detail={`${l.numberOfInstallments} cuotas · ${FREQUENCY_LABELS[l.paymentFrequency] ?? l.paymentFrequency}`} />
-              <Stat label="Próximo pago" value={l.status === "ACTIVE" ? day(l.nextPaymentDate) : "—"} detail={`Termina el ${day(l.dueDate)}`} />
-            </div>
-            <div className="grid gap-6 lg:grid-cols-3">
-              <Card className="overflow-hidden lg:col-span-2">
+            <Segmented label="Apartados del préstamo" options={SECTIONS} value={section} onChange={setSection} />
+
+            {section === "calendario" ? (
+              <Card className="overflow-hidden">
                 <h2 className="border-b border-border px-5 py-4 text-base font-semibold">Cuotas</h2>
                 <div className="max-h-[32rem] overflow-y-auto">
-                  <QueryState query={schedule} loading="Cargando cuotas…" isEmpty={(rows) => rows.length === 0} empty="Este préstamo no tiene cuotas registradas.">
+                  <QueryState query={schedule} loading="Cargando cuotas…" isEmpty={(rows) => rows.length === 0} empty="Este préstamo no tiene calendario de cuotas: pendiente de revisión.">
                     {(rows) => (
                       <DataTable
                         label="Cuotas"
@@ -120,6 +132,8 @@ export default function LoanDetailPage() {
                         columns={[
                           { header: "N.º", cell: (i) => i.number },
                           { header: "Vence", cell: (i) => day(i.dueDate) },
+                          { header: "Capital", numeric: true, cell: (i) => money(i.principal) },
+                          { header: "Interés", numeric: true, cell: (i) => money(i.interest) },
                           { header: "Cuota", numeric: true, cell: (i) => money(i.expectedAmount) },
                           { header: "Pagado", numeric: true, cell: (i) => money(i.paidAmount) },
                           { header: "Mora", numeric: true, cell: (i) => (i.moratoryDue > 0 ? money(i.moratoryDue) : "—") },
@@ -130,16 +144,25 @@ export default function LoanDetailPage() {
                   </QueryState>
                 </div>
               </Card>
-              <div className="space-y-6">
-                <Card className="space-y-4 p-5">
-                  <h2 className="text-base font-semibold">Contacto</h2>
-                  <div className="space-y-1 text-sm">
-                    {l.clientPhone && <a className="block underline underline-offset-4" href={`tel:${l.clientPhone}`}>{l.clientPhone}</a>}
-                    <p className="text-muted-foreground">{l.clientAddress}</p>
-                  </div>
-                  <AssignCollector key={l.collectorId ?? "ninguno"} loan={l} />
-                </Card>
-                {user?.role !== "COBRADOR" && <LoanFinanceCard loanId={l.id} />}
+            ) : (
+              <QueryState query={statement} loading="Calculando…">
+                {(st) =>
+                  section === "resumen" ? (
+                    <SummarySection loan={l} statement={st} />
+                  ) : section === "intereses" ? (
+                    <div className="grid items-start gap-6 lg:grid-cols-2">
+                      <InterestSection statement={st} />
+                      {user?.role !== "COBRADOR" && <MoratoryCard loanId={l.id} />}
+                    </div>
+                  ) : (
+                    <DelinquencySection statement={st} />
+                  )
+                }
+              </QueryState>
+            )}
+
+            {section === "resumen" && (
+              <div className="grid items-start gap-6 lg:grid-cols-3">
                 <Card className="overflow-hidden">
                   <h2 className="border-b border-border px-5 py-4 text-base font-semibold">Pagos</h2>
                   <QueryState query={payments} loading="Cargando pagos…" isEmpty={(rows) => rows.length === 0} empty="Sin pagos todavía.">
@@ -165,8 +188,17 @@ export default function LoanDetailPage() {
                     )}
                   </QueryState>
                 </Card>
+                {user?.role !== "COBRADOR" && <LoanFinanceCard loanId={l.id} />}
+                <Card className="space-y-4 p-5">
+                  <h2 className="text-base font-semibold">Contacto</h2>
+                  <div className="space-y-1 text-sm">
+                    {l.clientPhone && <a className="block underline underline-offset-4" href={`tel:${l.clientPhone}`}>{l.clientPhone}</a>}
+                    <p className="text-muted-foreground">{l.clientAddress}</p>
+                  </div>
+                  <AssignCollector key={l.collectorId ?? "ninguno"} loan={l} />
+                </Card>
               </div>
-            </div>
+            )}
             {refinancing && <RefinanceDialog loan={l} onClose={() => setRefinancing(false)} />}
             {selected && <PaymentDetailDialog loanId={l.id} payment={selected} onClose={() => setSelected(null)} />}
           </div>

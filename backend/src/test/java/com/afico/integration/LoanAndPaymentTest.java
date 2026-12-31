@@ -1,5 +1,6 @@
 package com.afico.integration;
 
+import com.afico.application.dto.LoanConditions;
 import com.afico.application.port.in.CreateLoanUseCase;
 import com.afico.domain.model.User.UserRole;
 import com.afico.support.IntegrationTest;
@@ -136,8 +137,9 @@ class LoanAndPaymentTest extends IntegrationTest {
     @Test
     void laMoraYLaRutaSalenDelCronograma() {
         var client = client();
-        var loan = createLoanUseCase.createLoan(client.getId(), new BigDecimal("1000"), new BigDecimal("20"), "DAILY",
-                26, LocalDate.now().minusDays(20), collector.user().getId());
+        var conditions = LoanConditions.of(new BigDecimal("1000"), new BigDecimal("20"), "DAILY", "FLAT", 26, null);
+        var loan = createLoanUseCase.createLoan(client.getId(), conditions, LocalDate.now().minusDays(20),
+                collector.user().getId());
 
         var view = call(HttpMethod.GET, "/api/v1/loans/" + loan.getId(), collector.token(), null).body();
         assertThat(view.path("paymentStatus").asText()).isEqualTo("MUY_ATRASADO");

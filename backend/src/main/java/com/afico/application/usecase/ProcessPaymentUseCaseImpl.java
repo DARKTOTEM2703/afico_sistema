@@ -3,6 +3,7 @@ package com.afico.application.usecase;
 import com.afico.application.dto.CollectorPayment;
 import com.afico.application.dto.GatewayPayment;
 import com.afico.application.dto.PaymentReceipt;
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.port.in.ProcessPaymentUseCase;
 import com.afico.application.port.out.LoadClientPort;
 import com.afico.application.port.out.SavePaymentPort;
@@ -22,9 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -44,7 +43,7 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
     private final LoadClientPort loadClientPort;
     private final LoanAccounts accounts;
     private final AdjustmentService adjustments;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
 
     @Override
     public PaymentReceipt registerCollectorPayment(CollectorPayment command) {
@@ -71,7 +70,7 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
             throw new BusinessRuleException("El monto excede el saldo pendiente de $" + due);
         }
 
-        Payment payment = new Payment(loan.getId(), amount, LocalDateTime.now(clock), command.method(),
+        Payment payment = new Payment(loan.getId(), amount, calendar.now(), command.method(),
                 command.latitude(), command.longitude());
         payment.setSource(Payment.SOURCE_COLLECTOR);
         payment.setCollectorId(command.registeredBy());
@@ -184,7 +183,9 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
     /** La mora se corta el día en que la pasarela aprobó el cargo, aunque el aviso llegue después. */
     private LocalDate approvedOn(GatewayPayment gateway) {
         LocalDate today = accounts.today();
-        return gateway.approvedOn() == null || gateway.approvedOn().isAfter(today) ? today : gateway.approvedOn();
+        // La pasarela informa la fecha real: se le suma el adelanto de la simulación
+        LocalDate approved = gateway.approvedOn() == null ? null : gateway.approvedOn().plusDays(calendar.offsetDays());
+        return approved == null || approved.isAfter(today) ? today : approved;
     }
 
     // ==================== Reglas de cada origen ====================
@@ -208,7 +209,7 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
     }
 
     private Payment newGatewayPayment(GatewayPayment gateway, Loan loan, UUID transactionId) {
-        Payment payment = new Payment(loan.getId(), gateway.amount(), LocalDateTime.now(clock), "MERCADOPAGO", null, null);
+        Payment payment = new Payment(loan.getId(), gateway.amount(), calendar.now(), "MERCADOPAGO", null, null);
         payment.setSource(Payment.SOURCE_AUTOMATIC);
         payment.setExternalReferenceId(gateway.id());
         payment.setAppTransactionId(transactionId);

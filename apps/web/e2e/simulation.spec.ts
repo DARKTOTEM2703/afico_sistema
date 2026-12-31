@@ -7,6 +7,7 @@ test("simulación: el modo se ve, los indicadores cargan y comparar ofertas no c
   await expect(page.getByRole("heading", { name: "Capital prestado simulado" })).toBeVisible();
   await expect(page.getByText("Importes reales: ninguno.")).toBeVisible();
 
+  await page.getByLabel("Cálculo A").selectOption("FLAT");
   await page.getByLabel("Capital A").fill("1000");
   await page.getByLabel("Interés % A").fill("20");
   await page.getByLabel("Cuotas A").fill("4");

@@ -1,4 +1,14 @@
-import type { Dashboard, Installment, Loan, NewLoan, RouteStop } from "@/lib/types/api.types";
+import type {
+  Dashboard,
+  DelinquencyRanges,
+  Installment,
+  Loan,
+  LoanQuote,
+  LoanStatement,
+  LoanTerms,
+  NewLoan,
+  RouteStop,
+} from "@/lib/types/api.types";
 import apiService from "./api.service";
 
 export interface LoanFilters {
@@ -17,6 +27,9 @@ export const loanService = {
   dashboard: () => apiService.get<Dashboard>("/loans/dashboard"),
   route: () => apiService.get<RouteStop[]>("/loans/route"),
   create: (loan: NewLoan) => apiService.post<Loan>("/loans", loan),
+  preview: (terms: LoanTerms & { startDate: string }) => apiService.post<LoanQuote>("/loans/preview", terms),
+  statement: (id: string) => apiService.get<LoanStatement>(`/loans/${id}/statement`),
+  saveRanges: (ranges: DelinquencyRanges) => apiService.put<DelinquencyRanges>("/loans/delinquency-ranges", ranges),
   refinance: (id: string) => apiService.post<Loan>(`/loans/${id}/refinance`),
   assignCollector: (id: string, collectorId: string | null) =>
     apiService.put<Loan>(`/loans/${id}/collector`, { collectorId }),

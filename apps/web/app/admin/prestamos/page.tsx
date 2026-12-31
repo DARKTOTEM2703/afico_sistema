@@ -38,7 +38,8 @@ function Loans() {
         clientId,
         search: term,
         overdue: filter === "LATE",
-        status: filter === "ACTIVE" || filter === "PAID" ? filter : undefined,
+        // "Activos" son todos los que se están cobrando, también los marcados como vencidos
+        status: filter === "ACTIVE" ? "OPEN" : filter === "PAID" ? filter : undefined,
         page,
         size: PAGE_SIZE,
       }),
@@ -108,7 +109,7 @@ function Loans() {
                   { header: "Cobrador", cell: (l) => l.collectorName ?? "Sin asignar" },
                   { header: "Cuota", numeric: true, cell: (l) => `${money(l.paymentAmount)} · ${FREQUENCY_LABELS[l.paymentFrequency] ?? l.paymentFrequency}` },
                   { header: "Saldo", numeric: true, cell: (l) => money(l.balance) },
-                  { header: "Próximo pago", cell: (l) => (l.status === "ACTIVE" ? day(l.nextPaymentDate) : "—") },
+                  { header: "Próximo pago", cell: (l) => (["ACTIVE", "OVERDUE", "DEFAULTED"].includes(l.status) ? day(l.nextPaymentDate) : "—") },
                   { header: "Estado", cell: (l) => <LoanBadge loan={l} /> },
                 ]}
               />

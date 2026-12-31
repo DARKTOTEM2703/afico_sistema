@@ -135,6 +135,51 @@ public class LoanLedger {
         settle(upTo);
     }
 
+    /**
+     * Deshace las aplicaciones automáticas de saldo a favor con fecha posterior a la indicada (ocurrieron al
+     * adelantar la fecha simulada): el dinero vuelve a ser saldo a favor. Los pagos y devoluciones que alguien
+     * registró se conservan. Nada se borra: se anotan reversos.
+     */
+    public void undoAdvanceAfter(LocalDate date) {
+        if (!loan.acceptsPayments() && !"PAID".equals(loan.getStatus())) {
+            return;
+        }
+        record Applied(Long paymentId, Concept concept, LocalDate on) {
+        }
+        BigDecimal before = counted();
+        BigDecimal returned = ZERO;
+        for (AmortizationSchedule installment : newestFirst(ordered())) {
+            int number = installment.getInstallmentNumber();
+            Map<Applied, BigDecimal> future = new LinkedHashMap<>();
+            history.stream()
+                    .filter(m -> m.allocation() == Allocation.ADVANCE && m.date().isAfter(date)
+                            && Objects.equals(number, m.installment()))
+                    .forEach(m -> future.merge(new Applied(m.paymentId(), m.concept(), m.date()), m.amount(),
+                            BigDecimal::add));
+            for (var entry : future.entrySet()) {
+                Applied applied = entry.getKey();
+                BigDecimal part = entry.getValue()
+                        .min(net(applied.paymentId(), applied.concept(), installment))
+                        .min(installment.getPaidAmount());
+                if (part.signum() > 0) {
+                    InstallmentAllocator.revert(List.of(installment), part);
+                    add(Kind.REVERSAL, applied.paymentId(), null, applied.concept(), Allocation.ADVANCE, number,
+                            part.negate(), applied.on());
+                    returned = returned.add(part);
+                }
+            }
+            if (!future.isEmpty()) {
+                interestFirst(installment, null, date);
+            }
+        }
+        if (returned.signum() == 0) {
+            return;
+        }
+        loan.setAdvanceAmount(loan.getAdvanceAmount().add(returned));
+        loan.credit(counted().subtract(before));
+        settle(date);
+    }
+
     /** Al cerrar un préstamo por refinanciamiento, el saldo a favor que ya contaba se aplica a sus cuotas. */
     public void consumeAdvance(LocalDate on) {
         BigDecimal before = counted();

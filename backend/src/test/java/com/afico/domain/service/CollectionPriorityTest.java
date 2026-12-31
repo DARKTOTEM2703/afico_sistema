@@ -34,9 +34,9 @@ class CollectionPriorityTest {
     void explicaElMotivo() {
         assertThat(CollectionPriority.of(1, 1, 2).reasons()).containsExactly("1 día de atraso");
         assertThat(CollectionPriority.of(6, 4, null).reasons()).containsExactly(
-                "6 días de atraso", "En 2 días pasa a muy atrasado", "4 cuotas por cobrar", "No ha hecho ningún pago");
+                "6 días de atraso", "En 2 días pasa a requerir seguimiento", "4 cuotas por cobrar", "No ha hecho ningún pago");
         assertThat(CollectionPriority.of(7, 1, 8).reasons()).containsExactly(
-                "7 días de atraso", "Mañana pasa a muy atrasado", "8 días sin pagar");
+                "7 días de atraso", "Mañana pasa a requerir seguimiento", "8 días sin pagar");
         assertThat(CollectionPriority.of(8, 1, 3).reasons()).containsExactly("8 días de atraso");
     }
 }

@@ -7,7 +7,6 @@ import com.afico.infrastructure.service.LoanFinanceService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Set;
 
 /** Representación única del préstamo en la API. El atraso se calcula al leer, no se confía en un valor guardado. */
 public record LoanView(
@@ -21,6 +20,8 @@ public record LoanView(
         String collectorName,
         BigDecimal amount,
         BigDecimal interestRate,
+        String interestMethod,
+        Integer termMonths,
         BigDecimal totalAmount,
         BigDecimal paidAmount,
         BigDecimal balance,
@@ -41,9 +42,8 @@ public record LoanView(
         BigDecimal totalDue,
         boolean moratoryReviewPending) {
 
-    private static final Set<String> COLLECTABLE = Set.of("ACTIVE", "OVERDUE", "DEFAULTED");
-
-    public static LoanView of(Loan loan, LocalDate today, LoanFinanceService.Summary finance) {
+    public static LoanView of(Loan loan, LocalDate today, LoanFinanceService.Summary finance,
+                              DelinquencyPolicy.Ranges ranges) {
         var client = loan.getClient();
         var collector = loan.getCollector();
         int daysOverdue = daysOverdue(loan, today);
@@ -52,16 +52,17 @@ public record LoanView(
                 String.valueOf(client.getId()), client.getFullName(), client.getPhone(), client.getAddress(),
                 collector == null ? null : collector.getId().toString(),
                 collector == null ? null : collector.getFullName(),
-                loan.getAmount(), loan.getInterestRate(), loan.getTotalAmount(), loan.getPaidAmount(), loan.getBalance(),
+                loan.getAmount(), loan.getInterestRate(), loan.getInterestMethod(), loan.getTermMonths(),
+                loan.getTotalAmount(), loan.getPaidAmount(), loan.getBalance(),
                 loan.getPaymentFrequency(), loan.getPaymentAmount(), loan.getNumberOfInstallments(),
                 loan.getStartDate(), loan.getDueDate(), loan.getNextPaymentDate(), loan.getLastPaymentDate(),
-                loan.getStatus(), DelinquencyPolicy.statusFor(daysOverdue), daysOverdue,
+                loan.getStatus(), DelinquencyPolicy.levelFor(loan.getStatus(), daysOverdue, ranges), daysOverdue,
                 loan.getPreviousLoanId() == null ? null : loan.getPreviousLoanId().toString(), loan.getCreatedAt(),
                 finance.credit(), finance.moratoryDue(), finance.totalDue(), finance.review());
     }
 
     public static int daysOverdue(Loan loan, LocalDate today) {
-        return COLLECTABLE.contains(loan.getStatus())
-                ? DelinquencyPolicy.daysOverdue(loan.getNextPaymentDate(), today) : 0;
+        return DelinquencyPolicy.daysOverdue(loan.getStatus(), loan.getNextPaymentDate(), loan.getDueDate(),
+                loan.getBalance(), today);
     }
 }

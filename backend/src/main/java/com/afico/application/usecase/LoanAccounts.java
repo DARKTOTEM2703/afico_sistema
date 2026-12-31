@@ -1,5 +1,6 @@
 package com.afico.application.usecase;
 
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.application.port.out.LedgerPort;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.application.port.out.SaveLoanPort;
@@ -14,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -28,10 +28,10 @@ public class LoanAccounts {
     private final SaveAmortizationSchedulePort schedules;
     private final LedgerPort ledgers;
     private final PlatformTransactionManager transactions;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
 
     public LocalDate today() {
-        return LocalDate.now(clock);
+        return calendar.today();
     }
 
     /** Bloquea el préstamo hasta el fin de la transacción. */

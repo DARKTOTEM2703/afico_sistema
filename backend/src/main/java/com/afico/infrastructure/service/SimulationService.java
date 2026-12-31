@@ -1,6 +1,9 @@
 package com.afico.infrastructure.service;
 
+import com.afico.application.dto.LoanConditions;
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.domain.model.AmortizationSchedule;
+import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.domain.model.MoratoryTerms;
 import com.afico.domain.service.LoanService;
 import com.afico.domain.service.MoratoryInterest;
@@ -14,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -28,8 +30,7 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class SimulationService {
 
-    public record Offer(BigDecimal principal, BigDecimal interestRate, String frequency, int installments,
-                        LocalDate startDate) {
+    public record Offer(LoanConditions conditions, LocalDate startDate) {
     }
 
     /**
@@ -62,12 +63,13 @@ public class SimulationService {
     private final LoanService loanService;
     private final LoanRepository loans;
     private final PaymentScheduleRepository schedules;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
 
     public Simulation simulate(List<Offer> offers, List<Scenario> scenarios, MoratoryTerms moratory, Long clientId) {
         List<Result> results = offers.stream().map(offer -> simulate(offer, scenarios, moratory)).toList();
         return new Simulation("ESTIMACION", results, clientId == null ? null : history(clientId), List.of(
-                "El interés ordinario es un porcentaje fijo sobre el capital por todo el plazo, no anual",
+                "Cada oferta usa el método indicado: cuota fija sobre saldos (tasa anual) o cargo fijo sobre el "
+                        + "capital por todo el plazo",
                 "La parte no cobrada se descuenta del total a cobrar; no se modela recuperación posterior",
                 moratory.charges() ? "La mora supone que todas las cuotas se atrasan los días indicados"
                         : "Sin condiciones de mora completas no se estima ingreso por mora",
@@ -75,8 +77,9 @@ public class SimulationService {
     }
 
     private Result simulate(Offer offer, List<Scenario> scenarios, MoratoryTerms moratory) {
-        var loan = new com.afico.domain.model.Loan(0L, offer.principal(), offer.interestRate(), offer.frequency(),
-                offer.installments(), offer.startDate());
+        LoanConditions c = offer.conditions();
+        var loan = new com.afico.domain.model.Loan(0L, c.principal(), c.interestRate(), c.frequency(),
+                c.installments(), offer.startDate(), c.method());
         List<AmortizationSchedule> schedule = loanService.generateAmortizationSchedule(loan);
         BigDecimal total = loan.getTotalPayableAmount();
         List<Outcome> outcomes = scenarios.stream().map(s -> {
@@ -84,7 +87,7 @@ public class SimulationService {
             BigDecimal collected = percent(total, share);
             BigDecimal late = percent(moratoryIncome(schedule, moratory, s.delayDays()), share);
             return new Outcome(s.name(), collected, total.subtract(collected), late, s.operatingCost(),
-                    collected.add(late).subtract(offer.principal()).subtract(s.operatingCost()));
+                    collected.add(late).subtract(c.principal()).subtract(s.operatingCost()));
         }).toList();
         return new Result(offer, loan.getInstallmentAmount(), loan.getTotalInterest(), total, loan.getEndDate(),
                 schedule.stream().map(i -> new Installment(i.getInstallmentNumber(), i.getDueDate(),
@@ -109,10 +112,10 @@ public class SimulationService {
     }
 
     private ClientHistory history(Long clientId) {
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = calendar.today();
         List<Loan> own = loans.findByClientIdOrderByCreatedAtDesc(clientId);
         List<Loan> open = own.stream()
-                .filter(l -> List.of("ACTIVE", "OVERDUE", "DEFAULTED").contains(l.getStatus()))
+                .filter(l -> DelinquencyPolicy.COLLECTABLE.contains(l.getStatus()))
                 .toList();
         List<PaymentSchedule> overdue = open.isEmpty() ? List.of()
                 : schedules.findByLoanIdInOrderByPaymentNumberAsc(open.stream().map(Loan::getId).toList()).stream()

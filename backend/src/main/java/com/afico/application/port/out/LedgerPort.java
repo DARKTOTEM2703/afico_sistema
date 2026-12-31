@@ -39,4 +39,7 @@ public interface LedgerPort {
 
     /** Préstamos con saldo a favor y una cuota que vence a más tardar en la fecha dada. */
     List<Long> loansWithDueAdvance(LocalDate upTo);
+
+    /** Préstamos con saldo a favor aplicado con fecha posterior a la indicada. */
+    List<Long> loansWithAdvanceAfter(LocalDate date);
 }

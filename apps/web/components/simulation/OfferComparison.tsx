@@ -6,11 +6,13 @@ import { Button, SelectField, TextField } from "@/components/kit/controls";
 import { Alert } from "@/components/kit/feedback";
 import { Card } from "@/components/kit/layout";
 import { ROUNDING } from "@/components/loans/PaymentBreakdown";
-import { FREQUENCY_LABELS, day, isoDay, money } from "@/lib/format";
+import { METHOD_OPTIONS } from "@/components/loans/LoanDialog";
+import { FREQUENCY_LABELS, day, money } from "@/lib/format";
+import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { text } from "@/lib/forms";
 import { clientService } from "@/lib/services/client.service";
 import { simulationService } from "@/lib/services/simulation.service";
-import type { Frequency, Rounding, SimulationInput } from "@/lib/types/api.types";
+import type { Frequency, InterestMethod, Rounding, SimulationInput } from "@/lib/types/api.types";
 
 const OFFERS = ["A", "B"] as const;
 const SCENARIOS = ["Optimista", "Normal", "Pesimista"] as const;
@@ -18,13 +20,17 @@ const SCENARIOS = ["Optimista", "Normal", "Pesimista"] as const;
 /** Los supuestos los escribe quien consulta: la pantalla no propone tasas ni morosidad. */
 function read(data: FormData): SimulationInput {
   const number = (name: string) => Number(data.get(name));
-  const offers = OFFERS.filter((o) => text(data, `principal${o}`) !== undefined).map((o) => ({
-    principal: number(`principal${o}`),
-    interestRate: number(`rate${o}`),
-    installments: number(`installments${o}`),
-    frequency: data.get(`frequency${o}`) as Frequency,
-    startDate: String(data.get("startDate")),
-  }));
+  const offers = OFFERS.filter((o) => text(data, `principal${o}`) !== undefined).map((o) => {
+    const interestMethod = data.get(`method${o}`) as InterestMethod;
+    return {
+      principal: number(`principal${o}`),
+      interestRate: number(`rate${o}`),
+      interestMethod,
+      [interestMethod === "AMORTIZED" ? "termMonths" : "installments"]: number(`length${o}`),
+      frequency: data.get(`frequency${o}`) as Frequency,
+      startDate: String(data.get("startDate")),
+    };
+  });
   const scenarios = SCENARIOS.map((name) => ({
     name,
     uncollectedPercent: number(`uncollected${name}`),
@@ -49,6 +55,8 @@ function read(data: FormData): SimulationInput {
 
 export function OfferComparison() {
   const [second, setSecond] = useState(false);
+  const [methods, setMethods] = useState<Record<string, InterestMethod>>({ A: "AMORTIZED", B: "AMORTIZED" });
+  const { date: today } = useBusinessDate();
   const clients = useQuery({ queryKey: ["clients", "options"], queryFn: () => clientService.list("", 0, 100) });
   const compare = useMutation({ mutationFn: simulationService.compare });
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -67,14 +75,17 @@ export function OfferComparison() {
             <option value="">Ninguno</option>
             {clients.data?.items.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
           </SelectField>
-          <TextField id="startDate" label="Primer pago" type="date" required defaultValue={isoDay()} />
+          <TextField key={today} id="startDate" label="Primer pago" type="date" required defaultValue={today} />
         </div>
         {OFFERS.slice(0, second ? 2 : 1).map((o) => (
-          <fieldset key={o} className="grid gap-3 sm:grid-cols-4">
+          <fieldset key={o} className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 text-sm font-semibold">Oferta {o}</legend>
+            <SelectField id={`method${o}`} label={`Cálculo ${o}`} required className="sm:col-span-2" value={methods[o]} onChange={(e) => setMethods((m) => ({ ...m, [o]: e.target.value as InterestMethod }))}>
+              {Object.entries(METHOD_OPTIONS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </SelectField>
             <TextField id={`principal${o}`} label={`Capital ${o}`} type="number" required min={1} step="0.01" />
-            <TextField id={`rate${o}`} label={`Interés % ${o}`} hint="Fijo por todo el plazo." type="number" required min={0} step="0.01" />
-            <TextField id={`installments${o}`} label={`Cuotas ${o}`} type="number" required min={1} max={365} step={1} />
+            <TextField id={`rate${o}`} label={methods[o] === "AMORTIZED" ? `Tasa anual % ${o}` : `Interés % ${o}`} type="number" required min={0} max={100} step="0.01" />
+            <TextField id={`length${o}`} label={methods[o] === "AMORTIZED" ? `Plazo en meses ${o}` : `Cuotas ${o}`} type="number" required min={1} max={methods[o] === "AMORTIZED" ? 360 : 365} step={1} />
             <SelectField id={`frequency${o}`} label={`Frecuencia ${o}`} required>
               {Object.entries(FREQUENCY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </SelectField>

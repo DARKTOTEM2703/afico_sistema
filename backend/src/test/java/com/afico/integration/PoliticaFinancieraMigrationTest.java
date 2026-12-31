@@ -74,6 +74,22 @@ class PoliticaFinancieraMigrationTest {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
                     + "WHERE column_name = 'simulated'", Integer.class)).isZero();
             migrate(source, "18");
+
+            // V19: lo que ya existía queda como cargo fijo, con los mismos importes y el mismo calendario
+            String amounts = "SELECT id, amount, interest_rate, total_amount, payment_amount, paid_amount, balance, "
+                    + "status, next_payment_date FROM loans ORDER BY id";
+            List<?> before19 = jdbc.queryForList(amounts);
+            List<?> schedule19 = jdbc.queryForList("SELECT * FROM payment_schedules ORDER BY id");
+            migrate(source, "19");
+            assertThat(jdbc.queryForList(amounts)).isEqualTo(before19);
+            assertThat(jdbc.queryForList("SELECT * FROM payment_schedules ORDER BY id")).isEqualTo(schedule19);
+            assertThat(jdbc.queryForList("SELECT DISTINCT interest_method FROM loans", String.class))
+                    .containsExactly("FLAT");
+
+            jdbc.execute(Files.readString(Path.of("db/rollback/V19__reversa.sql")));
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.columns "
+                    + "WHERE column_name = 'interest_method'", Integer.class)).isZero();
+            migrate(source, "19");
         }
     }
 

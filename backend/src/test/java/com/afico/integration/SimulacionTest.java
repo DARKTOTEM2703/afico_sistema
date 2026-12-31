@@ -128,9 +128,9 @@ class SimulacionTest extends IntegrationTest {
         String start = LocalDate.of(2027, 1, 31).toString();
         Map<String, Object> request = Map.of(
                 "offers", List.of(
-                        Map.of("principal", 1000, "interestRate", 20, "frequency", "WEEKLY", "installments", 4,
+                        Map.of("principal", 1000, "interestRate", 20, "frequency", "WEEKLY", "installments", 4, "interestMethod", "FLAT",
                                 "startDate", start),
-                        Map.of("principal", 1000, "interestRate", 20, "frequency", "MONTHLY", "installments", 4,
+                        Map.of("principal", 1000, "interestRate", 20, "frequency", "MONTHLY", "installments", 4, "interestMethod", "FLAT",
                                 "startDate", start)),
                 "scenarios", List.of(Map.of("name", "Normal", "uncollectedPercent", 10, "operatingCost", 50,
                         "delayDays", 5)),

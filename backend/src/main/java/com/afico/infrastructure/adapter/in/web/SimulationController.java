@@ -1,10 +1,12 @@
 package com.afico.infrastructure.adapter.in.web;
 
+import com.afico.application.dto.LoanConditions;
 import com.afico.domain.exception.ResourceNotFoundException;
 import com.afico.domain.model.FinancialMode;
 import com.afico.domain.model.MoratoryTerms;
 import com.afico.infrastructure.security.CurrentUser;
 import com.afico.infrastructure.service.SimulationDashboardService;
+import com.afico.infrastructure.service.SimulationDateService;
 import com.afico.infrastructure.service.SimulationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -49,7 +52,11 @@ public class SimulationController {
 
     private static final String MANAGERS = "hasAnyRole('ADMIN', 'GERENTE')";
 
-    public record Mode(String mode, boolean realOperationsEnabled, List<String> locks) {
+    public record Mode(String mode, boolean realOperationsEnabled, List<String> locks, LocalDate realDate,
+                       LocalDate businessDate) {
+    }
+
+    public record DateRequest(@NotNull LocalDate date) {
     }
 
     public record Expense(Long id, String name, String category, BigDecimal monthlyAmount) {
@@ -63,7 +70,9 @@ public class SimulationController {
     public record OfferRequest(@NotNull @DecimalMin("1.00") @DecimalMax("10000000.00") BigDecimal principal,
                                @NotNull @DecimalMin("0.00") @DecimalMax("1000.00") BigDecimal interestRate,
                                @NotNull @Pattern(regexp = "DAILY|WEEKLY|BIWEEKLY|MONTHLY") String frequency,
-                               @Min(1) @Max(365) int installments, @NotNull LocalDate startDate) {
+                               @Pattern(regexp = "AMORTIZED|FLAT") String interestMethod,
+                               @Min(1) @Max(365) Integer installments, @Min(1) @Max(360) Integer termMonths,
+                               @NotNull LocalDate startDate) {
     }
 
     public record ScenarioRequest(@NotBlank @Size(max = 60) String name,
@@ -85,14 +94,38 @@ public class SimulationController {
     private final SimulationService simulator;
     private final JdbcTemplate jdbc;
     private final CurrentUser currentUser;
+    private final SimulationDateService clockService;
 
     /** Solo lectura: no existe ninguna operación para cambiar el modo. */
     @GetMapping("/mode")
     public Mode mode() {
+        var date = clockService.state();
         return new Mode(FinancialMode.CURRENT, false, List.of(
                 "La pasarela solo acepta credenciales de prueba (TEST-)",
                 "La base rechaza cualquier registro que no sea simulado",
-                "No existe ajuste, ruta ni rol que habilite dinero real"));
+                "No existe ajuste, ruta ni rol que habilite dinero real"), date.realDate(), date.businessDate());
+    }
+
+    @GetMapping("/date")
+    @PreAuthorize(MANAGERS)
+    @Operation(summary = "Fecha de negocio y fecha real")
+    public SimulationDateService.State date() {
+        return clockService.state();
+    }
+
+    @PutMapping("/date")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Adelantar la fecha de negocio (no afecta sesiones ni auditoría)")
+    public SimulationDateService.State moveDate(@Valid @RequestBody DateRequest request,
+                                                Authentication authentication) {
+        return clockService.moveTo(request.date(), currentUser.from(authentication).getId());
+    }
+
+    @DeleteMapping("/date")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Regresar a la fecha real; los pagos registrados se conservan")
+    public SimulationDateService.State resetDate(Authentication authentication) {
+        return clockService.moveTo(null, currentUser.from(authentication).getId());
     }
 
     @GetMapping("/dashboard")
@@ -141,10 +174,11 @@ public class SimulationController {
     public SimulationService.Simulation simulate(@Valid @RequestBody SimulationRequest request) {
         MoratoryRequest m = request.moratory();
         MoratoryTerms terms = m == null ? MoratoryTerms.NONE : new MoratoryTerms(null, m.rate(), m.ratePeriod(),
-                m.dayBasis(), m.rounding(), LocalDate.now(), "Simulación");
+                m.dayBasis(), m.rounding(), clockService.state().businessDate(), "Simulación");
         return simulator.simulate(
-                request.offers().stream().map(o -> new SimulationService.Offer(o.principal(), o.interestRate(),
-                        o.frequency(), o.installments(), o.startDate())).toList(),
+                request.offers().stream().map(o -> new SimulationService.Offer(LoanConditions.of(o.principal(),
+                        o.interestRate(), o.frequency(), o.interestMethod(), o.installments(), o.termMonths()),
+                        o.startDate())).toList(),
                 request.scenarios().stream().map(s -> new SimulationService.Scenario(s.name(),
                         s.uncollectedPercent(), s.operatingCost(), s.delayDays())).toList(),
                 terms, request.clientId());

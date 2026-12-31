@@ -1,5 +1,6 @@
 package com.afico.infrastructure.service;
 
+import com.afico.application.port.out.BusinessCalendar;
 import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
 import com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Types;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -52,10 +52,10 @@ public class SimulationDashboardService {
     private final NamedParameterJdbcTemplate jdbc;
     private final LoanRepository loans;
     private final LoanFinanceService finance;
-    private final Clock clock;
+    private final BusinessCalendar calendar;
 
     public Board board(LocalDate from, LocalDate to, UUID collectorId) {
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = calendar.today();
         LocalDate start = from != null ? from : today.withDayOfMonth(1);
         LocalDate end = to != null ? to : today;
         if (end.isBefore(start)) {
@@ -68,8 +68,8 @@ public class SimulationDashboardService {
         List<Indicator> board = new ArrayList<>();
         board.add(query("capitalPrestado", "Capital prestado simulado", Nature.SIMULADO,
                 "Capital de los préstamos otorgados en el periodo (sin contar refinanciamientos)", """
-                SELECT l.loan_code, 'Préstamo otorgado', l.created_at::date, l.amount FROM loans l
-                 WHERE l.created_at::date BETWEEN :from AND :to AND l.previous_loan_id IS NULL
+                SELECT l.loan_code, 'Préstamo otorgado', COALESCE(l.granted_on, l.created_at::date), l.amount FROM loans l
+                 WHERE COALESCE(l.granted_on, l.created_at::date) BETWEEN :from AND :to AND l.previous_loan_id IS NULL
                    AND l.status <> 'CANCELLED'""", params));
         board.add(query("capitalPendiente", "Capital pendiente", Nature.SIMULADO,
                 "Capital sin cubrir hoy. Sin calendario de cuotas se muestra el saldo, que incluye interés", """

@@ -1,5 +1,6 @@
 package com.afico.infrastructure.adapter.out.persistence.repository;
 
+import com.afico.domain.service.DelinquencyPolicy;
 import com.afico.infrastructure.adapter.out.persistence.entity.Client;
 import com.afico.infrastructure.adapter.out.persistence.entity.Loan;
 import org.springframework.data.jpa.domain.Specification;
@@ -14,8 +15,11 @@ public final class LoanSpecifications {
     private LoanSpecifications() {
     }
 
+    /** "OPEN" agrupa todo lo que falta por cobrar: activos, vencidos y en incumplimiento. */
     public static Specification<Loan> hasStatus(String status) {
-        return (root, query, cb) -> status == null ? null : cb.equal(root.get("status"), status);
+        return (root, query, cb) -> status == null ? null
+                : "OPEN".equals(status) ? root.get("status").in(DelinquencyPolicy.COLLECTABLE)
+                : cb.equal(root.get("status"), status);
     }
 
     public static Specification<Loan> ofClient(Long clientId) {
@@ -28,7 +32,10 @@ public final class LoanSpecifications {
 
     public static Specification<Loan> overdueAt(LocalDate today) {
         return (root, query, cb) -> today == null ? null
-                : cb.and(cb.equal(root.get("status"), "ACTIVE"), cb.lessThan(root.get("nextPaymentDate"), today));
+                : cb.and(root.get("status").in(DelinquencyPolicy.COLLECTABLE), cb.or(
+                        cb.lessThan(cb.coalesce(root.<LocalDate>get("nextPaymentDate"), root.<LocalDate>get("dueDate")),
+                                today),
+                        cb.notEqual(root.get("status"), "ACTIVE")));
     }
 
     /** Préstamos por código o por nombre del cliente. */

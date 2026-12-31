@@ -19,5 +19,7 @@ export default defineConfig({
   projects: [
     { name: "oficina", testMatch: /office|session|simulation/, use: { ...devices["Desktop Chrome"] } },
     { name: "campo", testMatch: /field/, use: { ...devices["Pixel 7"] } },
+    // Cambia la fecha de todo el servidor: corre al final, cuando las demás ya terminaron
+    { name: "reloj", testMatch: /clock/, use: { ...devices["Desktop Chrome"] }, dependencies: ["oficina", "campo"] },
   ],
 });
