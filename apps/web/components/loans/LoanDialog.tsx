@@ -7,7 +7,7 @@ import { Button, SelectField, TextField } from "@/components/kit/controls";
 import { Alert } from "@/components/kit/feedback";
 import { Dialog } from "@/components/kit/layout";
 import { fieldErrors, text } from "@/lib/forms";
-import { day, money } from "@/lib/format";
+import { day, defaultFirstPayment, isoDay, money, parseDay } from "@/lib/format";
 import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { clientService } from "@/lib/services/client.service";
@@ -29,7 +29,10 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
   const [form, setForm] = useState({ method: "AMORTIZED" as InterestMethod, principal: "", rate: "", length: "", frequency: "DAILY" as Frequency, start: "" });
   const term = useDebounced(search.trim());
   const amortized = form.method === "AMORTIZED";
-  const startDate = form.start || today;
+  // Sin fecha capturada, sobre saldos la pone el servidor (un periodo después); aquí solo se muestra
+  const startDate = form.start || (amortized ? undefined : today);
+  const earliest = parseDay(today);
+  if (amortized) earliest.setDate(earliest.getDate() + 1);
 
   const terms: LoanTerms = {
     principalAmount: Number(form.principal),
@@ -49,7 +52,7 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
   });
   // El servidor hace la cuenta con la misma fórmula del alta
   const preview = useQuery({
-    queryKey: ["loans", "preview", settled],
+    queryKey: ["loans", "preview", settled, today],
     queryFn: () => loanService.preview(JSON.parse(settled)),
     enabled: settled !== "",
     retry: false,
@@ -112,7 +115,7 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
             <option value="BIWEEKLY">Quincenal</option>
             <option value="MONTHLY">Mensual</option>
           </SelectField>
-          <TextField id="startDate" label="Fecha del primer pago" hint="Hoy o después." type="date" required min={today} {...bind("start")} value={startDate} error={errors.startDate} />
+          <TextField id="startDate" label="Fecha del primer pago" hint={amortized ? "Después de hoy: cada pago cobra un periodo de interés." : "Hoy o después."} type="date" required min={isoDay(earliest)} {...bind("start")} value={form.start || defaultFirstPayment(today, form.frequency, form.method)} error={errors.startDate} />
         </div>
         <CollectorSelect id="collectorId" />
 

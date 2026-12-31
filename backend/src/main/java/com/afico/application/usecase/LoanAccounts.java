@@ -66,17 +66,25 @@ public class LoanAccounts {
         return ledger.totalDue(today());
     }
 
-    /** Aplica el saldo a favor a las cuotas que ya vencieron, cada préstamo en su propia transacción. */
+    /**
+     * Aplica el saldo a favor a las cuotas que ya vencieron, cada préstamo en su propia transacción: si uno
+     * falla se anota y se sigue con los demás. El registro no lleva datos del cliente ni el mensaje del error.
+     */
     public void applyDueAdvances() {
         for (Long id : ledgers.loansWithDueAdvance(today())) {
-            new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                LoanLedger ledger = lock(id, null);
-                ledger.applyDueAdvance(today());
-                if (!ledger.added().isEmpty()) {
-                    save(ledger);
-                    log.info("Saldo a favor aplicado a cuotas vencidas: préstamo={}", id);
-                }
-            });
+            try {
+                new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    LoanLedger ledger = lock(id, null);
+                    ledger.applyDueAdvance(today());
+                    if (!ledger.added().isEmpty()) {
+                        save(ledger);
+                        log.info("Saldo a favor aplicado a cuotas vencidas: préstamo={}", id);
+                    }
+                });
+            } catch (RuntimeException e) {
+                log.error("No se pudo aplicar el saldo a favor vencido: préstamo={} error={}", id,
+                        e.getClass().getSimpleName());
+            }
         }
     }
 

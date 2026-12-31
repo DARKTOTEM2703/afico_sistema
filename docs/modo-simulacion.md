@@ -53,7 +53,7 @@ En **Simulación → Fecha simulada**, un administrador adelanta la fecha de neg
 | Vencimientos, días de atraso, mora y semáforo | Sesiones, tokens y contraseñas |
 | Resumen, ruta de cobro y simulación | Límites de peticiones e idempotencia |
 | Fecha de otorgamiento y de los pagos | Cuándo se creó cada registro y quién hizo qué |
-| Primer pago mínimo de un préstamo nuevo | Ubicación GPS y enlaces del portal |
+| Fecha del primer pago de un préstamo nuevo | Ubicación GPS y enlaces del portal |
 
 Al **regresar a la fecha real**:
 
@@ -69,7 +69,7 @@ Al **regresar a la fecha real**:
 | **Cuota fija sobre saldos** (por omisión en préstamos nuevos) | Tasa anual y plazo en meses | Interés de cada pago = capital que aún se debe × tasa anual ÷ pagos por año |
 | Cargo fijo sobre el capital | Porcentaje por todo el plazo y número de cuotas | Capital × porcentaje, repartido entre las cuotas |
 
-Pagos por año: diaria 312 (26 al mes, sin domingos), semanal 52, quincenal 26 (cada 14 días) y mensual 12. El plazo en meses se convierte a número de pagos redondeando. El interés es por periodo, no por días naturales: el primer pago cobra un periodo completo. Cada importe se redondea a centavos y la última cuota ajusta la diferencia.
+Pagos por año: diaria 312 (26 al mes, sin domingos), semanal 52, quincenal 26 (cada 14 días) y mensual 12. El plazo en meses se convierte a número de pagos redondeando. El interés es por periodo, no por días naturales: cada pago, incluido el primero, cobra un periodo completo. Por eso en este método el primer pago es, por omisión, un periodo después de la fecha de negocio (también al refinanciar, en la vista previa y en el comparador; en domingo pasa al lunes) y el servidor rechaza una fecha igual o anterior a ese día. Con cargo fijo el primer pago puede ser el mismo día. Cada importe se redondea a centavos y la última cuota ajusta la diferencia.
 
 **Ejemplo (cifras ficticias).** $10,000 al 24 % anual a 12 meses con pago mensual: 11 cuotas de $945.60 y una de $945.55; interés $1,347.15; total $11,347.15.
 

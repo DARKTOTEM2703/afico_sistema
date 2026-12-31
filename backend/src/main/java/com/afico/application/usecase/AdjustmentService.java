@@ -72,6 +72,7 @@ public class AdjustmentService {
         ledger.applyDueAdvance(accounts.today());
         Long source = type == Type.PAYMENT_REFUND ? paymentId : null;
         check(ledger, type, source, amount, null);
+        apply(ledger, type, source, amount, null); // ensayo sin guardar: lo que no se pueda revertir no se solicita
         return adjustments.save(LoanAdjustment.request(loanId, source, type, amount.setScale(2), reason.trim(), user,
                 LocalDateTime.now(clock)));
     }

@@ -263,6 +263,31 @@ class PoliticaFinancieraTest extends IntegrationTest {
                 Boolean.class, loan)).isTrue();
     }
 
+    @Test
+    void siUnPrestamoFallaElSaldoAFavorDeLosDemasSeSigueAplicando() {
+        Session admin = login(User.UserRole.ADMIN);
+        List<Long> ids = Stream.of(1, 2, 3).map(n -> futureLoan(admin)).toList();
+        ids.forEach(id -> assertThat(pay(admin, id, "200", UUID.randomUUID()).status()).isEqualTo(201));
+        ids.forEach(id -> passDays(id, 30));
+        long broken = ids.get(1);
+        jdbc.execute("CREATE FUNCTION falla_de_prueba() RETURNS trigger LANGUAGE plpgsql AS "
+                + "$$ BEGIN RAISE EXCEPTION 'falla de prueba'; END $$");
+        jdbc.execute("CREATE TRIGGER falla_de_prueba BEFORE UPDATE ON payment_schedules FOR EACH ROW "
+                + "WHEN (OLD.loan_id = " + broken + ") EXECUTE FUNCTION falla_de_prueba()");
+        try {
+            loan(admin, ids.get(0)); // cualquier consulta aplica lo vencido
+
+            assertThat(paidInSchedule(ids.get(0))).isEqualByComparingTo("200");
+            assertThat(paidInSchedule(ids.get(2))).isEqualByComparingTo("200");
+            assertThat(paidInSchedule(broken)).isEqualByComparingTo("0");
+        } finally {
+            jdbc.execute("DROP TRIGGER falla_de_prueba ON payment_schedules");
+            jdbc.execute("DROP FUNCTION falla_de_prueba()");
+        }
+        loan(admin, broken);
+        assertThat(paidInSchedule(broken)).isEqualByComparingTo("200"); // se reintenta solo
+    }
+
     // ==================== Casos 15 y 16: devoluciones ====================
 
     @Test

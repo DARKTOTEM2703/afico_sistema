@@ -11,6 +11,7 @@ import com.afico.infrastructure.service.SimulationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
@@ -72,7 +73,11 @@ public class SimulationController {
                                @NotNull @Pattern(regexp = "DAILY|WEEKLY|BIWEEKLY|MONTHLY") String frequency,
                                @Pattern(regexp = "AMORTIZED|FLAT") String interestMethod,
                                @Min(1) @Max(365) Integer installments, @Min(1) @Max(360) Integer termMonths,
-                               @NotNull LocalDate startDate) {
+                               LocalDate startDate) {
+        @AssertTrue(message = "Indique la fecha del primer pago")
+        public boolean isStartDateGivenForFlat() {
+            return startDate != null || !"FLAT".equals(interestMethod);
+        }
     }
 
     public record ScenarioRequest(@NotBlank @Size(max = 60) String name,
@@ -176,11 +181,16 @@ public class SimulationController {
         MoratoryTerms terms = m == null ? MoratoryTerms.NONE : new MoratoryTerms(null, m.rate(), m.ratePeriod(),
                 m.dayBasis(), m.rounding(), clockService.state().businessDate(), "Simulación");
         return simulator.simulate(
-                request.offers().stream().map(o -> new SimulationService.Offer(LoanConditions.of(o.principal(),
-                        o.interestRate(), o.frequency(), o.interestMethod(), o.installments(), o.termMonths()),
-                        o.startDate())).toList(),
+                request.offers().stream().map(this::offer).toList(),
                 request.scenarios().stream().map(s -> new SimulationService.Scenario(s.name(),
                         s.uncollectedPercent(), s.operatingCost(), s.delayDays())).toList(),
                 terms, request.clientId());
+    }
+
+    private SimulationService.Offer offer(OfferRequest o) {
+        LoanConditions conditions = LoanConditions.of(o.principal(), o.interestRate(), o.frequency(),
+                o.interestMethod(), o.installments(), o.termMonths());
+        return new SimulationService.Offer(conditions,
+                conditions.firstPayment(o.startDate(), clockService.state().businessDate()));
     }
 }

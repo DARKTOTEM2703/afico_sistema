@@ -4,6 +4,7 @@ import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.service.Amortization;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * Condiciones con las que se calcula un préstamo. Única lectura de "plazo en meses" contra "número de cuotas"
@@ -32,5 +33,23 @@ public record LoanConditions(BigDecimal principal, BigDecimal interestRate, Stri
                     + Amortization.MAX_INSTALLMENTS + ". Reduzca el plazo o cambie la frecuencia.");
         }
         return new LoanConditions(principal, interestRate, frequency, chosen, count, termMonths);
+    }
+
+    /**
+     * Fecha del primer pago. Sobre saldos es, por omisión, un periodo después de la fecha de negocio y nunca el
+     * mismo día: cada pago cobra un periodo completo de interés. En cargo fijo es, por omisión, ese mismo día.
+     *
+     * @param requested null para usar la fecha por omisión
+     */
+    public LocalDate firstPayment(LocalDate requested, LocalDate today) {
+        boolean amortized = method == Amortization.Method.AMORTIZED;
+        if (requested == null) {
+            return amortized ? Amortization.periodAfter(today, frequency) : today;
+        }
+        if (amortized && !requested.isAfter(today)) {
+            throw new BusinessRuleException("En cuota fija sobre saldos la fecha del primer pago debe ser posterior al "
+                    + today + ": cada pago cobra el interés de un periodo completo");
+        }
+        return requested;
     }
 }

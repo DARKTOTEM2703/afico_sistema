@@ -48,7 +48,7 @@ El historial no se borra ni se sobrescribe: cada corrección es un movimiento nu
 2. **Otra persona** (administrador o gerente) la **autoriza** o rechaza.
 3. Quien hizo la devolución la **registra con su comprobante**. Solo entonces cambian los saldos. Solo se puede una vez.
 
-El sistema **no mueve dinero**: registra lo que se hizo fuera. Un reembolso de un pago toma primero lo que no se había aplicado y después deshace lo que ese pago cubrió; no genera mora hacia atrás. El pago adelantado sin usar también se puede devolver.
+El sistema **no mueve dinero**: registra lo que se hizo fuera. Un reembolso de un pago toma primero lo que no se había aplicado y después deshace lo que ese pago cubrió; no genera mora hacia atrás. De un pago anterior al historial de movimientos (V17) no se sabe qué cuotas cubrió: se libera dinero que no sea de ningún pago con historial, de la cuota más reciente a la más antigua. El préstamo nunca conserva dinero devuelto: si no se puede revertir completo, el reembolso se rechaza para conciliarlo a mano (si lo avisa la pasarela, no se registra, se anota el error y la pasarela volverá a avisar). El pago adelantado sin usar también se puede devolver.
 
 Pasarela: un reembolso **total** reportado por Mercado Pago se refleja solo; uno **parcial** crea una solicitud pendiente de autorización.
 

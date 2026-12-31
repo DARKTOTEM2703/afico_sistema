@@ -18,7 +18,7 @@ const OFFERS = ["A", "B"] as const;
 const SCENARIOS = ["Optimista", "Normal", "Pesimista"] as const;
 
 /** Los supuestos los escribe quien consulta: la pantalla no propone tasas ni morosidad. */
-function read(data: FormData): SimulationInput {
+function read(data: FormData, today: string): SimulationInput {
   const number = (name: string) => Number(data.get(name));
   const offers = OFFERS.filter((o) => text(data, `principal${o}`) !== undefined).map((o) => {
     const interestMethod = data.get(`method${o}`) as InterestMethod;
@@ -28,7 +28,8 @@ function read(data: FormData): SimulationInput {
       interestMethod,
       [interestMethod === "AMORTIZED" ? "termMonths" : "installments"]: number(`length${o}`),
       frequency: data.get(`frequency${o}`) as Frequency,
-      startDate: String(data.get("startDate")),
+      // Vacío: sobre saldos el servidor usa un periodo después; con cargo fijo, hoy
+      startDate: text(data, "startDate") ?? (interestMethod === "AMORTIZED" ? undefined : today),
     };
   });
   const scenarios = SCENARIOS.map((name) => ({
@@ -61,7 +62,7 @@ export function OfferComparison() {
   const compare = useMutation({ mutationFn: simulationService.compare });
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    compare.mutate(read(new FormData(event.currentTarget)));
+    compare.mutate(read(new FormData(event.currentTarget), today));
   };
   const result = compare.data;
 
@@ -75,7 +76,7 @@ export function OfferComparison() {
             <option value="">Ninguno</option>
             {clients.data?.items.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
           </SelectField>
-          <TextField key={today} id="startDate" label="Primer pago" type="date" required defaultValue={today} />
+          <TextField id="startDate" label="Fecha del primer pago" hint="Vacío: un periodo después (sobre saldos) u hoy (cargo fijo)." type="date" min={today} />
         </div>
         {OFFERS.slice(0, second ? 2 : 1).map((o) => (
           <fieldset key={o} className="grid gap-3 sm:grid-cols-2">

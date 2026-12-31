@@ -69,7 +69,7 @@ public class LoanController {
             requireActiveCollector(request.getCollectorId());
         }
         // La anotación del DTO compara contra el reloj real; con la fecha adelantada manda la fecha de negocio
-        if (request.getStartDate().isBefore(calendar.today())) {
+        if (request.getStartDate() != null && request.getStartDate().isBefore(calendar.today())) {
             throw new BusinessRuleException("La fecha del primer pago no puede ser anterior a " + calendar.today());
         }
         var created = createLoan.createLoan(Long.valueOf(request.getClientId()), request.conditions(),
@@ -84,7 +84,7 @@ public class LoanController {
         LoanConditions c = LoanConditions.of(request.principalAmount(), request.interestRate(), request.frequency(),
                 request.interestMethod(), request.numberOfInstallments(), request.termMonths());
         var loan = new com.afico.domain.model.Loan(0L, c.principal(), c.interestRate(), c.frequency(),
-                c.installments(), request.startDate() == null ? calendar.today() : request.startDate(), c.method());
+                c.installments(), c.firstPayment(request.startDate(), calendar.today()), c.method());
         var schedule = loanService.generateAmortizationSchedule(loan);
         return new Quote(c.method().name(), c.installments(), loan.getInstallmentAmount(),
                 schedule.get(schedule.size() - 1).getTotalAmount(), loan.getTotalInterest(),

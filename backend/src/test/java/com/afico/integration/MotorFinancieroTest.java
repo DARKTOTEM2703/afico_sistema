@@ -10,7 +10,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,16 @@ class MotorFinancieroTest extends IntegrationTest {
     void restaurar() {
         jdbc.update("DELETE FROM simulation_date_changes");
         jdbc.update("DELETE FROM delinquency_ranges");
+    }
+
+    /** Primer pago de un préstamo mensual sobre saldos por omisión: un mes después (sin caer en domingo). */
+    private static LocalDate nextMonth() {
+        LocalDate date = LocalDate.now().plusMonths(1);
+        return date.getDayOfWeek() == DayOfWeek.SUNDAY ? date.plusDays(1) : date;
+    }
+
+    private LocalDate due(Session session, long loan, int row) {
+        return LocalDate.parse(get(session, "/api/v1/loans/" + loan + "/schedule").path(row).path("dueDate").asText());
     }
 
     private Map<String, Object> amortized(int principal, int rate, int months, LocalDate start) {
@@ -73,7 +85,7 @@ class MotorFinancieroTest extends IntegrationTest {
         assertThat(number(quote, "totalPayable")).isEqualByComparingTo("11347.15");
         assertThat(quote.path("interestMethod").asText()).isEqualTo("AMORTIZED");
 
-        long loan = create(office, amortized(10000, 24, 12, LocalDate.now()));
+        long loan = create(office, amortized(10000, 24, 12, LocalDate.now().plusMonths(1)));
         JsonNode view = get(office, "/api/v1/loans/" + loan);
         assertThat(view.path("interestMethod").asText()).isEqualTo("AMORTIZED");
         assertThat(view.path("termMonths").asInt()).isEqualTo(12);
@@ -87,10 +99,42 @@ class MotorFinancieroTest extends IntegrationTest {
     }
 
     @Test
+    void sobreSaldosElPrimerPagoEsUnPeriodoDespuesYNuncaElMismoDia() {
+        Session admin = login(User.UserRole.ADMIN);
+        String today = LocalDate.now().toString();
+        Map<String, Object> terms = new HashMap<>(Map.of("principalAmount", 10000, "interestRate", 24,
+                "frequency", "MONTHLY", "termMonths", 12));
+        assertThat(call(HttpMethod.POST, "/api/v1/loans/preview", admin.token(), terms).body().path("firstDueDate")
+                .asText()).isEqualTo(nextMonth().toString());
+        terms.put("startDate", today);
+        assertThat(call(HttpMethod.POST, "/api/v1/loans/preview", admin.token(), terms).status()).isEqualTo(422);
+
+        Map<String, Object> request = amortized(10000, 24, 12, LocalDate.now());
+        assertThat(call(HttpMethod.POST, "/api/v1/loans", admin.token(), request).status()).isEqualTo(422);
+        request.remove("startDate");
+        assertThat(due(admin, create(admin, request), 0)).isEqualTo(nextMonth());
+
+        // El comparador sigue la misma regla
+        Map<String, Object> offer = Map.of("offers", List.of(Map.of("principal", 10000, "interestRate", 24,
+                "frequency", "MONTHLY", "termMonths", 12, "startDate", today)),
+                "scenarios", List.of(Map.of("name", "Normal", "uncollectedPercent", 0, "operatingCost", 0,
+                        "delayDays", 0)));
+        assertThat(call(HttpMethod.POST, "/api/v1/simulation/loans", admin.token(), offer).status()).isEqualTo(422);
+
+        // Cargo fijo: se sigue aceptando el mismo día, se sigue exigiendo la fecha y al refinanciar no cambia
+        long flat = createLoan(admin, client(), null);
+        request.put("interestMethod", "FLAT");
+        assertThat(call(HttpMethod.POST, "/api/v1/loans", admin.token(), request).status()).isEqualTo(400);
+        long renewed = call(HttpMethod.POST, "/api/v1/loans/" + flat + "/refinance", admin.token(), null).body()
+                .path("id").asLong();
+        assertThat(due(admin, renewed, 0)).isBeforeOrEqualTo(LocalDate.now().plusDays(1)); // hoy, o lunes
+    }
+
+    @Test
     void elPagoSeRepartePrimeroEnLaCuotaMasAntigua() {
         Session admin = login(User.UserRole.ADMIN);
-        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now()));
-        moveDate(admin, LocalDate.now().plusMonths(1).plusDays(1)); // dos cuotas vencidas
+        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now().plusMonths(1)));
+        moveDate(admin, due(admin, loan, 1).plusDays(1)); // dos cuotas vencidas
 
         assertThat(pay(admin, loan, "1145.60", UUID.randomUUID()).status()).isEqualTo(201);
 
@@ -158,7 +202,7 @@ class MotorFinancieroTest extends IntegrationTest {
         // El primer pago no puede quedar en el pasado de la fecha de negocio
         assertThat(call(HttpMethod.POST, "/api/v1/loans", admin.token(), amortized(1000, 24, 3, LocalDate.now()))
                 .status()).isEqualTo(422);
-        long loan = create(admin, amortized(1000, 24, 3, LocalDate.now().plusDays(400)));
+        long loan = create(admin, amortized(1000, 24, 3, LocalDate.now().plusDays(400).plusMonths(1)));
         assertThat(pay(admin, loan, "100", UUID.randomUUID()).status()).isEqualTo(201);
         assertThat(jdbc.queryForObject("SELECT created_at::date FROM loans WHERE id = ?", LocalDate.class, loan))
                 .isEqualTo(LocalDate.now());
@@ -171,12 +215,12 @@ class MotorFinancieroTest extends IntegrationTest {
     @Test
     void adelantarLaFechaGeneraAtrasoConSuDesgloseYRegresarLoDeshace() {
         Session admin = login(User.UserRole.ADMIN);
-        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now()));
+        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now().plusMonths(1)));
         assertThat(call(HttpMethod.PUT, "/api/v1/loans/" + loan + "/moratory-terms", admin.token(), Map.of("rate",
                 36, "ratePeriod", "ANNUAL", "dayBasis", 360, "rounding", "HALF_UP", "accrualStart",
                 LocalDate.now().toString(), "contractReference", "ejemplo")).status()).isEqualTo(200);
 
-        moveDate(admin, LocalDate.now().plusDays(45));
+        moveDate(admin, due(admin, loan, 0).plusDays(45));
 
         JsonNode late = get(admin, "/api/v1/loans/" + loan + "/statement");
         assertThat(late.path("level").asText()).isEqualTo("PROLONGADO");
@@ -200,8 +244,8 @@ class MotorFinancieroTest extends IntegrationTest {
     @Test
     void unPagoHechoEnLaFechaSimuladaSeConservaAlRegresar() {
         Session admin = login(User.UserRole.ADMIN);
-        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now()));
-        moveDate(admin, LocalDate.now().plusDays(45));
+        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now().plusMonths(1)));
+        moveDate(admin, due(admin, loan, 0).plusDays(45));
         assertThat(pay(admin, loan, "100", UUID.randomUUID()).status()).isEqualTo(201);
         assertThat(jdbc.queryForObject("SELECT payment_status FROM loans WHERE id = ?", String.class, loan))
                 .isEqualTo("PROLONGADO");
@@ -218,11 +262,15 @@ class MotorFinancieroTest extends IntegrationTest {
     @Test
     void regresarDevuelveElAdelantoAplicadoAlAvanzarYConservaLosPagos() {
         Session admin = login(User.UserRole.ADMIN);
-        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now()));
+        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now().plusMonths(1)));
+        long passed = ChronoUnit.DAYS.between(LocalDate.now(), due(admin, loan, 0));
+        jdbc.update("UPDATE payment_schedules SET due_date = due_date - ? WHERE loan_id = ?", (int) passed, loan);
+        jdbc.update("UPDATE loans SET next_payment_date = ?, start_date = ? WHERE id = ?", LocalDate.now(),
+                LocalDate.now(), loan);
         assertThat(pay(admin, loan, "1045.60", UUID.randomUUID()).status()).isEqualTo(201); // $100 adelantados
         BigDecimal balance = balance(admin, loan);
 
-        moveDate(admin, LocalDate.now().plusMonths(1).plusDays(2));
+        moveDate(admin, due(admin, loan, 1).plusDays(1));
         assertThat(number(get(admin, "/api/v1/loans/" + loan), "creditBalance")).isEqualByComparingTo("0");
         call(HttpMethod.DELETE, "/api/v1/simulation/date", admin.token(), null);
 
@@ -260,14 +308,15 @@ class MotorFinancieroTest extends IntegrationTest {
     @Test
     void refinanciarConservaElMetodoYElComparadorUsaSaldosPorOmision() {
         Session admin = login(User.UserRole.ADMIN);
-        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now()));
+        long loan = create(admin, amortized(10000, 24, 12, LocalDate.now().plusMonths(1)));
         Response renewed = call(HttpMethod.POST, "/api/v1/loans/" + loan + "/refinance", admin.token(), null);
         assertThat(renewed.status()).isEqualTo(201);
         assertThat(renewed.body().path("interestMethod").asText()).isEqualTo("AMORTIZED");
+        assertThat(due(admin, renewed.body().path("id").asLong(), 0)).isEqualTo(nextMonth());
 
         JsonNode offer = call(HttpMethod.POST, "/api/v1/simulation/loans", admin.token(), Map.of(
                 "offers", List.of(Map.of("principal", 10000, "interestRate", 24, "frequency", "MONTHLY",
-                        "termMonths", 12, "startDate", LocalDate.now().toString())),
+                        "termMonths", 12)),
                 "scenarios", List.of(Map.of("name", "Normal", "uncollectedPercent", 0, "operatingCost", 0,
                         "delayDays", 0)))).body().path("offers").path(0);
         assertThat(number(offer, "totalInterest")).isEqualByComparingTo("1347.15");

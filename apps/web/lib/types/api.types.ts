@@ -61,7 +61,8 @@ export interface LoanTerms {
 
 export interface NewLoan extends LoanTerms {
   clientId: string;
-  startDate: string;
+  /** Fecha del primer pago; sobre saldos, sin ella es un periodo después de la fecha de negocio. */
+  startDate?: string;
   collectorId?: string;
 }
 
@@ -441,7 +442,7 @@ export interface SimulationInput {
     interestMethod: InterestMethod;
     installments?: number;
     termMonths?: number;
-    startDate: string;
+    startDate?: string;
   }[];
   scenarios: { name: string; uncollectedPercent: number; operatingCost: number; delayDays: number }[];
   moratory?: { rate: number; ratePeriod: RatePeriod; dayBasis: number | null; rounding: Rounding };

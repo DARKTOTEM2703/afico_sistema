@@ -172,7 +172,14 @@ public class ProcessPaymentUseCaseImpl implements ProcessPaymentUseCase {
                     log.error("Reembolso sobre préstamo {} en estado {}: requiere conciliación manual (pago {})",
                             loan.getId(), loan.getStatus(), saved.getPaymentCode());
                 }
-                ledger.refund(saved.getId(), remaining, applied, null, accounts.today());
+                try {
+                    ledger.refund(saved.getId(), remaining, applied, null, accounts.today());
+                } catch (BusinessRuleException e) {
+                    // No se registra nada: la pasarela volverá a avisar mientras alguien no lo concilie
+                    log.error("Reembolso de la pasarela que no se puede revertir: préstamo={} pago={}. Requiere "
+                            + "conciliación manual", loan.getId(), saved.getPaymentCode());
+                    throw e;
+                }
                 accounts.save(ledger);
             }
             adjustments.closeRequestsFor(loan.getId(), saved.getId());

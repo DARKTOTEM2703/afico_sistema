@@ -49,7 +49,7 @@ public class LoanService {
             if (i > 1) {
                 // La mensual se cuenta desde el inicio: un domingo o un febrero no recorre las siguientes
                 currentDate = "MONTHLY".equals(loan.getFrequency()) ? loan.getStartDate().plusMonths(i - 1L)
-                        : calculateNextDueDate(currentDate, loan.getFrequency());
+                        : Amortization.periodAfter(currentDate, loan.getFrequency());
             }
             // RN-01: Skip Sundays for ALL frequencies
             currentDate = skipSundays(currentDate);
@@ -62,23 +62,6 @@ public class LoanService {
         loan.setEndDate(currentDate);
         loan.refreshNextPaymentDate();
         return schedule;
-    }
-
-    /**
-     * Calculate next due date based on frequency.
-     *
-     * @param currentDate The current due date
-     * @param frequency The frequency (DAILY, WEEKLY, MONTHLY)
-     * @return The next due date
-     */
-    private LocalDate calculateNextDueDate(LocalDate currentDate, String frequency) {
-        return switch (frequency) {
-            case "DAILY" -> currentDate.plusDays(1);
-            case "WEEKLY" -> currentDate.plusWeeks(1);
-            case "BIWEEKLY" -> currentDate.plusWeeks(2);
-            case "MONTHLY" -> currentDate.plusMonths(1);
-            default -> throw new IllegalArgumentException("Unknown frequency: " + frequency);
-        };
     }
 
     /**
@@ -112,13 +95,17 @@ public class LoanService {
                                       BigDecimal newInterestRate, LocalDate today) {
         log.info("Refinancing loan {} with outstanding balance: {}", previousLoan.getId(), outstandingBalance);
 
+        // Sobre saldos cada pago cobra un periodo de interés: el primero no puede vencer el mismo día
+        LocalDate firstPayment = previousLoan.getInterestMethod() == Amortization.Method.AMORTIZED
+                ? Amortization.periodAfter(today, newFrequency) : today;
+
         Loan newLoan = new Loan(
             previousLoan.getClientId(),
             outstandingBalance,
             newInterestRate,
             newFrequency,
             newNumberOfInstallments,
-            today,
+            firstPayment,
             previousLoan.getInterestMethod() // el refinanciamiento conserva el método del original
         );
         newLoan.setTermMonths(previousLoan.getTermMonths());

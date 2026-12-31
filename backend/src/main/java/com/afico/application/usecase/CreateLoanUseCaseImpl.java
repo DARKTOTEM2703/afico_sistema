@@ -55,7 +55,7 @@ public class CreateLoanUseCaseImpl implements CreateLoanUseCase {
 
         // Step 2: Map DTO to Entity
         Loan loan = new Loan(clientId, conditions.principal(), conditions.interestRate(), conditions.frequency(),
-                conditions.installments(), startDate, conditions.method());
+                conditions.installments(), conditions.firstPayment(startDate, calendar.today()), conditions.method());
         loan.setTermMonths(conditions.termMonths());
         loan.setGrantedOn(calendar.today());
         loan.setStatus("ACTIVE");

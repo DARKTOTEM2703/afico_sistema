@@ -5,6 +5,7 @@ import com.afico.domain.exception.BusinessRuleException;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -40,6 +41,17 @@ public final class Amortization {
             case "WEEKLY" -> 52;
             case "BIWEEKLY" -> 26;
             case "MONTHLY" -> 12;
+            default -> throw new IllegalArgumentException("Unknown frequency: " + frequency);
+        };
+    }
+
+    /** La fecha un periodo de cobro después (sin ajustar domingos: eso lo hace el calendario de cuotas). */
+    public static LocalDate periodAfter(LocalDate date, String frequency) {
+        return switch (frequency) {
+            case "DAILY" -> date.plusDays(1);
+            case "WEEKLY" -> date.plusWeeks(1);
+            case "BIWEEKLY" -> date.plusWeeks(2);
+            case "MONTHLY" -> date.plusMonths(1);
             default -> throw new IllegalArgumentException("Unknown frequency: " + frequency);
         };
     }

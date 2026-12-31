@@ -53,12 +53,17 @@ public class CreateLoanRequest {
     @Max(value = 365, message = "Maximum 365 installments")
     private Integer numberOfInstallments;
 
-    @NotNull(message = "Start date is required")
+    /** Fecha del primer pago. Obligatoria en cargo fijo; sobre saldos, sin ella es un periodo después. */
     @FutureOrPresent(message = "Start date cannot be in the past")
     private LocalDate startDate;
 
     /** Cobrador asignado (opcional). */
     private java.util.UUID collectorId;
+
+    @AssertTrue(message = "Start date is required")
+    public boolean isStartDateGivenForFlat() {
+        return startDate != null || !"FLAT".equals(interestMethod);
+    }
 
     public LoanConditions conditions() {
         return LoanConditions.of(principalAmount, interestRate, frequency, interestMethod, numberOfInstallments,

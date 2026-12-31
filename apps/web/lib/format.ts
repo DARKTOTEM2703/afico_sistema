@@ -25,6 +25,26 @@ export function isoDay(date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/**
+ * Primer pago por omisión, como lo calcula el servidor: sobre saldos, un periodo después de la fecha de negocio
+ * (en domingo, el lunes); con cargo fijo, ese mismo día.
+ */
+export function defaultFirstPayment(today: string, frequency: string, method: string): string {
+  if (method !== "AMORTIZED") return today;
+  const date = parseDay(today);
+  if (frequency === "MONTHLY") {
+    // Como el servidor: 31 de enero + 1 mes = último día de febrero
+    const dayOfMonth = date.getDate();
+    date.setDate(1);
+    date.setMonth(date.getMonth() + 1);
+    date.setDate(Math.min(dayOfMonth, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
+  } else {
+    date.setDate(date.getDate() + (frequency === "DAILY" ? 1 : frequency === "WEEKLY" ? 7 : 14));
+  }
+  if (date.getDay() === 0) date.setDate(date.getDate() + 1);
+  return isoDay(date);
+}
+
 export const FREQUENCY_LABELS: Record<string, string> = {
   DAILY: "Diario",
   WEEKLY: "Semanal",

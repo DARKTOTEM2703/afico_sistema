@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { day, isoDay, money, parseDay } from "@/lib/format";
+import { day, defaultFirstPayment, isoDay, money, parseDay } from "@/lib/format";
 import { destinationAfterLogin, homeFor, rolesFor } from "@/lib/roles";
 import { mapsUrl, planRoute } from "@/lib/services/route.service";
 import type { RouteStop } from "@/lib/types/api.types";
@@ -42,6 +42,19 @@ describe("formatos", () => {
     expect(money(1234.5)).toBe("$1,234.50");
     expect(money(null)).toBe("$0.00");
     expect(day(null)).toBe("—");
+  });
+});
+
+describe("primer pago por omisión", () => {
+  it.each([
+    ["2026-03-04", "DAILY", "AMORTIZED", "2026-03-05"],
+    ["2026-03-07", "DAILY", "AMORTIZED", "2026-03-09"], // sábado: el domingo no se cobra
+    ["2026-03-04", "WEEKLY", "AMORTIZED", "2026-03-11"],
+    ["2026-03-04", "BIWEEKLY", "AMORTIZED", "2026-03-18"],
+    ["2026-01-31", "MONTHLY", "AMORTIZED", "2026-02-28"],
+    ["2026-03-04", "MONTHLY", "FLAT", "2026-03-04"],
+  ])("%s %s %s → %s", (today, frequency, method, expected) => {
+    expect(defaultFirstPayment(today, frequency, method)).toBe(expected);
   });
 });
 
