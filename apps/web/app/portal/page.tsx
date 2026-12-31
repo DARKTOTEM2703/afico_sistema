@@ -40,7 +40,7 @@ function LoanSummary({ loan }: { loan: Loan }) {
       </div>
       <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4 text-sm">
         <div>
-          <dt className="text-muted-foreground">Próximo pago</dt>
+          <dt className="text-muted-foreground">{loan.daysOverdue > 0 ? "Sin pagar desde" : "Próximo pago"}</dt>
           <dd className="font-medium">{day(loan.nextPaymentDate)}</dd>
         </div>
         <div>

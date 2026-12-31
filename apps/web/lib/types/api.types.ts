@@ -17,10 +17,10 @@ export interface Loan {
   loanCode: string;
   clientId: string;
   clientName: string;
-  clientPhone: string | null;
-  clientAddress: string | null;
-  collectorId: string | null;
-  collectorName: string | null;
+  clientPhone?: string | null;
+  clientAddress?: string | null;
+  collectorId?: string | null;
+  collectorName?: string | null;
   amount: number;
   interestRate: number;
   interestMethod: InterestMethod;
@@ -33,12 +33,12 @@ export interface Loan {
   numberOfInstallments: number;
   startDate: string;
   dueDate: string;
-  nextPaymentDate: string | null;
-  lastPaymentDate: string | null;
+  nextPaymentDate?: string | null;
+  lastPaymentDate?: string | null;
   status: LoanStatus;
   paymentStatus: PaymentStatus;
   daysOverdue: number;
-  previousLoanId: string | null;
+  previousLoanId?: string | null;
   createdAt: string;
   /** Pago adelantado sin aplicar todavía. */
   creditBalance: number;
@@ -66,7 +66,7 @@ export interface PayoffQuote {
 export interface Settlement {
   kind: "PAYOFF" | "REFINANCE";
   settledOn: string;
-  newLoanId: number | null;
+  newLoanId?: number | null;
   principal: number;
   interestOverdue: number;
   interestCurrent: number;
@@ -166,7 +166,7 @@ export interface Installment {
   interest: number;
   expectedAmount: number;
   paidAmount: number;
-  paymentDate: string | null;
+  paymentDate?: string | null;
   status: "PENDING" | "PARTIAL" | "PAID" | "OVERDUE";
   moratoryDue: number;
   interestNotCharged: number;
@@ -245,10 +245,10 @@ export interface Payment {
   clientName: string;
   loanId: string;
   loanCode: string;
-  collectorName: string | null;
-  gpsValidated: boolean | null;
-  qrValidated: boolean | null;
-  distanceMeters: number | null;
+  collectorName?: string | null;
+  gpsValidated?: boolean | null;
+  qrValidated?: boolean | null;
+  distanceMeters?: number | null;
   status: string;
   refundedAmount: number;
 }
@@ -273,10 +273,10 @@ export interface PaymentReceipt {
   amount: number;
   newBalance: number;
   loanStatus: LoanStatus;
-  gpsValidated: boolean | null;
-  qrValidated: boolean | null;
-  distanceMeters: number | null;
-  warning: string | null;
+  gpsValidated?: boolean | null;
+  qrValidated?: boolean | null;
+  distanceMeters?: number | null;
+  warning?: string | null;
 }
 
 export interface Client {
@@ -318,10 +318,10 @@ export interface StaffUser {
   id: string;
   email: string;
   fullName: string;
-  phoneNumber: string | null;
+  phoneNumber?: string | null;
   role: UserRole;
   status: "ACTIVE" | "INACTIVE" | "SUSPENDED" | "DELETED";
-  lastLogin: string | null;
+  lastLogin?: string | null;
 }
 
 export interface CollectorOption {
@@ -340,8 +340,8 @@ export interface CollectorPosition {
 
 /** A dónde fue cada peso de un pago. */
 export interface Breakdown {
-  paymentId: number | null;
-  paymentCode: string | null;
+  paymentId?: number | null;
+  paymentCode?: string | null;
   status: string;
   received: number;
   toInterest: number;
@@ -379,12 +379,12 @@ export type RatePeriod = "ANNUAL" | "MONTHLY" | "DAILY";
 export type Rounding = "HALF_UP" | "HALF_EVEN" | "DOWN";
 
 export interface MoratoryTermsInput {
-  rate: number | null;
-  ratePeriod: RatePeriod | null;
-  dayBasis: number | null;
-  rounding: Rounding | null;
-  accrualStart: string | null;
-  contractReference: string | null;
+  rate?: number | null;
+  ratePeriod?: RatePeriod | null;
+  dayBasis?: number | null;
+  rounding?: Rounding | null;
+  accrualStart?: string | null;
+  contractReference?: string | null;
   /** Desde qué día rigen; hoy si falta. */
   effectiveFrom?: string | null;
   /** Corrección hacia atrás: la autoriza otra persona. */
@@ -394,19 +394,19 @@ export interface MoratoryTermsInput {
 
 export interface TermsChange {
   id: number;
-  rate: number | null;
-  ratePeriod: RatePeriod | null;
+  rate?: number | null;
+  ratePeriod?: RatePeriod | null;
   effectiveFrom: string;
   retroactive: boolean;
   reduces: boolean;
-  reason: string | null;
+  reason?: string | null;
   moratoryBefore: number;
   moratoryAfter: number;
   status: "REQUESTED" | "APPLIED" | "REJECTED";
   requestedBy: string;
   requestedAt: string;
-  decidedBy: string | null;
-  decidedAt: string | null;
+  decidedBy?: string | null;
+  decidedAt?: string | null;
   mine: boolean;
 }
 
@@ -419,9 +419,9 @@ export interface LoanFinance {
   reviewReasons: string[];
   terms: MoratoryTermsInput & { missing: string[] };
   moratoryLines: { installment: number; from: string; to: string; days: number; principal: number; amount: number }[];
-  consent: { reference: string; recordedAt: string } | null;
+  consent?: { reference: string; recordedAt: string } | null;
   legalFigure: string;
-  pendingTerms: TermsChange | null;
+  pendingTerms?: TermsChange | null;
 }
 
 export type AdjustmentType = "PAYMENT_REFUND" | "ADVANCE_RETURN" | "MORATORY_WAIVER";
@@ -511,7 +511,17 @@ export interface SimulationInput {
 export interface SimulationResult {
   nature: "ESTIMACION";
   offers: {
-    offer: SimulationInput["offers"][number];
+    offer: {
+      conditions: {
+        principal: number;
+        interestRate: number;
+        frequency: Frequency;
+        method: InterestMethod;
+        installments: number;
+        termMonths?: number;
+      };
+      startDate: string;
+    };
     installmentAmount: number;
     totalInterest: number;
     totalPayable: number;

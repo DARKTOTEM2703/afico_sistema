@@ -164,7 +164,7 @@ function TermsDialog({ loanId, finance, onClose }: { loanId: string; finance: Lo
       <form onSubmit={handleSubmit} className="space-y-4 text-sm">
         <p className="text-muted-foreground">Copia los datos del contrato. Si falta alguno, guarda lo que tengas: no se cobrará mora.</p>
         <TextField id="contractReference" label="Referencia del contrato" defaultValue={terms.contractReference ?? ""} maxLength={200} />
-        <TextField id="rate" label="Tasa moratoria (%)" type="number" min={0} step="any" defaultValue={terms.rate ?? ""} />
+        <TextField id="rate" label="Tasa moratoria (%)" type="number" min={0} max={999.999999} step="any" defaultValue={terms.rate ?? ""} />
         <SelectField id="ratePeriod" label="Tipo de tasa" defaultValue={terms.ratePeriod ?? ""}>
           <option value="">Sin dato</option>
           {Object.entries(RATE_PERIOD).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

@@ -22,7 +22,7 @@ const RANGES = [
 ] as const;
 type Range = (typeof RANGES)[number]["value"];
 
-function Verification({ ok, label }: { ok: boolean | null; label: string }) {
+function Verification({ ok, label }: { ok?: boolean | null; label: string }) {
   const Icon = ok ? Check : Minus;
   return (
     <Badge tone={ok ? "good" : "neutral"}>

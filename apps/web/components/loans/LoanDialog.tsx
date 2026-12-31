@@ -130,7 +130,7 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
             <option value="BIWEEKLY">Quincenal</option>
             <option value="MONTHLY">Mensual</option>
           </SelectField>
-          <TextField id="startDate" label="Fecha del primer pago" hint={amortized ? "Después de hoy: cada pago cobra un periodo de interés." : "Hoy o después."} type="date" required min={isoDay(earliest)} {...bind("start")} value={form.start ?? defaultFirstPayment(today, form.frequency, form.method)} error={errors.startDate} />
+          <TextField id="startDate" label="Fecha del primer pago" hint={amortized ? "Después de hoy: cada pago cobra un periodo de interés." : "Hoy o después."} type="date" required min={isoDay(earliest)} max={`${Number(today.slice(0, 4)) + 10}${today.slice(4)}`} {...bind("start")} value={form.start ?? defaultFirstPayment(today, form.frequency, form.method)} error={errors.startDate} />
         </div>
         <CollectorSelect id="collectorId" />
 

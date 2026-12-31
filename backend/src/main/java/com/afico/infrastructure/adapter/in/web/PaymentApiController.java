@@ -82,6 +82,8 @@ public class PaymentApiController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "200") int limit) {
+        requireSensibleYear(from);
+        requireSensibleYear(to);
         LocalDate end = to != null ? to : calendar.today();
         LocalDateTime start = (from != null ? from : end.minusDays(DEFAULT_RANGE_DAYS)).atStartOfDay();
         LocalDateTime until = end.plusDays(1).atStartOfDay();
@@ -90,6 +92,12 @@ public class PaymentApiController {
                 ? payments.searchByDateRange(start, until, page)
                 : payments.searchByDateRangeAndStatus(start, until, status.toUpperCase(), page);
         return views(found);
+    }
+
+    private static void requireSensibleYear(LocalDate date) {
+        if (date != null && (date.getYear() < 1900 || date.getYear() > 9999)) {
+            throw new IllegalArgumentException("Fecha fuera de rango");
+        }
     }
 
     @GetMapping("/today")

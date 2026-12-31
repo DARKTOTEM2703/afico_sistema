@@ -36,4 +36,11 @@ describe("desglose de un pago", () => {
     expect(screen.getByText(/No reduce el capital/)).toBeTruthy();
     expect(screen.queryByText("Reembolso")).toBeNull();
   });
+
+  it("un pago devuelto por completo no dice que cubrió cuotas", () => {
+    render(<PaymentBreakdown breakdown={{ ...example, refunded: 400 }} />);
+
+    expect(screen.queryByText(/Cuotas cubiertas/)).toBeNull();
+    expect(screen.getByText("Pago devuelto: no cubre ninguna cuota.")).toBeTruthy();
+  });
 });

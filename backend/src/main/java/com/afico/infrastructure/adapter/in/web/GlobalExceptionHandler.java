@@ -10,6 +10,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.util.LinkedHashMap;
@@ -92,6 +93,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> integrity(DataIntegrityViolationException e) {
         log.warn("Violación de integridad: {}", e.getMostSpecificCause().getMessage());
         return problem(HttpStatus.CONFLICT, "Conflicto", "La operación entra en conflicto con datos existentes");
+    }
+
+    /** Cuerpo que no es multipart, o multipart mal formado. */
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<Object> multipart(MultipartException e) {
+        return problem(HttpStatus.BAD_REQUEST, "Solicitud inválida", "Envíe el archivo como multipart/form-data");
     }
 
     /** Las IllegalArgumentException del dominio actual traen mensajes propios (validaciones). */

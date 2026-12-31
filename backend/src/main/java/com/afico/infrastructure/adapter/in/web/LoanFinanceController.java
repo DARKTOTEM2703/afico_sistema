@@ -18,7 +18,9 @@ import com.afico.infrastructure.service.PortalAccessService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -59,7 +61,8 @@ public class LoanFinanceController {
      * Todo lo del contrato es opcional: se puede guardar lo que se tenga; sin estar completo no se cobra mora.
      * effectiveFrom es desde qué día rige (hoy si falta; anterior solo en una corrección hacia atrás).
      */
-    public record TermsRequest(BigDecimal rate, MoratoryTerms.RatePeriod ratePeriod, Integer dayBasis,
+    public record TermsRequest(@DecimalMin("0") @DecimalMax("999.999999")
+                               @Digits(integer = 3, fraction = 6) BigDecimal rate, MoratoryTerms.RatePeriod ratePeriod, Integer dayBasis,
                                MoratoryTerms.Rounding rounding, LocalDate accrualStart,
                                @Size(max = 200) String contractReference, LocalDate effectiveFrom,
                                boolean retroactive, @Size(max = 500) String reason) {

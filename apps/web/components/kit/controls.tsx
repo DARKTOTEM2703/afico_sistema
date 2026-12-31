@@ -74,7 +74,13 @@ const described = ({ id, hint, error }: FieldProps) => ({
 export function TextField({ id, label, hint, error, className, filter, ...input }: FieldProps & Omit<ComponentProps<"input">, "id">) {
   return (
     <Wrapper {...{ id, label, hint, error, className, filter }} required={input.required}>
-      <input {...described({ id, label, hint, error })} className={inputClass} {...input} />
+      <input
+        {...described({ id, label, hint, error })}
+        className={inputClass}
+        // La rueda del ratón cambiaría el importe sin avisar
+        onWheel={input.type === "number" ? (event) => event.currentTarget.blur() : undefined}
+        {...input}
+      />
     </Wrapper>
   );
 }

@@ -19,7 +19,7 @@ public interface ClientRepository extends JpaRepository<Client, Long>, JpaSpecif
 
     Optional<Client> findByMagicLinkToken(String magicLinkToken);
 
-    boolean existsByPhone(String phone);
+    boolean existsByPhoneIn(java.util.Collection<String> phones);
 
     @org.springframework.data.jpa.repository.Query(value = "select nextval('client_code_seq')", nativeQuery = true)
     long nextClientNumber();

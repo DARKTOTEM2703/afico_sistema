@@ -172,3 +172,9 @@ test("si las cookies desaparecen con la app abierta, se puede volver a entrar", 
   await signIn(page, "cobrador1@demo.afico.local");
   await expect(page).not.toHaveURL(/\/login/);
 });
+
+// Solo se ve en un servidor real: el reenvío a /error convertía el 403 en 401
+test("pedir algo sin permiso responde 403, no sesión vencida", async ({ page }) => {
+  await loginAs(page, "gerente");
+  expect((await page.request.get("/api/v1/users")).status()).toBe(403);
+});

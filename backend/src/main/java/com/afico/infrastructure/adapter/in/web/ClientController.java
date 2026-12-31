@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /** Alta y edición de clientes y de su enlace al portal; las consultas están en {@link ClientApiController}. */
 @RestController
@@ -64,7 +65,7 @@ public class ClientController {
     public ClientView update(@PathVariable Long id, @Valid @RequestBody ClientRequest request) {
         Client client = clients.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
-        if (!client.getPhone().equals(request.phone())) {
+        if (!localPhone(client.getPhone()).equals(localPhone(request.phone()))) {
             requireFreePhone(request.phone());
         }
         request.copyTo(client);
@@ -85,9 +86,19 @@ public class ClientController {
     }
 
     private void requireFreePhone(String phone) {
-        if (clients.existsByPhone(phone)) {
+        String local = localPhone(phone);
+        // Un número mexicano puede estar guardado con o sin lada de país (y con el "1" antiguo de celular)
+        var written = local.length() == 10
+                ? List.of(local, "52" + local, "+52" + local, "521" + local, "+521" + local)
+                : List.of(phone);
+        if (clients.existsByPhoneIn(written)) {
             throw new ConflictException("Ya existe un cliente con ese teléfono");
         }
+    }
+
+    /** Los 10 dígitos nacionales si es un número de México; si no, tal cual. */
+    private static String localPhone(String phone) {
+        return phone.replaceFirst("^\\+?521?(?=\\d{10}$)", "");
     }
 
     public record ClientRequest(
