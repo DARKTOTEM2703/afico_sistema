@@ -344,13 +344,13 @@ public class LoanLedger {
 
     /** Lo que se cobra de interés de la cuota: el ya generado, y nunca menos de lo que ya se cubrió. */
     private BigDecimal chargeableInterest(AmortizationSchedule installment, LocalDate periodStart, LocalDate on) {
-        return generatedInterest(installment, periodStart, on)
+        return generatedInterest(installment, periodStart, on).min(installment.getInterestAmount())
                 .max(installment.getPaidAmount().min(installment.getInterestAmount()));
     }
 
     /** Interés ya generado de la cuota, por días dentro de su periodo. */
     private BigDecimal generatedInterest(AmortizationSchedule installment, LocalDate periodStart, LocalDate on) {
-        BigDecimal interest = installment.getInterestAmount();
+        BigDecimal interest = installment.getScheduledInterest();
         BigDecimal generated = interest;
         if (on.isBefore(installment.getDueDate())) {
             long elapsed = Math.max(0, ChronoUnit.DAYS.between(periodStart, on));

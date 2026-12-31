@@ -1,6 +1,7 @@
 package com.afico.integration;
 
 import com.afico.domain.model.User;
+import com.afico.infrastructure.adapter.out.persistence.repository.PaymentScheduleRepository;
 import com.afico.support.IntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.AfterEach;
@@ -14,6 +15,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -23,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LiquidacionTest extends IntegrationTest {
 
     @Autowired JdbcTemplate jdbc;
+    @Autowired PaymentScheduleRepository schedules;
 
     private Session admin;
 
@@ -254,6 +257,40 @@ class LiquidacionTest extends IntegrationTest {
     }
 
     @Test
+    void trasDevolverUnPesoElTableroYElCobroDelDiaSoloMuestranEsePeso() {
+        admin = login(User.UserRole.ADMIN);
+        Session operator = login(User.UserRole.OPERADOR);
+        long loan = amortized(24);
+        moveDate(LocalDate.now().plusDays(10));
+        long payment = liquidate(operator, loan, number(get(url(loan, "/payoff")), "amount").toPlainString());
+        refund(operator, loan, payment, "1");
+
+        assertThat(onDashboard("capitalPendiente", loan)).isEqualByComparingTo("1");
+
+        LocalDate later = LocalDate.now().plusDays(400);
+        moveDate(later);
+        assertThat(onDashboard("carteraVencida", loan)).isEqualByComparingTo("1");
+        assertThat(schedules.amountsDue(List.of(loan), later))
+                .singleElement().satisfies(due -> assertThat(due.getAmount()).isEqualByComparingTo("1"));
+    }
+
+    @Test
+    void devolverCasiTodoYVolverALiquidarNoProrrateaDosVecesElInteres() {
+        admin = login(User.UserRole.ADMIN);
+        Session operator = login(User.UserRole.OPERADOR);
+        long loan = amortized(24);
+        moveDate(LocalDate.now().plusDays(10));
+        BigDecimal amount = number(get(url(loan, "/payoff")), "amount");
+        long payment = liquidate(operator, loan, amount.toPlainString());
+        BigDecimal refunded = amount.subtract(BigDecimal.TEN);
+
+        refund(operator, loan, payment, refunded.toPlainString());
+
+        assertThat(number(get(url(loan, "/payoff")), "amount")).isEqualByComparingTo(refunded);
+        assertReconciled(loan);
+    }
+
+    @Test
     void elCargoFijoNoCambia() {
         admin = login(User.UserRole.ADMIN);
         long loan = createLoan(admin, client(), null);
@@ -261,6 +298,19 @@ class LiquidacionTest extends IntegrationTest {
         assertThat(call(HttpMethod.GET, url(loan, "/payoff"), admin.token(), null).status()).isEqualTo(422);
         assertThat(call(HttpMethod.POST, url(loan, "/refinance"), admin.token(), null).body().path("amount")
                 .decimalValue()).isEqualByComparingTo("1200"); // como siempre: el saldo registrado
+    }
+
+    /** Lo que un indicador del tablero atribuye a este préstamo. */
+    private BigDecimal onDashboard(String indicator, long loan) {
+        String code = jdbc.queryForObject("select loan_code from loans where id = ?", String.class, loan);
+        BigDecimal total = BigDecimal.ZERO;
+        for (JsonNode item : get("/api/v1/simulation/dashboard").path("indicators")) {
+            if (!item.path("key").asText().equals(indicator)) continue;
+            for (JsonNode line : item.path("lines")) {
+                if (line.path("reference").asText().equals(code)) total = total.add(number(line, "amount"));
+            }
+        }
+        return total;
     }
 
     private long amortized(int rate) {
