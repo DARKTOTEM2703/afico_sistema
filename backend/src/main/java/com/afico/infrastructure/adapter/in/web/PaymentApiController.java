@@ -39,6 +39,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 /** Cobros en campo y consulta de pagos. Las reglas del cobro viven en {@link ProcessPaymentUseCase}. */
@@ -115,8 +117,12 @@ public class PaymentApiController {
         return views(payments.findByClientIdOrderByPaymentDateDesc(portal.clientFor(token).getId()));
     }
 
-    private static List<PaymentView> views(List<Payment> found) {
-        return found.stream().map(PaymentView::of).toList();
+    private List<PaymentView> views(List<Payment> found) {
+        Map<Long, BigDecimal> refunded = found.isEmpty() ? Map.of()
+                : payments.refunds(found.stream().map(Payment::getId).toList()).stream()
+                        .collect(Collectors.toMap(PaymentRepository.Refunded::getPaymentId,
+                                PaymentRepository.Refunded::getTotal));
+        return found.stream().map(p -> PaymentView.of(p, refunded.getOrDefault(p.getId(), BigDecimal.ZERO))).toList();
     }
 
     /** La posición del cliente no se recibe: se toma de la base para que el cobrador no pueda alterarla. */

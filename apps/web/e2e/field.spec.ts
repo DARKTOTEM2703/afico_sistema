@@ -127,3 +127,28 @@ test("antes de cobrar por adelantado interés que no se genera, se avisa cuánto
   if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/aviso-cobro.png`, fullPage: true });
   await page.getByRole("button", { name: "Corregir" }).click(); // nada se cobró
 });
+
+test("sin señal el cobro queda guardado en el teléfono aunque se cierre la app", async ({ browser, page, context }) => {
+  const office = await browser.newContext({ baseURL: test.info().project.use.baseURL, viewport: { width: 1280, height: 900 }, locale: "es-MX", timezoneId: "America/Merida" });
+  const desk = await office.newPage();
+  await loginAs(desk, "operador");
+  const person = await createClient(desk);
+  const loanId = await createLoan(desk, person.name, "Cobrador Norte Demo");
+  await office.close();
+
+  await loginAs(page, "cobrador1");
+  await expect(page).toHaveURL(/\/cobrador\/ruta$/);
+  await page.goto(`/cobrador/cobrar/${loanId}`);
+  await expect(page.getByRole("button", { name: "Registrar $300.00" })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Registrar $300.00" }).click();
+  await page.getByRole("button", { name: "Confirmar pago" }).click(); // sin desglose, pero se puede confirmar
+  await expect(page.getByRole("heading", { name: "Pago sin confirmar" })).toBeVisible();
+  await page.close();
+
+  await context.setOffline(false);
+  const again = await context.newPage();
+  await again.goto(`/cobrador/cobrar/${loanId}`);
+  await again.getByRole("button", { name: "Reintentar" }).click();
+  await expect(again.getByRole("heading", { name: "Pago registrado" })).toBeVisible();
+});

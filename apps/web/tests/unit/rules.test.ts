@@ -1,3 +1,4 @@
+import { netAmount, paymentNote } from "@/lib/payment-labels";
 import { describe, expect, it } from "vitest";
 import { day, defaultFirstPayment, isoDay, money, parseDay } from "@/lib/format";
 import { destinationAfterLogin, homeFor, rolesFor } from "@/lib/roles";
@@ -74,5 +75,16 @@ describe("ruta de cobro", () => {
     expect(mapsUrl(stop({ latitude: 20.9, longitude: -89.6 }))).toContain("destination=20.9,-89.6");
     expect(mapsUrl(stop({ address: "Calle 60 #1" }))).toContain("Calle%2060%20%231");
     expect(mapsUrl(stop({}))).toBeNull();
+  });
+});
+
+describe("pagos devueltos", () => {
+  const paid = { amount: 1000, status: "COMPLETED", refundedAmount: 0 };
+  it("solo cuentan por lo que quedó cobrado y se marcan", () => {
+    expect([netAmount(paid), paymentNote(paid)]).toEqual([1000, null]);
+    expect(netAmount({ ...paid, refundedAmount: 400 })).toBe(600);
+    expect(paymentNote({ ...paid, refundedAmount: 400 })).toBe("Devuelto $400.00");
+    expect(netAmount({ ...paid, status: "REFUNDED", refundedAmount: 1000 })).toBe(0);
+    expect(paymentNote({ ...paid, status: "REFUNDED" })).toBe("Reembolsado");
   });
 });

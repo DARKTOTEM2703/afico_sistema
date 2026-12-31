@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentNote } from "@/lib/payment-labels";
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams } from "next/navigation";
@@ -130,6 +131,7 @@ function Portal() {
                 <li key={p.id} className="flex items-center justify-between gap-4 px-6 py-3.5 text-sm">
                   <span>
                     <span className="block font-medium tabular-nums">{money(p.amount)}</span>
+                    {paymentNote(p) && <span className="block text-xs font-medium">{paymentNote(p)}</span>}
                     <span className="text-xs text-muted-foreground">{dateTime(p.paymentDate)} · {METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}</span>
                   </span>
                   <span className="text-right text-xs text-muted-foreground">

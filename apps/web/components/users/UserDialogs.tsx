@@ -74,10 +74,10 @@ export function CreateUserDialog({ onClose }: { onClose: () => void }) {
     <Dialog title="Nuevo usuario" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {save.isError && <Alert>{save.error.message}</Alert>}
-        <TextField id="fullName" label="Nombre completo" required autoFocus autoComplete="off" error={errors.fullName} />
+        <TextField id="fullName" label="Nombre completo" required maxLength={100} autoFocus autoComplete="off" error={errors.fullName} />
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField id="email" label="Correo" type="email" required autoComplete="off" error={errors.email} />
-          <TextField id="phoneNumber" label="Teléfono" type="tel" autoComplete="off" error={errors.phoneNumber} />
+          <TextField id="phoneNumber" label="Teléfono" type="tel" maxLength={20} autoComplete="off" error={errors.phoneNumber} />
           <SelectField id="role" label="Rol" required defaultValue="COBRADOR">{roleOptions}</SelectField>
           <SelectField id="access" label="Acceso" required value={access} onChange={(event) => setAccess(event.target.value)}>
             <option value="link">Enviar enlace por correo</option>

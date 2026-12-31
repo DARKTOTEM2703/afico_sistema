@@ -26,9 +26,12 @@ test("cada rol ve solo lo suyo", async ({ page }) => {
 });
 
 test("ningún script de la página puede leer los tokens de la sesión", async ({ page, context }) => {
-  const bodies: Promise<string>[] = [];
-  page.on("response", (response) => {
-    if (response.url().includes("/api/v1/auth/")) bodies.push(response.text());
+  const bodies: string[] = [];
+  // Se leen al paso: al entrar, la navegación completa descarta los cuerpos que Chromium tenía guardados
+  await page.route("**/api/v1/auth/**", async (route) => {
+    const response = await route.fetch();
+    bodies.push(await response.text());
+    await route.fulfill({ response });
   });
   await loginAs(page, "gerente");
   await expect(page.getByText("Saldo por cobrar")).toBeVisible();
@@ -40,7 +43,7 @@ test("ningún script de la página puede leer los tokens de la sesión", async (
   expect(tokens.every((cookie) => cookie.sameSite === "Strict")).toBe(true);
 
   const visible = await page.evaluate(() => document.cookie + JSON.stringify({ ...localStorage, ...sessionStorage }));
-  for (const text of [visible, ...(await Promise.all(bodies))]) {
+  for (const text of [visible, ...bodies]) {
     for (const token of tokens) expect(text).not.toContain(token.value);
     expect(text).not.toMatch(/refreshToken|eyJ/);
   }
@@ -141,4 +144,31 @@ test("si la invitación por correo no sale, el administrador se entera", async (
   await page.getByRole("button", { name: `Editar a ${person.name}` }).click();
   await page.getByRole("button", { name: "Enviar enlace para crear contraseña" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "No se pudo enviar el correo" })).toBeVisible();
+});
+
+test("al cerrar sesión en otra pestaña no quedan datos para la siguiente cuenta", async ({ page, context }) => {
+  await loginAs(page, "cobrador1");
+  await expect(page.getByRole("heading", { name: "Ruta del día" })).toBeVisible();
+  await expect(page.getByText("Efectivo por entregar")).toBeVisible();
+  const other = await context.newPage();
+  await other.goto("/cobrador/ruta");
+  await expect(other.getByText("Efectivo por entregar")).toBeVisible();
+
+  await page.getByRole("button", { name: "Salir" }).click();
+  await expect(other).toHaveURL(/\/login/);
+  const asked: string[] = [];
+  other.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  await signIn(other, "cobrador2@demo.afico.local");
+  await expect(other.getByRole("heading", { name: "Ruta del día" })).toBeVisible();
+  await expect.poll(() => asked).toContain("/api/v1/loans/route");
+});
+
+test("si las cookies desaparecen con la app abierta, se puede volver a entrar", async ({ page, context }) => {
+  await loginAs(page, "cobrador1");
+  await expect(page.getByText("Efectivo por entregar")).toBeVisible();
+  await context.clearCookies();
+  await page.getByRole("link", { name: /perfil/i }).first().click();
+  await expect(page).toHaveURL(/\/login/);
+  await signIn(page, "cobrador1@demo.afico.local");
+  await expect(page).not.toHaveURL(/\/login/);
 });

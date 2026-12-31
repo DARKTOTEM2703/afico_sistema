@@ -10,6 +10,7 @@ import { Card, DataTable, PageHeader, Stat } from "@/components/kit/layout";
 import { PaymentDetailDialog } from "@/components/loans/LoanFinance";
 import { METHOD_LABELS, dateTime, isoDay, money, parseDay, percent } from "@/lib/format";
 import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
+import { netAmount, paymentNote } from "@/lib/payment-labels";
 import { paymentService } from "@/lib/services/payment.service";
 import type { Payment } from "@/lib/types/api.types";
 
@@ -59,13 +60,15 @@ export default function AdminPagosPage() {
         {(all) => {
           const term = search.trim().toLowerCase();
           const rows = term ? all.filter((p) => matches(p, term)) : all;
-          const verified = rows.filter((p) => p.qrValidated && p.gpsValidated).length;
+          const counted = rows.filter((p) => p.status === "COMPLETED");
+          const refunded = rows.reduce((sum, p) => sum + p.refundedAmount, 0);
+          const verified = counted.filter((p) => p.qrValidated && p.gpsValidated).length;
           return (
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-3">
-                <Stat label="Pagos" value={rows.length} detail={all.length === LIMIT ? `Se muestran los ${LIMIT} más recientes` : undefined} />
-                <Stat label="Monto" value={money(rows.reduce((sum, p) => sum + p.amount, 0))} />
-                <Stat label="Verificados con QR y ubicación" value={verified} detail={rows.length > 0 && percent((verified / rows.length) * 100)} />
+                <Stat label="Pagos" value={counted.length} detail={all.length === LIMIT ? `Se muestran los ${LIMIT} más recientes` : undefined} />
+                <Stat label="Monto" value={money(rows.reduce((sum, p) => sum + netAmount(p), 0))} detail={refunded > 0 && `Sin ${money(refunded)} devueltos`} />
+                <Stat label="Verificados con QR y ubicación" value={verified} detail={counted.length > 0 && percent((verified / counted.length) * 100)} />
               </div>
               <Card className="overflow-hidden">
                 <div className="border-b border-border p-4">
@@ -90,7 +93,16 @@ export default function AdminPagosPage() {
                       },
                       { header: "Préstamo", cell: (p) => <Link className="underline underline-offset-4" href={`/admin/prestamos/${p.loanId}`}>{p.loanCode}</Link> },
                       { header: "Cobrador", cell: (p) => p.collectorName ?? "En línea" },
-                      { header: "Monto", numeric: true, cell: (p) => money(p.amount) },
+                      {
+                        header: "Monto",
+                        numeric: true,
+                        cell: (p) => (
+                          <span>
+                            <span className="block">{money(p.amount)}</span>
+                            {paymentNote(p) && <span className="text-xs text-muted-foreground">{paymentNote(p)}</span>}
+                          </span>
+                        ),
+                      },
                       { header: "Forma", cell: (p) => METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod },
                       {
                         header: "Verificación",

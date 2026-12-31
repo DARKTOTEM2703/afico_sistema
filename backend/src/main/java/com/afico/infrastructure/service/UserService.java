@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Cuentas del personal. Cambiar rol, estado o contraseña cierra las sesiones abiertas de esa persona. */
@@ -28,11 +29,12 @@ public class UserService {
 
     /** @param password temporal, o null si la persona creará la suya desde el enlace del correo */
     public User createUser(String email, String password, String fullName, UserRole role, String phoneNumber) {
-        if (users.existsByEmail(email)) {
+        String address = email.trim().toLowerCase(Locale.ROOT);
+        if (users.existsByEmailIgnoreCase(address)) {
             throw new ConflictException("Ya existe un usuario con ese correo");
         }
         String initial = password == null ? UUID.randomUUID().toString() : password; // sin contraseña: nadie la conoce
-        User user = new User(email, passwordEncoder.encode(initial), fullName, role);
+        User user = new User(address, passwordEncoder.encode(initial), fullName, role);
         user.setPhoneNumber(phoneNumber);
         user.setRequiresPasswordChange(true);
         return users.save(user);

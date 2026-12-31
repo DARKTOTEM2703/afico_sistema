@@ -87,6 +87,8 @@ export interface LoanTerms {
 }
 
 export interface NewLoan extends LoanTerms {
+  /** Identifica el envío: repetirlo devuelve el mismo préstamo. */
+  requestId?: string;
   clientId: string;
   /** Fecha del primer pago; sobre saldos, sin ella es un periodo después de la fecha de negocio. */
   startDate?: string;
@@ -248,6 +250,7 @@ export interface Payment {
   qrValidated: boolean | null;
   distanceMeters: number | null;
   status: string;
+  refundedAmount: number;
 }
 
 export interface NewPayment {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { AccessibilityToolbar } from "@/components/AccessibilityToolbar";
 import { AficoLogo } from "@/components/AficoLogo";
@@ -10,7 +10,6 @@ import { destinationAfterLogin } from "@/lib/roles";
 import { authService } from "@/lib/services/auth.service";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [email, setEmail] = useState("");
@@ -25,7 +24,8 @@ function LoginForm() {
     setLoading(true);
     try {
       const user = await authService.login(email, password);
-      router.replace(
+      // Navegación completa: el enrutador puede recordar la redirección a /login de cuando no había cookies
+      window.location.replace(
         user.requiresPasswordChange
           ? "/cambiar-contrasena"
           : destinationAfterLogin(searchParams.get("redirect"), user.role)

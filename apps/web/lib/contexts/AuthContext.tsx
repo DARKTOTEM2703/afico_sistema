@@ -25,6 +25,21 @@ function parseUser(raw: string | null | undefined): SessionUser | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+
+  // La sesión puede cambiar sin pasar por logout() (otra pestaña, sesión vencida): los datos en caché son de quien
+  // los pidió. Este efecto va antes de useSyncExternalStore para limpiar antes de que la pantalla se vuelva a pintar.
+  useEffect(() => {
+    let current = parseUser(session.userSnapshot())?.id;
+    return session.subscribe(() => {
+      const next = parseUser(session.userSnapshot())?.id;
+      if (next === current) return;
+      // De una cuenta directo a otra, lo que está en pantalla se vuelve a pedir
+      if (current && next) void queryClient.resetQueries();
+      else queryClient.clear();
+      current = next;
+    });
+  }, [queryClient]);
+
   const raw = useSyncExternalStore<string | null | undefined>(
     session.subscribe,
     session.userSnapshot,
@@ -38,9 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await authService.logout();
-    queryClient.clear(); // en un equipo compartido, nadie debe ver los datos de la cuenta anterior
-  }, [queryClient]);
+    await authService.logout(); // la caché se limpia al cambiar la sesión
+  }, []);
 
   const value = useMemo(() => ({ user: parseUser(raw), isLoading: raw === undefined, logout }), [raw, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

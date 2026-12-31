@@ -60,9 +60,21 @@ public class CreateLoanRequest {
     /** Cobrador asignado (opcional). */
     private java.util.UUID collectorId;
 
+    /** Identifica el envío (opcional): repetirlo devuelve el mismo préstamo en vez de crear otro. */
+    private java.util.UUID requestId;
+
     @AssertTrue(message = "Start date is required")
     public boolean isStartDateGivenForFlat() {
         return startDate != null || !"FLAT".equals(interestMethod);
+    }
+
+    /** Lo que se pidió, para no confundir un reenvío con otro préstamo que reutilice el identificador. */
+    public String fingerprint() {
+        LoanConditions c = conditions();
+        return String.join("|", clientId, c.principal().stripTrailingZeros().toPlainString(),
+                c.interestRate().stripTrailingZeros().toPlainString(), String.valueOf(c.frequency()),
+                String.valueOf(c.method()), String.valueOf(c.installments()), String.valueOf(startDate),
+                String.valueOf(collectorId));
     }
 
     public LoanConditions conditions() {

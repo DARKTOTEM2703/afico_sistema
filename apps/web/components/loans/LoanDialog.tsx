@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Button, SelectField, TextField } from "@/components/kit/controls";
 import { Alert } from "@/components/kit/feedback";
 import { Dialog } from "@/components/kit/layout";
@@ -12,7 +12,7 @@ import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { clientService } from "@/lib/services/client.service";
 import { loanService } from "@/lib/services/loan.service";
-import type { Frequency, InterestMethod, LoanTerms } from "@/lib/types/api.types";
+import type { Client, Frequency, InterestMethod, LoanTerms } from "@/lib/types/api.types";
 import { CollectorSelect } from "./CollectorSelect";
 
 export const METHOD_OPTIONS: Record<InterestMethod, string> = {
@@ -25,8 +25,10 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { date: today } = useBusinessDate();
   const [search, setSearch] = useState("");
+  // El cliente elegido se guarda aparte: buscar otro nombre no lo cambia
+  const [client, setClient] = useState<Client | null>(null);
   // Sin tasa ni plazo propuestos: se capturan del acuerdo con el cliente
-  const [form, setForm] = useState({ method: "AMORTIZED" as InterestMethod, principal: "", rate: "", length: "", frequency: "DAILY" as Frequency, start: "" });
+  const [form, setForm] = useState({ method: "AMORTIZED" as InterestMethod, principal: "", rate: "", length: "", frequency: "DAILY" as Frequency, start: null as string | null });
   const term = useDebounced(search.trim());
   const amortized = form.method === "AMORTIZED";
   // Sin fecha capturada, sobre saldos la pone el servidor (un periodo después); aquí solo se muestra
@@ -58,8 +60,16 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
     retry: false,
   });
   const quote = settled === request ? preview.data : undefined;
+  const found = clients.data?.items ?? [];
+  const options = client && !found.some((c) => c.id === client.id) ? [client, ...found] : found;
+  const sending = useRef(false);
+  // Mismos datos, mismo identificador: reenviar tras una falla de red no crea un segundo préstamo
+  const attempt = useRef<{ body: string; id: string } | null>(null);
   const create = useMutation({
     mutationFn: loanService.create,
+    onError: () => {
+      sending.current = false;
+    },
     onSuccess: async (loan) => {
       await queryClient.invalidateQueries({ queryKey: ["loans"] });
       router.push(`/admin/prestamos/${loan.id}`);
@@ -69,12 +79,17 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (sending.current) return; // el doble clic llega antes de que el botón se deshabilite
+    sending.current = true;
     const data = new FormData(event.currentTarget);
-    create.mutate({ ...terms, clientId: text(data, "clientId") ?? "", startDate, collectorId: text(data, "collectorId") });
+    const loan = { ...terms, clientId: client?.id ?? "", startDate, collectorId: text(data, "collectorId") };
+    const body = JSON.stringify(loan);
+    if (attempt.current?.body !== body) attempt.current = { body, id: crypto.randomUUID() };
+    create.mutate({ ...loan, requestId: attempt.current.id });
   };
 
   const bind = (key: keyof typeof form) => ({
-    value: form[key],
+    value: form[key] ?? "",
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       const value = event.target.value;
       // La tasa y el plazo significan otra cosa con el otro método: se vuelven a capturar
@@ -88,12 +103,12 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
         {create.isError && <Alert>{create.error.message}</Alert>}
         {clients.isError && <Alert>{clients.error.message}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <TextField id="client-filter" label="Buscar cliente" filter type="search" autoComplete="off" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} />
-          <SelectField id="clientId" label="Cliente" required error={errors.clientId} defaultValue="">
+          <TextField id="client-filter" label="Buscar cliente" filter type="search" autoComplete="off" autoFocus value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
+          <SelectField id="clientId" label="Cliente" required error={errors.clientId} value={client?.id ?? ""} onChange={(e) => setClient(options.find((c) => c.id === e.target.value) ?? null)}>
             <option value="" disabled>
               {clients.data?.items.length === 0 ? "Sin resultados" : "Elige un cliente"}
             </option>
-            {clients.data?.items.map((client) => (
+            {options.map((client) => (
               <option key={client.id} value={client.id}>
                 {client.fullName} · {client.phone}
               </option>
@@ -115,7 +130,7 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
             <option value="BIWEEKLY">Quincenal</option>
             <option value="MONTHLY">Mensual</option>
           </SelectField>
-          <TextField id="startDate" label="Fecha del primer pago" hint={amortized ? "Después de hoy: cada pago cobra un periodo de interés." : "Hoy o después."} type="date" required min={isoDay(earliest)} {...bind("start")} value={form.start || defaultFirstPayment(today, form.frequency, form.method)} error={errors.startDate} />
+          <TextField id="startDate" label="Fecha del primer pago" hint={amortized ? "Después de hoy: cada pago cobra un periodo de interés." : "Hoy o después."} type="date" required min={isoDay(earliest)} {...bind("start")} value={form.start ?? defaultFirstPayment(today, form.frequency, form.method)} error={errors.startDate} />
         </div>
         <CollectorSelect id="collectorId" />
 
@@ -144,7 +159,7 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
 
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" busy={create.isPending}>Otorgar préstamo</Button>
+          <Button type="submit" busy={create.isPending || create.isSuccess}>Otorgar préstamo</Button>
         </div>
       </form>
     </Dialog>

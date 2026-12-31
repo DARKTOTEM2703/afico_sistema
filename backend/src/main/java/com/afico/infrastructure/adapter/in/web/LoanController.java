@@ -61,12 +61,20 @@ public class LoanController {
     private final BusinessCalendar calendar;
     private final DelinquencyRanges ranges;
     private final LoanService loanService;
+    private final com.afico.infrastructure.service.LoanRequestRegistry requests;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     @Operation(summary = "Otorgar un préstamo", description = "Genera el cronograma de cuotas (sin domingos si es diario)")
     public LoanView create(@Valid @RequestBody CreateLoanRequest request) {
+        UUID requestId = request.getRequestId();
+        if (requestId != null) {
+            var existing = requests.claim(requestId, request.fingerprint());
+            if (existing.isPresent()) {
+                return view(existing.get());
+            }
+        }
         if (request.getCollectorId() != null) {
             requireActiveCollector(request.getCollectorId());
         }
@@ -76,6 +84,9 @@ public class LoanController {
         }
         var created = createLoan.createLoan(Long.valueOf(request.getClientId()), request.conditions(),
                 request.getStartDate(), request.getCollectorId());
+        if (requestId != null) {
+            requests.completed(requestId, created.getId());
+        }
         return view(created.getId());
     }
 

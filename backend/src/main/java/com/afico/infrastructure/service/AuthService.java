@@ -1,5 +1,6 @@
 package com.afico.infrastructure.service;
 
+import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.exception.ForbiddenOperationException;
 import com.afico.domain.exception.InvalidTokenException;
 import com.afico.domain.exception.TooManyRequestsException;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.UUID;
 
 /** Inicio, renovación y cierre de sesión, y cambio de contraseña. */
@@ -33,26 +35,33 @@ public class AuthService {
     private final RefreshTokenService refreshTokens;
     private final RateLimitService attempts;
 
+    private static final String SAME_PASSWORD = "La nueva contraseña debe ser distinta de la actual";
+
     /** Hash de una contraseña que nadie conoce, para las cuentas que no existen. */
     private volatile String decoyHash;
 
     public AuthResponse login(String email, String password, HttpServletRequest request) {
-        if (attempts.isAccountLocked(email, request)) {
+        String key = attemptKey(email); // cambiar mayúsculas no da más intentos
+        if (attempts.isAccountLocked(key, request)) {
             throw new TooManyRequestsException("Cuenta bloqueada por múltiples intentos fallidos. Intente nuevamente en "
-                    + attempts.getRemainingLockoutTime(email, request) + " minutos.");
+                    + attempts.getRemainingLockoutTime(key, request) + " minutos.");
         }
         // Mismo resultado si la cuenta no existe o la clave es errónea: no se revela qué correos están registrados
-        User user = users.findByEmail(email).orElse(null);
+        User user = users.findByLogin(email.trim()).orElse(null);
         // Se compara siempre, exista o no la cuenta, para que el tiempo de respuesta tampoco la delate
         boolean matches = passwordEncoder.matches(password, user == null ? decoyHash() : user.getPassword());
         if (user == null || !matches) {
-            attempts.recordFailedLoginAttempt(email, request);
+            attempts.recordFailedLoginAttempt(key, request);
             throw new InvalidTokenException("Credenciales inválidas. Intentos restantes: "
-                    + attempts.getRemainingAttempts(email, request));
+                    + attempts.getRemainingAttempts(key, request));
         }
         requireActive(user);
-        attempts.recordSuccessfulLogin(email, request);
+        attempts.recordSuccessfulLogin(key, request);
         return openSession(user, refreshTokens.createRefreshToken(user, request), "Login exitoso");
+    }
+
+    private static String attemptKey(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     private String decoyHash() {
@@ -99,13 +108,16 @@ public class AuthService {
         user.setMagicLinkToken(null);
         user.setMagicLinkExpiresAt(null);
         savePassword(user, newPassword);
-        attempts.recordSuccessfulLogin(user.getEmail(), request);
+        attempts.recordSuccessfulLogin(attemptKey(user.getEmail()), request);
     }
 
     public void changeOwnPassword(String email, String currentPassword, String newPassword) {
         User user = account(email);
         if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
             throw new InvalidTokenException("Contraseña actual incorrecta");
+        }
+        if (newPassword.equals(currentPassword)) {
+            throw new BusinessRuleException(SAME_PASSWORD);
         }
         savePassword(user, newPassword);
     }
@@ -118,6 +130,10 @@ public class AuthService {
 
     /** Cambiar la clave cierra las sesiones abiertas con la anterior. */
     private void savePassword(User user, String newPassword) {
+        // Una contraseña temporal la conoce quien la asignó: no puede quedar como definitiva
+        if (Boolean.TRUE.equals(user.getRequiresPasswordChange()) && passwordEncoder.matches(newPassword, user.getPassword())) {
+            throw new BusinessRuleException(SAME_PASSWORD);
+        }
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setRequiresPasswordChange(false);
         users.save(user);

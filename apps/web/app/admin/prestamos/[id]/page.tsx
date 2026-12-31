@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentNote } from "@/lib/payment-labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -46,7 +47,7 @@ function AssignCollector({ loan }: { loan: Loan }) {
   };
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      <CollectorSelect id="collectorId" value={loan.collectorId} />
+      <CollectorSelect id="collectorId" value={loan.collectorId} name={loan.collectorName} />
       <Button type="submit" variant="outline" busy={assign.isPending} className="w-full">
         Guardar cobrador
       </Button>
@@ -197,6 +198,7 @@ export default function LoanDetailPage() {
                           <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
                             <span>
                               <span className="block font-medium tabular-nums">{money(p.amount)}</span>
+                              {paymentNote(p) && <span className="block text-xs font-medium">{paymentNote(p)}</span>}
                               <span className="text-xs text-muted-foreground">
                                 {dateTime(p.paymentDate)} · {METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod}
                               </span>
