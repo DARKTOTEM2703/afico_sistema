@@ -40,7 +40,9 @@ public record LoanView(
         BigDecimal creditBalance,
         BigDecimal moratoryDue,
         BigDecimal totalDue,
-        boolean moratoryReviewPending) {
+        boolean moratoryReviewPending,
+        /** Interés pactado que no se cobra por haber liquidado antes; totalAmount ya lo descuenta. */
+        BigDecimal interestNotCharged) {
 
     public static LoanView of(Loan loan, LocalDate today, LoanFinanceService.Summary finance,
                               DelinquencyPolicy.Ranges ranges) {
@@ -53,12 +55,13 @@ public record LoanView(
                 collector == null ? null : collector.getId().toString(),
                 collector == null ? null : collector.getFullName(),
                 loan.getAmount(), loan.getInterestRate(), loan.getInterestMethod(), loan.getTermMonths(),
-                loan.getTotalAmount(), loan.getPaidAmount(), loan.getBalance(),
+                loan.getTotalAmount().subtract(loan.getInterestNotCharged()), loan.getPaidAmount(), loan.getBalance(),
                 loan.getPaymentFrequency(), loan.getPaymentAmount(), loan.getNumberOfInstallments(),
                 loan.getStartDate(), loan.getDueDate(), loan.getNextPaymentDate(), loan.getLastPaymentDate(),
                 loan.getStatus(), DelinquencyPolicy.levelFor(loan.getStatus(), daysOverdue, ranges), daysOverdue,
                 loan.getPreviousLoanId() == null ? null : loan.getPreviousLoanId().toString(), loan.getCreatedAt(),
-                finance.credit(), finance.moratoryDue(), finance.totalDue(), finance.review());
+                finance.credit(), finance.moratoryDue(), finance.totalDue(), finance.review(),
+                loan.getInterestNotCharged());
     }
 
     public static int daysOverdue(Loan loan, LocalDate today) {

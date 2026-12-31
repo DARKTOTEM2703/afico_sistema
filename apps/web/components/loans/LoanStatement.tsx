@@ -58,9 +58,22 @@ export function SummarySection({ loan, statement: s }: { loan: Loan; statement: 
           rows={[
             ["Capital prestado", money(s.principal)],
             ["Interés ordinario de todo el plazo", money(s.totalInterest)],
+            ...(s.interestNotCharged > 0
+              ? [["Interés no cobrado por liquidar antes", `− ${money(s.interestNotCharged)}`] as [string, string]]
+              : []),
             ["Total a pagar", money(s.totalPayable), true],
           ]}
         />
+        {s.settlements.map((x) => (
+          <p key={`${x.kind}-${x.settledOn}-${x.amount}`} className="text-sm">
+            {x.kind === "REFINANCE" ? "Refinanciado" : "Liquidado"} el {day(x.settledOn)} por {money(x.amount)}: capital{" "}
+            {money(x.principal)}, interés vencido {money(x.interestOverdue)}, del periodo en curso {money(x.interestCurrent)}
+            {x.moratory > 0 ? `, mora ${money(x.moratory)}` : ""}
+            {x.creditUsed > 0 ? `, menos ${money(x.creditUsed)} de saldo a favor` : ""}. No se cobraron{" "}
+            {money(x.interestNotCharged)} de interés.
+            {x.kind === "REFINANCE" ? " El importe pasó al préstamo nuevo." : ""}
+          </p>
+        ))}
         <p className="text-sm text-muted-foreground">
           {s.installments} pagos ({(FREQUENCY_LABELS[s.frequency] ?? s.frequency).toLowerCase()}) de {money(s.installmentAmount)}
           {s.termMonths ? `, a ${s.termMonths} ${s.termMonths === 1 ? "mes" : "meses"}` : ""}. El último puede variar por centavos.
@@ -82,6 +95,9 @@ export function InterestSection({ statement: s }: { statement: Statement }) {
           ["Ya pagado", amount(s.interestPaid)],
           ["Vencido sin pagar", amount(s.interestOverdue)],
           ["Por vencer", amount(s.interestUpcoming)],
+          ...(s.interestNotCharged > 0
+            ? [["No cobrado por liquidar antes", money(s.interestNotCharged)] as [string, string]]
+            : []),
           ["Interés ordinario de todo el plazo", money(s.totalInterest), true],
         ]}
       />

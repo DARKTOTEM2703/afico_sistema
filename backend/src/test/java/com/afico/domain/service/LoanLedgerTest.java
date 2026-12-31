@@ -4,6 +4,7 @@ import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.model.AmortizationSchedule;
 import com.afico.domain.model.Loan;
 import com.afico.domain.model.MoratoryTerms;
+import com.afico.domain.model.MoratoryTimeline;
 import com.afico.domain.model.MoratoryTerms.RatePeriod;
 import com.afico.domain.model.MoratoryTerms.Rounding;
 import com.afico.domain.model.Movement;
@@ -260,6 +261,21 @@ class LoanLedgerTest {
                 .isEqualByComparingTo("0");
         assertThat(ledger(DAILY_TENTH, DUE_1.plusDays(14)).moratoryDue(DUE_1.plusDays(14)))
                 .isEqualByComparingTo("0.50");
+    }
+
+    // ==================== Condiciones con fecha efectiva ====================
+
+    @Test
+    void cadaDiaSeCalculaConLasCondicionesQueRegianEntonces() {
+        MoratoryTerms doubled = new MoratoryTerms(2L, new BigDecimal("72"), RatePeriod.ANNUAL, 360,
+                Rounding.HALF_UP, LocalDate.of(2026, 1, 1), "contrato", DUE_1.plusDays(11));
+        MoratoryTimeline timeline = new MoratoryTimeline(List.of(DAILY_TENTH, doubled));
+
+        var accrual = MoratoryInterest.accrued(installment(1), history, timeline, DUE_1.plusDays(20));
+
+        // 10 días a $0.25 y 10 días a $0.50
+        assertThat(accrual.total()).isEqualByComparingTo("7.50");
+        assertThat(accrual.segments()).extracting(MoratoryInterest.Segment::days).containsExactly(10, 10);
     }
 
     // ==================== Reembolsos de pagos anteriores al historial (V17) ====================

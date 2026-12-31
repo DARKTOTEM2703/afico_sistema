@@ -25,6 +25,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,6 +54,7 @@ public class LoanController {
 
     private final CreateLoanUseCase createLoan;
     private final RefinanceLoanUseCase refinanceLoan;
+    private final com.afico.infrastructure.security.CurrentUser currentUser;
     private final LoanRepository loans;
     private final UserRepository users;
     private final LoanFinanceService finance;
@@ -111,8 +113,8 @@ public class LoanController {
     @PreAuthorize("hasAnyRole('ADMIN', 'GERENTE')")
     @Transactional
     @Operation(summary = "Refinanciar", description = "Cierra el préstamo y abre uno nuevo por el saldo pendiente")
-    public LoanView refinance(@PathVariable Long loanId) {
-        return view(refinanceLoan.refinanceLoan(loanId).getId());
+    public LoanView refinance(@PathVariable Long loanId, Authentication authentication) {
+        return view(refinanceLoan.refinanceLoan(loanId, currentUser.from(authentication).getId()).getId());
     }
 
     @PutMapping("/{loanId}/collector")

@@ -37,6 +37,7 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
         entity.setPaidAmount(loan.getTotalPaid());
         entity.setBalance(loan.getOutstandingBalance());
         entity.setAdvanceAmount(loan.getAdvanceAmount());
+        entity.setInterestNotCharged(loan.getInterestNotCharged());
         entity.setStatus(loan.getStatus());
         entity.setLastPaymentDate(loan.getLastPaymentDate());
         entity.setNextPaymentDate(loan.getNextPaymentDate());
@@ -111,6 +112,7 @@ public class LoanPersistenceAdapter implements SaveLoanPort {
         loan.setOutstandingBalance(e.getBalance());
         loan.setTotalPaid(e.getPaidAmount());
         loan.setAdvanceAmount(e.getAdvanceAmount().setScale(2));
+        loan.setInterestNotCharged(e.getInterestNotCharged().setScale(2));
         loan.setLastPaymentDate(e.getLastPaymentDate());
         loan.setNextPaymentDate(e.getNextPaymentDate());
         loan.setCollectorId(e.getCollector() != null ? e.getCollector().getId() : null);

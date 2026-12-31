@@ -1,10 +1,12 @@
 package com.afico.application.usecase;
 
 import com.afico.application.port.in.RefinanceLoanUseCase;
+import com.afico.application.port.out.LedgerPort;
 import com.afico.application.port.out.SaveAmortizationSchedulePort;
 import com.afico.application.port.out.SaveLoanPort;
 import com.afico.domain.exception.BusinessRuleException;
 import com.afico.domain.model.Loan;
+import com.afico.domain.service.Amortization;
 import com.afico.domain.service.LoanLedger;
 import com.afico.domain.service.LoanService;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Service
 @Transactional
@@ -23,10 +26,11 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
     private final SaveAmortizationSchedulePort saveAmortizationSchedulePort;
     private final LoanService loanService;
     private final LoanAccounts accounts;
+    private final LedgerPort ledgers;
 
     @Override
-    public Loan refinanceLoan(Long previousLoanId) {
-        LoanLedger ledger = accounts.lock(previousLoanId, null);
+    public Loan refinanceLoan(Long previousLoanId, UUID actor) {
+        LoanLedger ledger = accounts.lock(previousLoanId, actor);
         Loan previousLoan = ledger.loan();
 
         // Validate loan is eligible for refinancing
@@ -36,15 +40,22 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
 
         LocalDate today = accounts.today();
         ledger.applyDueAdvance(today);
-        BigDecimal moratory = ledger.moratoryDue(today);
-        if (moratory.signum() > 0) {
-            // Si la mora se capitaliza o se perdona es una decisión del dueño: no se resuelve sola
-            throw new BusinessRuleException("Hay interés moratorio por cobrar ($" + moratory
-                    + "). Cóbrelo antes de refinanciar.");
+        // Sobre saldos: se traslada lo mismo que costaría liquidar hoy, sin interés que todavía no se genera
+        boolean onBalances = previousLoan.getInterestMethod() == Amortization.Method.AMORTIZED;
+        BigDecimal outstandingBalance;
+        if (onBalances) {
+            outstandingBalance = ledger.payoffQuote(today).amount();
+        } else {
+            BigDecimal moratory = ledger.moratoryDue(today);
+            if (moratory.signum() > 0) {
+                // Si la mora se capitaliza o se perdona es una decisión del dueño: no se resuelve sola
+                throw new BusinessRuleException("Hay interés moratorio por cobrar ($" + moratory
+                        + "). Cóbrelo antes de refinanciar.");
+            }
+            outstandingBalance = previousLoan.getOutstandingBalance();
         }
 
         // Validate outstanding balance
-        BigDecimal outstandingBalance = previousLoan.getOutstandingBalance();
         if (outstandingBalance == null || outstandingBalance.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessRuleException("El préstamo no tiene saldo por refinanciar");
         }
@@ -71,7 +82,12 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
         loanService.generateAmortizationSchedule(newLoan);
 
         // Update previous loan status to ROLLED_OVER. El saldo a favor ya descontado se aplica a sus cuotas
-        ledger.consumeAdvance(today);
+        LoanLedger.Payoff payoff = null;
+        if (onBalances) {
+            payoff = ledger.closeForRefinance(today);
+        } else {
+            ledger.consumeAdvance(today);
+        }
         previousLoan.setStatus("ROLLED_OVER");
         accounts.save(ledger);
 
@@ -79,6 +95,10 @@ public class RefinanceLoanUseCaseImpl implements RefinanceLoanUseCase {
         if (savedNewLoan.getSchedule() != null && !savedNewLoan.getSchedule().isEmpty()) {
             savedNewLoan.getSchedule().forEach(s -> s.setLoanId(savedNewLoan.getId()));
             saveAmortizationSchedulePort.saveSchedules(savedNewLoan.getSchedule());
+        }
+        if (payoff != null) {
+            ledgers.saveSettlement(previousLoanId,
+                    LedgerPort.Settlement.of("REFINANCE", payoff, null, savedNewLoan.getId()), actor);
         }
         return savedNewLoan;
     }

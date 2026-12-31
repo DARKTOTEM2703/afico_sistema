@@ -2,6 +2,7 @@ package com.afico.infrastructure.adapter.out.persistence;
 
 import com.afico.application.port.out.LedgerPort;
 import com.afico.domain.model.MoratoryTerms;
+import com.afico.domain.model.MoratoryTimeline;
 import com.afico.domain.model.Movement;
 import com.afico.domain.service.LoanLedger;
 import com.afico.domain.service.MoratoryInterest;
@@ -66,12 +67,12 @@ public class JdbcLedgerStore implements LedgerPort {
     }
 
     @Override
-    public MoratoryTerms terms(Long loanId) {
-        return terms(List.of(loanId)).getOrDefault(loanId, MoratoryTerms.NONE);
+    public MoratoryTimeline terms(Long loanId) {
+        return terms(List.of(loanId)).getOrDefault(loanId, MoratoryTimeline.NONE);
     }
 
     @Override
-    public Map<Long, MoratoryTerms> terms(Collection<Long> loanIds) {
+    public Map<Long, MoratoryTimeline> terms(Collection<Long> loanIds) {
         if (loanIds.isEmpty()) {
             return Map.of();
         }
@@ -82,18 +83,21 @@ public class JdbcLedgerStore implements LedgerPort {
                 value(rs.getString("rate_period"), MoratoryTerms.RatePeriod::valueOf),
                 rs.getObject("day_basis", Integer.class),
                 value(rs.getString("rounding"), MoratoryTerms.Rounding::valueOf),
-                rs.getObject("accrual_start", LocalDate.class), rs.getString("contract_reference")));
-        return jdbc.query("SELECT DISTINCT ON (loan_id) * FROM loan_moratory_terms WHERE loan_id IN (:ids) "
-                        + "ORDER BY loan_id, id DESC", Map.of("ids", loanIds), mapper).stream()
-                .collect(Collectors.toMap(Row::loanId, Row::terms));
+                rs.getObject("accrual_start", LocalDate.class), rs.getString("contract_reference"),
+                rs.getObject("effective_from", LocalDate.class)));
+        return jdbc.query("SELECT * FROM loan_moratory_terms WHERE loan_id IN (:ids) ORDER BY id",
+                        Map.of("ids", loanIds), mapper).stream()
+                .collect(Collectors.groupingBy(Row::loanId, Collectors.collectingAndThen(Collectors.toList(),
+                        rows -> new MoratoryTimeline(rows.stream().map(Row::terms).toList()))));
     }
 
     @Override
-    public void saveTerms(Long loanId, MoratoryTerms terms, UUID actor) {
-        jdbc.update("""
+    public long saveTerms(Long loanId, MoratoryTerms terms, UUID actor) {
+        return jdbc.queryForObject("""
                 INSERT INTO loan_moratory_terms (loan_id, rate, rate_period, day_basis, rounding, accrual_start,
-                                                 contract_reference, created_by)
-                VALUES (:loan, :rate, :period, :basis, :rounding, :start, :reference, :actor)""",
+                                                 contract_reference, effective_from, created_by)
+                VALUES (:loan, :rate, :period, :basis, :rounding, :start, :reference, :effective, :actor)
+                RETURNING id""",
                 new MapSqlParameterSource()
                         .addValue("loan", loanId)
                         .addValue("rate", terms.rate(), Types.NUMERIC)
@@ -102,11 +106,12 @@ public class JdbcLedgerStore implements LedgerPort {
                         .addValue("rounding", name(terms.rounding()), Types.VARCHAR)
                         .addValue("start", terms.accrualStart(), Types.DATE)
                         .addValue("reference", terms.contractReference(), Types.VARCHAR)
-                        .addValue("actor", actor, Types.OTHER));
+                        .addValue("effective", terms.effectiveFrom(), Types.DATE)
+                        .addValue("actor", actor, Types.OTHER), Long.class);
     }
 
     @Override
-    public void saveCharges(Long loanId, Long termsId, List<LoanLedger.Charge> charges) {
+    public void saveCharges(Long loanId, List<LoanLedger.Charge> charges) {
         for (LoanLedger.Charge charge : charges) {
             for (MoratoryInterest.Segment segment : charge.accrual().segments()) {
                 jdbc.update("""
@@ -117,7 +122,7 @@ public class JdbcLedgerStore implements LedgerPort {
                         new MapSqlParameterSource()
                                 .addValue("loan", loanId)
                                 .addValue("payment", charge.paymentId())
-                                .addValue("terms", termsId)
+                                .addValue("terms", segment.terms().id())
                                 .addValue("installment", charge.accrual().installment())
                                 .addValue("from", segment.from())
                                 .addValue("to", segment.to())
@@ -128,6 +133,50 @@ public class JdbcLedgerStore implements LedgerPort {
                                 .addValue("charged", charge.charged()));
             }
         }
+    }
+
+    @Override
+    public void saveSettlement(Long loanId, Settlement settlement, UUID actor) {
+        jdbc.update("""
+                INSERT INTO loan_settlements (loan_id, kind, settled_on, payment_id, new_loan_id, principal,
+                    interest_overdue, interest_current, moratory, credit_used, amount, interest_not_charged,
+                    created_by)
+                VALUES (:loan, :kind, :on, :payment, :newLoan, :principal, :overdue, :current, :moratory, :credit,
+                        :amount, :notCharged, :actor)""",
+                new MapSqlParameterSource()
+                        .addValue("loan", loanId)
+                        .addValue("kind", settlement.kind())
+                        .addValue("on", settlement.settledOn())
+                        .addValue("payment", settlement.paymentId(), Types.BIGINT)
+                        .addValue("newLoan", settlement.newLoanId(), Types.BIGINT)
+                        .addValue("principal", settlement.principal())
+                        .addValue("overdue", settlement.interestOverdue())
+                        .addValue("current", settlement.interestCurrent())
+                        .addValue("moratory", settlement.moratory())
+                        .addValue("credit", settlement.creditUsed())
+                        .addValue("amount", settlement.amount())
+                        .addValue("notCharged", settlement.interestNotCharged())
+                        .addValue("actor", actor, Types.OTHER));
+    }
+
+    @Override
+    public List<Settlement> settlements(Long loanId) {
+        return jdbc.query("SELECT * FROM loan_settlements WHERE loan_id = :loan ORDER BY id", Map.of("loan", loanId),
+                (rs, row) -> new Settlement(rs.getString("kind"), rs.getObject("settled_on", LocalDate.class),
+                        rs.getObject("payment_id", Long.class), rs.getObject("new_loan_id", Long.class),
+                        rs.getBigDecimal("principal"), rs.getBigDecimal("interest_overdue"),
+                        rs.getBigDecimal("interest_current"), rs.getBigDecimal("moratory"),
+                        rs.getBigDecimal("credit_used"), rs.getBigDecimal("amount"),
+                        rs.getBigDecimal("interest_not_charged"),
+                        rs.getObject("voided_at", java.time.LocalDateTime.class)));
+    }
+
+    @Override
+    public void voidSettlements(Long loanId, UUID actor) {
+        jdbc.update("""
+                UPDATE loan_settlements SET voided_at = CURRENT_TIMESTAMP, voided_by = :actor
+                 WHERE loan_id = :loan AND voided_at IS NULL""",
+                new MapSqlParameterSource().addValue("loan", loanId).addValue("actor", actor, Types.OTHER));
     }
 
     @Override

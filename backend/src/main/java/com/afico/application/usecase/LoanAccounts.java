@@ -53,9 +53,12 @@ public class LoanAccounts {
     public void save(LoanLedger ledger) {
         Loan loan = ledger.loan();
         ledgers.append(ledger.added());
-        ledgers.saveCharges(loan.getId(), ledger.terms().id(), ledger.charges());
+        ledgers.saveCharges(loan.getId(), ledger.charges());
         schedules.saveSchedules(loan.getSchedule());
         loans.saveLoan(loan);
+        if (ledger.payoffVoided()) {
+            ledgers.voidSettlements(loan.getId(), ledger.actor());
+        }
     }
 
     /** Lo máximo que se puede cobrar hoy: saldo más mora. */

@@ -73,7 +73,7 @@ Pagos por año: diaria 312 (26 al mes, sin domingos), semanal 52, quincenal 26 (
 
 **Ejemplo (cifras ficticias).** $10,000 al 24 % anual a 12 meses con pago mensual: 11 cuotas de $945.60 y una de $945.55; interés $1,347.15; total $11,347.15.
 
-Los préstamos que ya existían quedan como cargo fijo: no se recalculan. El refinanciamiento conserva el método del original y toma su saldo completo, que incluye interés todavía no vencido. El pago anticipado cobra todo el interés programado. **Ambas reglas están pendientes de decisión del dueño.**
+Los préstamos que ya existían quedan como cargo fijo: no se recalculan. El refinanciamiento conserva el método del original. En cuota fija sobre saldos toma el [saldo para liquidar hoy](politica-financiera.md#2-saldo-para-liquidar-hoy), sin interés que aún no se genera; en cargo fijo toma el saldo completo. Un pago anticipado normal cobra todo el interés programado; **Liquidar hoy** es la acción que no cobra el no generado.
 
 ## Semáforo
 

@@ -36,9 +36,11 @@ public class FileStorageController {
     private static final java.util.Set<String> DOCUMENT_TYPES = java.util.Set.of(
             "image/jpeg", "image/png", "image/webp", "application/pdf");
     private static final int MAX_URL_MINUTES = 60;
+    private static final java.util.regex.Pattern CLIENT_PHOTO = java.util.regex.Pattern.compile("client-(\\d{1,18})_.*");
 
     private final FileStorageService fileStorageService;
     private final CurrentUser currentUser;
+    private final com.afico.infrastructure.adapter.out.persistence.repository.LoanRepository loans;
 
     /**
      * Upload genérico de archivo (público para solicitudes)
@@ -79,10 +81,16 @@ public class FileStorageController {
     /**
      * Upload de imagen de perfil
      * POST /api/files/profile-image
+     * Sin clientId es la foto de quien la sube; con clientId, la de ese cliente (oficina o su cobrador).
+     * El inicio del nombre dice de quién es, y de ahí sale quién puede abrirla.
      */
     @PostMapping("/profile-image")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<Map<String, String>> uploadProfileImage(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<Map<String, String>> uploadProfileImage(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) Long clientId,
+            org.springframework.security.core.Authentication authentication) {
+        String owner = clientId == null ? userPrefix(authentication) : clientPrefix(clientId, authentication);
         try {
             // Validar que sea imagen
             String contentType = file.getContentType();
@@ -97,7 +105,7 @@ public class FileStorageController {
                         .body(Map.of("error", "Imagen demasiado grande. Máximo 5MB"));
             }
 
-            String objectName = fileStorageService.uploadFile(file, "profile-images");
+            String objectName = fileStorageService.uploadFile(file, "profile-images", owner);
             String presignedUrl = fileStorageService.getPresignedUrl(objectName, 60); // 1 hora
 
             Map<String, String> response = new HashMap<>();
@@ -292,23 +300,52 @@ public class FileStorageController {
     }
 
     /**
-     * Los documentos de los clientes son de oficina. Un cobrador abre las fotos de perfil y solo los
-     * comprobantes que él subió, cuyo nombre empieza con su id; los anteriores, sin dueño, los abre la oficina.
+     * La oficina abre todo. Una foto de perfil la abre además su dueño y, si es de un cliente, el cobrador que lo
+     * tiene asignado. Un cobrador abre solo los comprobantes que él subió. Lo anterior sin dueño en el nombre,
+     * solo la oficina.
      */
     private void requireFileAccess(String objectName, org.springframework.security.core.Authentication authentication) {
-        boolean office = authentication.getAuthorities().stream().map(Object::toString)
-                .anyMatch(java.util.Set.of("ROLE_ADMIN", "ROLE_GERENTE", "ROLE_OPERADOR")::contains);
-        if (office) {
+        if (office(authentication)) {
             return;
         }
-        boolean collector = authentication.getAuthorities().stream().map(Object::toString)
-                .anyMatch("ROLE_COBRADOR"::equals);
         String[] path = objectName.split("/", -1);
-        boolean allowed = collector && path.length == 2 && (path[0].equals("profile-images")
-                || path[0].equals("payment-receipts") && path[1].startsWith(ownerPrefix(authentication)));
+        boolean allowed = path.length == 2 && switch (path[0]) {
+            case "profile-images" -> path[1].startsWith(userPrefix(authentication))
+                    || assignedCollectorOf(path[1], authentication);
+            case "payment-receipts" -> collector(authentication) && path[1].startsWith(ownerPrefix(authentication));
+            default -> false;
+        };
         if (!allowed) {
             throw new com.afico.domain.exception.ForbiddenOperationException("No tiene acceso a este archivo");
         }
+    }
+
+    private boolean assignedCollectorOf(String filename, org.springframework.security.core.Authentication authentication) {
+        var client = CLIENT_PHOTO.matcher(filename);
+        return collector(authentication) && client.matches()
+                && loans.existsByClientIdAndCollectorId(Long.valueOf(client.group(1)),
+                        currentUser.from(authentication).getId());
+    }
+
+    private String clientPrefix(Long clientId, org.springframework.security.core.Authentication authentication) {
+        if (!office(authentication) && !(collector(authentication)
+                && loans.existsByClientIdAndCollectorId(clientId, currentUser.from(authentication).getId()))) {
+            throw new com.afico.domain.exception.ForbiddenOperationException("Este cliente no está en su cartera");
+        }
+        return "client-" + clientId + "_";
+    }
+
+    private String userPrefix(org.springframework.security.core.Authentication authentication) {
+        return "user-" + ownerPrefix(authentication);
+    }
+
+    private static boolean office(org.springframework.security.core.Authentication authentication) {
+        return authentication.getAuthorities().stream().map(Object::toString)
+                .anyMatch(java.util.Set.of("ROLE_ADMIN", "ROLE_GERENTE", "ROLE_OPERADOR")::contains);
+    }
+
+    private static boolean collector(org.springframework.security.core.Authentication authentication) {
+        return authentication.getAuthorities().stream().map(Object::toString).anyMatch("ROLE_COBRADOR"::equals);
     }
 
     private String ownerPrefix(org.springframework.security.core.Authentication authentication) {

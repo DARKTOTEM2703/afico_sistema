@@ -48,6 +48,7 @@ public class Loan {
     private LocalDate lastPaymentDate;
     private LocalDate nextPaymentDate; // vencimiento de la primera cuota sin cubrir
     private BigDecimal advanceAmount = BigDecimal.ZERO.setScale(2); // saldo a favor, todavía sin aplicar
+    private BigDecimal interestNotCharged = BigDecimal.ZERO.setScale(2); // no se cobra por liquidar antes
 
     // Constructors
     public Loan() {
@@ -255,6 +256,20 @@ public class Loan {
     /** Suma (o resta, si es negativo) dinero que cuenta contra el saldo. Solo lo usa LoanLedger. */
     public void credit(BigDecimal amount) {
         totalPaid = totalPaid.add(amount);
+        outstandingBalance = outstandingBalance.subtract(amount);
+    }
+
+    public BigDecimal getInterestNotCharged() {
+        return interestNotCharged;
+    }
+
+    public void setInterestNotCharged(BigDecimal interestNotCharged) {
+        this.interestNotCharged = interestNotCharged;
+    }
+
+    /** Deja de cobrar interés todavía no generado (negativo: vuelve a cobrarlo). Lo pactado no cambia. */
+    public void forgoInterest(BigDecimal amount) {
+        interestNotCharged = interestNotCharged.add(amount);
         outstandingBalance = outstandingBalance.subtract(amount);
     }
 

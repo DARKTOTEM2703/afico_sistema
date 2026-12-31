@@ -39,6 +39,11 @@ public class Loan {
     @Column(name = "interest_rate", nullable = false, precision = 5, scale = 2)
     private BigDecimal interestRate;
 
+    /** Interés pactado que no se cobra por haber liquidado o refinanciado antes. */
+    @Builder.Default
+    @Column(name = "interest_not_charged", nullable = false, precision = 15, scale = 2)
+    private BigDecimal interestNotCharged = BigDecimal.ZERO;
+
     @Column(name = "total_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal totalAmount;
 

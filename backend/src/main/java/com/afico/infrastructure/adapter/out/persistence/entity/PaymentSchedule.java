@@ -36,6 +36,10 @@ public class PaymentSchedule {
     @Column(name = "interest_amount", precision = 15, scale = 2)
     private BigDecimal interestAmount;
 
+    /** Interés pactado que no se cobra por haber liquidado antes. */
+    @Column(name = "interest_not_charged", nullable = false, precision = 15, scale = 2)
+    private BigDecimal interestNotCharged = BigDecimal.ZERO;
+
     @Column(name = "expected_amount", nullable = false, precision = 15, scale = 2)
     private BigDecimal expectedAmount;
 

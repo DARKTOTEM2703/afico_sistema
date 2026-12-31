@@ -101,9 +101,10 @@ public class SimulationDashboardService {
         board.add(query("interesesCalculados", "Intereses calculados", Nature.SIMULADO,
                 "Interés ordinario de las cuotas que vencieron en el periodo, se hayan cobrado o no. De un préstamo "
                         + "refinanciado solo cuentan las vencidas hasta el refinanciamiento", """
-                SELECT l.loan_code, 'Cuota ' || s.payment_number, s.due_date, s.interest_amount
+                SELECT l.loan_code, 'Cuota ' || s.payment_number, s.due_date,
+                       s.interest_amount - s.interest_not_charged
                   FROM loans l JOIN payment_schedules s ON s.loan_id = l.id
-                 WHERE l.status <> 'CANCELLED' AND s.interest_amount > 0
+                 WHERE l.status <> 'CANCELLED' AND s.interest_amount > s.interest_not_charged
                    AND s.due_date BETWEEN :from AND LEAST(CAST(:to AS date), CAST(:today AS date))
                    AND NOT EXISTS (SELECT 1 FROM loans n
                                     WHERE n.previous_loan_id = l.id AND s.due_date > n.rollover_date)""", params));

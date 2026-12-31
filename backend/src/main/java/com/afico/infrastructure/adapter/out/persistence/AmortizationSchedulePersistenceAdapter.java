@@ -28,6 +28,7 @@ public class AmortizationSchedulePersistenceAdapter implements SaveAmortizationS
         repository.saveAll(schedules.stream().map(s -> {
             PaymentSchedule e = s.getId() == null ? newEntity(s) : existing.get(s.getId());
             e.setPaidAmount(s.getPaidAmount());
+            e.setInterestNotCharged(s.getInterestNotCharged());
             e.setPaymentDate(s.getPaymentDate());
             e.setStatus(s.getStatus());
             return e;
@@ -55,6 +56,7 @@ public class AmortizationSchedulePersistenceAdapter implements SaveAmortizationS
         AmortizationSchedule s = new AmortizationSchedule(e.getLoanId(), e.getPaymentNumber(), e.getDueDate(),
                 e.getExpectedAmount().subtract(interest), interest);
         s.setId(e.getId());
+        s.setInterestNotCharged(e.getInterestNotCharged());
         s.setPaidAmount(e.getPaidAmount() != null ? e.getPaidAmount() : BigDecimal.ZERO);
         s.setPaymentDate(e.getPaymentDate());
         s.setStatus(e.getStatus());

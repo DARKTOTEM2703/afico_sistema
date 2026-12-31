@@ -7,6 +7,7 @@ import type {
   LoanStatement,
   LoanTerms,
   NewLoan,
+  PayoffQuote,
   RouteStop,
 } from "@/lib/types/api.types";
 import apiService from "./api.service";
@@ -30,6 +31,9 @@ export const loanService = {
   preview: (terms: LoanTerms & { startDate?: string }) => apiService.post<LoanQuote>("/loans/preview", terms),
   statement: (id: string) => apiService.get<LoanStatement>(`/loans/${id}/statement`),
   saveRanges: (ranges: DelinquencyRanges) => apiService.put<DelinquencyRanges>("/loans/delinquency-ranges", ranges),
+  payoff: (id: string) => apiService.get<PayoffQuote>(`/loans/${id}/payoff`),
+  payOff: (id: string, input: { amount: number; paymentMethod: string; temporaryId: string }) =>
+    apiService.post<unknown>(`/loans/${id}/payoff`, input),
   refinance: (id: string) => apiService.post<Loan>(`/loans/${id}/refinance`),
   assignCollector: (id: string, collectorId: string | null) =>
     apiService.put<Loan>(`/loans/${id}/collector`, { collectorId }),
