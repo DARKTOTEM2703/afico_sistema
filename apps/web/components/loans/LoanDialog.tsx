@@ -7,7 +7,7 @@ import { Button, SelectField, TextField } from "@/components/kit/controls";
 import { Alert } from "@/components/kit/feedback";
 import { Dialog } from "@/components/kit/layout";
 import { fieldErrors, text } from "@/lib/forms";
-import { day, defaultFirstPayment, isoDay, money, parseDay } from "@/lib/format";
+import { day, defaultFirstPayment, isoDay, latestFirstPayment, money, parseDay } from "@/lib/format";
 import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { useDebounced } from "@/lib/hooks/useDebounced";
 import { clientService } from "@/lib/services/client.service";
@@ -23,7 +23,8 @@ export const METHOD_OPTIONS: Record<InterestMethod, string> = {
 export function LoanDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { date: today } = useBusinessDate();
+  const { date: today, maxDaysToFirstPayment: maxDays } = useBusinessDate();
+  const latest = latestFirstPayment(today, maxDays);
   const [search, setSearch] = useState("");
   // El cliente elegido se guarda aparte: buscar otro nombre no lo cambia
   const [client, setClient] = useState<Client | null>(null);
@@ -130,7 +131,7 @@ export function LoanDialog({ onClose }: { onClose: () => void }) {
             <option value="BIWEEKLY">Quincenal</option>
             <option value="MONTHLY">Mensual</option>
           </SelectField>
-          <TextField id="startDate" label="Fecha del primer pago" hint={amortized ? "Después de hoy: cada pago cobra un periodo de interés." : "Hoy o después."} type="date" required min={isoDay(earliest)} max={`${Number(today.slice(0, 4)) + 10}${today.slice(4)}`} {...bind("start")} value={form.start ?? defaultFirstPayment(today, form.frequency, form.method)} error={errors.startDate} />
+          <TextField id="startDate" label="Fecha del primer pago" hint={`${amortized ? "Después de hoy: cada pago cobra un periodo de interés." : "Hoy o después."}${latest ? ` Máximo ${maxDays} días: hasta el ${day(latest)}.` : ""}`} type="date" required min={isoDay(earliest)} max={latest} {...bind("start")} value={form.start ?? defaultFirstPayment(today, form.frequency, form.method)} error={errors.startDate} />
         </div>
         <CollectorSelect id="collectorId" />
 

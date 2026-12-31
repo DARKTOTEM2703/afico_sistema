@@ -61,7 +61,8 @@ export default function CobradorRutaPage() {
   const route = useQuery({ queryKey: ["loans", "route"], queryFn: loanService.route, select: planRoute });
 
   const collected = useQuery({ queryKey: ["payments", "mine"], queryFn: paymentService.mineToday });
-  const cash = collected.data?.filter((p) => p.paymentMethod === "EFECTIVO").reduce((sum, p) => sum + p.amount, 0);
+  const cash = collected.data?.filter((p) => p.paymentMethod === "EFECTIVO").reduce((sum, p) => sum + p.amount - (p.cashDeducted ?? 0), 0);
+  const deducted = collected.data?.some((p) => p.paymentMethod === "EFECTIVO" && p.cashDeducted);
 
   return (
     <div className="space-y-6">
@@ -77,7 +78,7 @@ export default function CobradorRutaPage() {
                 value={collected.data ? money(collected.data.reduce((sum, p) => sum + netAmount(p), 0)) : "—"}
                 detail={collected.isError ? "No se pudo consultar" : `${collected.data?.filter((p) => p.status === "COMPLETED").length ?? 0} pagos`}
               />
-              <Stat label="Efectivo por entregar" value={cash === undefined ? "—" : money(cash)} detail="Cobros de hoy en efectivo" />
+              <Stat label="Efectivo por entregar" value={cash === undefined ? "—" : money(cash)} detail={deducted ? "Sin lo que devolviste o se capturó por error" : "Cobros de hoy en efectivo"} />
             </div>
             {stops.length === 0 ? (
               <Card className="p-10 text-center text-sm text-muted-foreground">No tienes cobros pendientes hoy.</Card>

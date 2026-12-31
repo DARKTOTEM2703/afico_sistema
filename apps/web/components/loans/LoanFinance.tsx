@@ -10,12 +10,13 @@ import { dateTime, day, money } from "@/lib/format";
 import { text } from "@/lib/forms";
 import { useAuth } from "@/lib/hooks/useAuth";
 import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
-import { MONEY_LABELS } from "@/lib/payment-labels";
+import { CASH_SOURCE_LABELS, MONEY_LABELS } from "@/lib/payment-labels";
 import { financeService } from "@/lib/services/finance.service";
 import type {
   Adjustment,
   AdjustmentInput,
   AdjustmentType,
+  CashSource,
   LoanFinance,
   MoratoryTermsInput,
   Payment,
@@ -202,6 +203,12 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
     onSuccess: refresh,
   });
   const [tone, label] = STATUS[item.status];
+  const needsSource = item.type === "PAYMENT_REFUND";
+  const authorize = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const source = text(new FormData(event.currentTarget), `source-${item.id}`) as CashSource | undefined;
+    act.mutate(() => financeService.authorize(loanId, item.id, source));
+  };
   const execute = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const reference = text(new FormData(event.currentTarget), `reference-${item.id}`) ?? "";
@@ -218,16 +225,23 @@ function AdjustmentRow({ loanId, item }: { loanId: string; item: Adjustment }) {
       <p className="text-xs text-muted-foreground">
         {item.reason} · pidió {item.requestedBy} el {dateTime(item.requestedAt)}
         {item.authorizedBy && ` · autorizó ${item.authorizedBy}`}
+        {item.cashDeliveredBy && ` · entrega el dinero: ${CASH_SOURCE_LABELS[item.cashDeliveredBy]}`}
         {item.executedBy && ` · registró ${item.executedBy}, comprobante ${item.reference}`}
       </p>
       {act.isError && <Alert>{act.error.message}</Alert>}
       {approver && item.status === "REQUESTED" && !item.mine && (
-        <Button variant="outline" busy={act.isPending} onClick={() => act.mutate(() => financeService.authorize(loanId, item.id))}>
-          Autorizar
-        </Button>
+        <form onSubmit={authorize} className="space-y-2">
+          {needsSource && (
+            <SelectField id={`source-${item.id}`} label="¿Quién entrega el dinero?" required defaultValue="">
+              <option value="" disabled>Elige una opción</option>
+              {Object.entries(CASH_SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </SelectField>
+          )}
+          <Button type="submit" variant="outline" busy={act.isPending}>Autorizar</Button>
+        </form>
       )}
       {approver && (item.status === "REQUESTED" || item.status === "AUTHORIZED") && (
-        <Button variant="outline" className="ml-2" busy={act.isPending} onClick={() => act.mutate(() => financeService.reject(loanId, item.id))}>
+        <Button variant="outline" className={item.status === "REQUESTED" && !item.mine ? "" : "ml-2"} busy={act.isPending} onClick={() => act.mutate(() => financeService.reject(loanId, item.id))}>
           Rechazar
         </Button>
       )}

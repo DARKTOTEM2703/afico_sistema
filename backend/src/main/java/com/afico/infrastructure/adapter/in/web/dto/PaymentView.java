@@ -21,7 +21,9 @@ public record PaymentView(
         BigDecimal distanceMeters,
         String status,
         /** Lo devuelto de este pago; si es total, igual al monto. */
-        BigDecimal refundedAmount) {
+        BigDecimal refundedAmount,
+        /** Solo en los cobros de hoy: lo que se resta del efectivo por entregar del cobrador. */
+        BigDecimal cashDeducted) {
 
     public static PaymentView of(Payment payment, BigDecimal refunded) {
         return new PaymentView(payment.getId(), payment.getPaymentCode(), payment.getAmount(),
@@ -30,6 +32,11 @@ public record PaymentView(
                 payment.getLoan().getLoanCode(),
                 payment.getCollector() == null ? null : payment.getCollector().getFullName(),
                 payment.getGpsValidated(), payment.getQrValidated(), payment.getDistanceMeters(), payment.getStatus(),
-                "REFUNDED".equals(payment.getStatus()) ? payment.getAmount() : refunded);
+                "REFUNDED".equals(payment.getStatus()) ? payment.getAmount() : refunded, null);
+    }
+
+    public PaymentView withCashDeducted(BigDecimal deducted) {
+        return new PaymentView(id, paymentCode, amount, appliedAmount, paymentMethod, paymentDate, clientName, loanId,
+                loanCode, collectorName, gpsValidated, qrValidated, distanceMeters, status, refundedAmount, deducted);
     }
 }

@@ -311,7 +311,7 @@ class PoliticaFinancieraTest extends IntegrationTest {
         assertThat(call(HttpMethod.POST, action + "/authorize", operator.token(), null).status()).isEqualTo(403);
         assertThat(call(HttpMethod.POST, action + "/authorize", manager.token(), null).status()).isEqualTo(422);
         assertThat(execute(operator, action).status()).isEqualTo(422); // todavía sin autorizar
-        assertThat(call(HttpMethod.POST, action + "/authorize", admin.token(), null).status()).isEqualTo(200);
+        assertThat(call(HttpMethod.POST, action + "/authorize", admin.token(), Map.of("cashDeliveredBy", "OFFICE")).status()).isEqualTo(200);
 
         List<Integer> statuses = Stream.of(operator, manager)
                 .map(s -> CompletableFuture.supplyAsync(() -> execute(s, action).status()))

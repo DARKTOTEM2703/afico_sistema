@@ -84,6 +84,10 @@ public class LoanFinanceController {
                                     @Size(max = 500) String reason) {
     }
 
+    /** @param cashDeliveredBy obligatorio al autorizar la devolución de un pago */
+    public record AuthorizeRequest(LoanAdjustment.CashSource cashDeliveredBy) {
+    }
+
     public record NoteRequest(@Size(max = 500) String note) {
     }
 
@@ -94,7 +98,8 @@ public class LoanFinanceController {
     public record AdjustmentView(Long id, LoanAdjustment.Type type, Long paymentId, BigDecimal amount, String reason,
                                  LoanAdjustment.Status status, String requestedBy, LocalDateTime requestedAt,
                                  String authorizedBy, LocalDateTime authorizedAt, String executedBy,
-                                 LocalDateTime executedAt, String reference, String closingNote, boolean mine) {
+                                 LocalDateTime executedAt, String reference, String closingNote, boolean mine,
+                                 LoanAdjustment.CashSource cashDeliveredBy) {
     }
 
     private final LoanFinanceService finance;
@@ -241,9 +246,11 @@ public class LoanFinanceController {
     @PostMapping("/{id}/adjustments/{adjustmentId}/authorize")
     @PreAuthorize(APPROVERS)
     public AdjustmentView authorize(@PathVariable Long id, @PathVariable Long adjustmentId,
+                                    @RequestBody(required = false) AuthorizeRequest request,
                                     Authentication authentication) {
         UUID me = currentUser.from(authentication).getId();
-        return view(adjustments.authorize(id, adjustmentId, me), me);
+        return view(adjustments.authorize(id, adjustmentId, me,
+                request == null ? null : request.cashDeliveredBy()), me);
     }
 
     @PostMapping("/{id}/adjustments/{adjustmentId}/reject")
@@ -281,7 +288,7 @@ public class LoanFinanceController {
         return new AdjustmentView(a.id(), a.type(), a.paymentId(), a.amount(), a.reason(), a.status(),
                 a.requestedBy() == null ? "Sistema (aviso de la pasarela)" : name(a.requestedBy()), a.requestedAt(),
                 name(a.authorizedBy()), a.authorizedAt(), name(a.executedBy()), a.executedAt(), a.reference(),
-                a.closingNote(), me.equals(a.requestedBy()));
+                a.closingNote(), me.equals(a.requestedBy()), a.cashDeliveredBy());
     }
 
     private String name(UUID user) {

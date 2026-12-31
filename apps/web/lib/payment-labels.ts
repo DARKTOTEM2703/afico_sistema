@@ -1,3 +1,4 @@
+import type { CashSource } from "@/lib/types/api.types";
 import { money } from "@/lib/format";
 /**
  * Textos del dinero en un solo lugar.
@@ -13,6 +14,12 @@ export const MONEY_LABELS = {
   refunded: "Reembolso",
   pending: "Saldo pendiente",
 } as const;
+
+export const CASH_SOURCE_LABELS: Record<CashSource, string> = {
+  OFFICE: "La oficina",
+  COLLECTOR: "El cobrador",
+  CAPTURE_ERROR: "Error de captura (el dinero nunca se recibió)",
+};
 
 type Refundable = { amount: number; refundedAmount?: number; status: string };
 

@@ -7,7 +7,7 @@ import { Alert } from "@/components/kit/feedback";
 import { Card } from "@/components/kit/layout";
 import { ROUNDING } from "@/components/loans/PaymentBreakdown";
 import { METHOD_OPTIONS } from "@/components/loans/LoanDialog";
-import { FREQUENCY_LABELS, day, money } from "@/lib/format";
+import { FREQUENCY_LABELS, day, latestFirstPayment, money } from "@/lib/format";
 import { useBusinessDate } from "@/lib/hooks/useBusinessDate";
 import { fieldErrors, text } from "@/lib/forms";
 import { clientService } from "@/lib/services/client.service";
@@ -57,7 +57,8 @@ function read(data: FormData, today: string): SimulationInput {
 export function OfferComparison() {
   const [second, setSecond] = useState(false);
   const [methods, setMethods] = useState<Record<string, InterestMethod>>({ A: "AMORTIZED", B: "AMORTIZED" });
-  const { date: today } = useBusinessDate();
+  const { date: today, maxDaysToFirstPayment: maxDays } = useBusinessDate();
+  const latest = latestFirstPayment(today, maxDays);
   const clients = useQuery({ queryKey: ["clients", "options"], queryFn: () => clientService.list("", 0, 100) });
   const compare = useMutation({ mutationFn: simulationService.compare });
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -78,7 +79,7 @@ export function OfferComparison() {
             <option value="">Ninguno</option>
             {clients.data?.items.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
           </SelectField>
-          <TextField id="startDate" label="Fecha del primer pago" hint="Vacío: un periodo después (sobre saldos) u hoy (cargo fijo)." type="date" min={today} />
+          <TextField id="startDate" label="Fecha del primer pago" hint={`Vacío: un periodo después (sobre saldos) u hoy (cargo fijo).${latest ? ` Máximo ${maxDays} días: hasta el ${day(latest)}.` : ""}`} type="date" min={today} max={latest} />
         </div>
         {OFFERS.slice(0, second ? 2 : 1).map((o, index) => (
           <fieldset key={o} className="grid gap-3 sm:grid-cols-2">

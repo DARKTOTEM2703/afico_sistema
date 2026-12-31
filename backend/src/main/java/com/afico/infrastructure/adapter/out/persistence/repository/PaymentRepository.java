@@ -63,6 +63,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
            "WHERE kind = 'REFUND' AND payment_id IN (:ids) GROUP BY payment_id", nativeQuery = true)
     List<Refunded> refunds(@Param("ids") Collection<Long> ids);
 
+    /** Devoluciones registradas que el cobrador ya no debe entregar: las pagó él o el cobro fue un error. */
+    @Query(value = "SELECT payment_id AS paymentId, SUM(amount) AS total FROM loan_adjustments "
+            + "WHERE status = 'EXECUTED' AND cash_delivered_by IN ('COLLECTOR', 'CAPTURE_ERROR') "
+            + "AND payment_id IN (:ids) GROUP BY payment_id", nativeQuery = true)
+    List<Refunded> cashDeductions(@Param("ids") Collection<Long> ids);
+
     interface Refunded {
         Long getPaymentId();
         BigDecimal getTotal();

@@ -25,6 +25,14 @@ export function isoDay(date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Último primer pago que acepta el servidor; sin el límite todavía, no se acota. */
+export function latestFirstPayment(today: string, maxDays?: number): string | undefined {
+  if (maxDays === undefined) return undefined;
+  const date = parseDay(today);
+  date.setDate(date.getDate() + maxDays);
+  return isoDay(date);
+}
+
 /**
  * Primer pago por omisión, como lo calcula el servidor: sobre saldos, un periodo después de la fecha de negocio
  * (en domingo, el lunes); con cargo fijo, ese mismo día.

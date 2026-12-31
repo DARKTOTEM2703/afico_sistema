@@ -125,7 +125,7 @@ class QaPantallaTest extends IntegrationTest {
         long id = call(HttpMethod.POST, "/api/v1/loans/" + loan + "/adjustments", operator.token(),
                 Map.of("type", "PAYMENT_REFUND", "paymentId", payment, "amount", 100, "reason", "Cobro de más"))
                 .body().path("id").asLong();
-        call(HttpMethod.POST, "/api/v1/loans/" + loan + "/adjustments/" + id + "/authorize", admin.token(), null);
+        call(HttpMethod.POST, "/api/v1/loans/" + loan + "/adjustments/" + id + "/authorize", admin.token(), Map.of("cashDeliveredBy", "OFFICE"));
         assertThat(call(HttpMethod.POST, "/api/v1/loans/" + loan + "/adjustments/" + id + "/execute",
                 operator.token(), Map.of("reference", "comprobante")).status()).isEqualTo(200);
 

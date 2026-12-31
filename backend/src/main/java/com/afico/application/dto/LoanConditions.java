@@ -13,9 +13,6 @@ import java.time.LocalDate;
 public record LoanConditions(BigDecimal principal, BigDecimal interestRate, String frequency,
                              Amortization.Method method, int installments, Integer termMonths) {
 
-    /** Tope holgado contra fechas mal capturadas; no es una política de plazos de gracia. */
-    private static final int MAX_YEARS_TO_FIRST_PAYMENT = 10;
-
     /**
      * @param method null usa cuota fija sobre saldos (tasa anual)
      * @param installments null si se captura el plazo en meses
@@ -57,15 +54,16 @@ public record LoanConditions(BigDecimal principal, BigDecimal interestRate, Stri
      * mismo día: cada pago cobra un periodo completo de interés. En cargo fijo es, por omisión, ese mismo día.
      *
      * @param requested null para usar la fecha por omisión
+     * @param maxDays días máximos entre hoy (fecha de negocio) y el primer pago capturado
      */
-    public LocalDate firstPayment(LocalDate requested, LocalDate today) {
+    public LocalDate firstPayment(LocalDate requested, LocalDate today, int maxDays) {
         boolean amortized = method == Amortization.Method.AMORTIZED;
         if (requested == null) {
             return amortized ? Amortization.periodAfter(today, frequency) : today;
         }
-        if (requested.isAfter(today.plusYears(MAX_YEARS_TO_FIRST_PAYMENT))) {
-            throw new BusinessRuleException("La fecha del primer pago no puede pasar de "
-                    + MAX_YEARS_TO_FIRST_PAYMENT + " años");
+        if (requested.isAfter(today.plusDays(maxDays))) {
+            throw new BusinessRuleException("La fecha del primer pago no puede pasar de " + maxDays
+                    + " días: elija a más tardar el " + today.plusDays(maxDays));
         }
         if (amortized && !requested.isAfter(today)) {
             throw new BusinessRuleException("En cuota fija sobre saldos la fecha del primer pago debe ser posterior al "

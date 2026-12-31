@@ -27,7 +27,11 @@ public class JdbcAdjustmentStore implements AdjustmentPort {
             rs.getObject("requested_at", LocalDateTime.class), rs.getObject("authorized_by", UUID.class),
             rs.getObject("authorized_at", LocalDateTime.class), rs.getObject("executed_by", UUID.class),
             rs.getObject("executed_at", LocalDateTime.class), rs.getString("reference"),
-            rs.getString("closing_note"));
+            rs.getString("closing_note"), cashSource(rs.getString("cash_delivered_by")));
+
+    private static LoanAdjustment.CashSource cashSource(String value) {
+        return value == null ? null : LoanAdjustment.CashSource.valueOf(value);
+    }
 
     private final NamedParameterJdbcTemplate jdbc;
 
@@ -47,7 +51,9 @@ public class JdbcAdjustmentStore implements AdjustmentPort {
                 .addValue("executedBy", a.executedBy(), Types.OTHER)
                 .addValue("executedAt", a.executedAt(), Types.TIMESTAMP)
                 .addValue("reference", a.reference(), Types.VARCHAR)
-                .addValue("note", a.closingNote(), Types.VARCHAR);
+                .addValue("note", a.closingNote(), Types.VARCHAR)
+                .addValue("cashDeliveredBy", a.cashDeliveredBy() == null ? null : a.cashDeliveredBy().name(),
+                        Types.VARCHAR);
         if (a.id() == null) {
             GeneratedKeyHolder key = new GeneratedKeyHolder();
             jdbc.update("""
@@ -61,7 +67,7 @@ public class JdbcAdjustmentStore implements AdjustmentPort {
         jdbc.update("""
                 UPDATE loan_adjustments SET status = :status, authorized_by = :authorizedBy,
                        authorized_at = :authorizedAt, executed_by = :executedBy, executed_at = :executedAt,
-                       reference = :reference, closing_note = :note
+                       reference = :reference, closing_note = :note, cash_delivered_by = :cashDeliveredBy
                  WHERE id = :id""", values.addValue("id", a.id()));
         return findById(a.id()).orElseThrow();
     }

@@ -227,6 +227,8 @@ export interface SimulationMode {
   mode: "SIMULATION";
   realDate: string;
   businessDate: string;
+  /** Días máximos entre el alta de un préstamo y su primer pago. */
+  maxDaysToFirstPayment: number;
 }
 
 export interface SimulationDate {
@@ -251,6 +253,8 @@ export interface Payment {
   distanceMeters?: number | null;
   status: string;
   refundedAmount: number;
+  /** Solo en los cobros de hoy: lo que ya no se entrega en efectivo. */
+  cashDeducted?: number;
 }
 
 export interface NewPayment {
@@ -433,6 +437,8 @@ export interface AdjustmentInput {
   reason: string;
 }
 
+export type CashSource = "OFFICE" | "COLLECTOR" | "CAPTURE_ERROR";
+
 export interface Adjustment {
   id: number;
   type: AdjustmentType;
@@ -445,6 +451,8 @@ export interface Adjustment {
   authorizedBy: string | null;
   executedBy: string | null;
   reference: string | null;
+  /** Quién entrega el dinero; sin dato en devoluciones anteriores y en lo que no es devolución de un pago. */
+  cashDeliveredBy?: CashSource | null;
   /** La pidió quien consulta: no puede autorizarla. */
   mine: boolean;
 }

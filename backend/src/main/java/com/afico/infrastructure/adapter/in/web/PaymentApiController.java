@@ -105,8 +105,16 @@ public class PaymentApiController {
     @Operation(summary = "Cobros de hoy del usuario de la sesión")
     public List<PaymentView> today(Authentication authentication) {
         LocalDate today = calendar.today();
-        return views(payments.findByCollectorBetween(currentUser.from(authentication).getId(),
-                today.atStartOfDay(), today.plusDays(1).atStartOfDay()));
+        List<Payment> found = payments.findByCollectorBetween(currentUser.from(authentication).getId(),
+                today.atStartOfDay(), today.plusDays(1).atStartOfDay());
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, BigDecimal> deducted = payments.cashDeductions(found.stream().map(Payment::getId).toList()).stream()
+                .collect(Collectors.toMap(PaymentRepository.Refunded::getPaymentId,
+                        PaymentRepository.Refunded::getTotal));
+        return views(found).stream()
+                .map(v -> v.withCashDeducted(deducted.getOrDefault(v.id(), BigDecimal.ZERO))).toList();
     }
 
     @GetMapping("/loan/{loanId}")

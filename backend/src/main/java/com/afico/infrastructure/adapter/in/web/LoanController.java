@@ -59,6 +59,7 @@ public class LoanController {
     private final UserRepository users;
     private final LoanFinanceService finance;
     private final BusinessCalendar calendar;
+    private final com.afico.application.dto.FirstPaymentLimit firstPaymentLimit;
     private final DelinquencyRanges ranges;
     private final LoanService loanService;
     private final com.afico.infrastructure.service.LoanRequestRegistry requests;
@@ -97,7 +98,8 @@ public class LoanController {
         LoanConditions c = LoanConditions.of(request.principalAmount(), request.interestRate(), request.frequency(),
                 request.interestMethod(), request.numberOfInstallments(), request.termMonths());
         var loan = new com.afico.domain.model.Loan(0L, c.principal(), c.interestRate(), c.frequency(),
-                c.installments(), c.firstPayment(request.startDate(), calendar.today()), c.method());
+                c.installments(), c.firstPayment(request.startDate(), calendar.today(), firstPaymentLimit.days()),
+                c.method());
         var schedule = loanService.generateAmortizationSchedule(loan);
         return new Quote(c.method().name(), c.installments(), loan.getInstallmentAmount(),
                 schedule.get(schedule.size() - 1).getTotalAmount(), loan.getTotalInterest(),

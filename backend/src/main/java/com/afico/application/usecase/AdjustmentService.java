@@ -77,7 +77,7 @@ public class AdjustmentService {
                 LocalDateTime.now(clock)));
     }
 
-    public LoanAdjustment authorize(Long loanId, Long id, UUID user) {
+    public LoanAdjustment authorize(Long loanId, Long id, UUID user, LoanAdjustment.CashSource source) {
         LoanAdjustment adjustment = locked(accounts.lock(loanId, user), id);
         if (adjustment.status() != LoanAdjustment.Status.REQUESTED) {
             throw new BusinessRuleException("La solicitud ya no está pendiente de autorización");
@@ -85,7 +85,12 @@ public class AdjustmentService {
         if (user.equals(adjustment.requestedBy())) {
             throw new BusinessRuleException("La devolución la debe autorizar una persona distinta a quien la pidió");
         }
-        return adjustments.save(adjustment.authorized(user, LocalDateTime.now(clock)));
+        boolean refund = adjustment.type() == Type.PAYMENT_REFUND;
+        if (refund && source == null) {
+            throw new BusinessRuleException("Indique quién entrega el dinero: la oficina, el cobrador o si fue "
+                    + "error de captura");
+        }
+        return adjustments.save(adjustment.authorized(user, LocalDateTime.now(clock), refund ? source : null));
     }
 
     public LoanAdjustment reject(Long loanId, Long id, UUID user, String note) {
